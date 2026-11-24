@@ -315,3 +315,13 @@ Carroll D.G. (1995), Assessment of the Effects of Urbanisation, Proceedings, 2nd
 Management Conference, IE Aust, Melbourne July 1995.
 Carroll D.G. (2008) Enhanced Rainfall Event Generation for Monte Carlo Simulation Technique
 of Design Flood Estimation. IE Aust Conf: Water Down Under, Adelaide, Apr 2008.
+
+## Python compatibility
+
+Python 3.11–3.14 is supported; Python 3.14 remains preferred for development.
+The compatibility update on this ordered-CATG PR changes packaging metadata only.
+On Windows CPython 3.11.11, source compilation, wheel/sdist construction and
+199 tests pass; 55 QGIS-dependent cases skip because QGIS is not installed in
+that isolated environment. GDAL/OGR is installed there. The unchanged baseline
+has 279 Ruff findings; this update does not rewrite upstream style or methods.
+ArcGIS Pro execution and native RORB equivalence remain separate acceptance.
