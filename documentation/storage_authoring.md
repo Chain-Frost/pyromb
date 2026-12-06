@@ -146,3 +146,24 @@ non-single ordinals are refused. This is a semantic handoff, not native
 editor admission. ROMB1-G/B/D/F must integrate it into the one accepted
 GraphicsBlock, with explicit annotated computation bindings, checked
 native widths and native editor readback before enabling modern exports.
+
+
+## Reproducible synthetic witnesses
+
+With PyRomb installed, run:
+
+```sh
+python scripts/export_storage_witnesses.py scratch/storage-witnesses
+```
+
+The exporter creates nine distinct headless CATGs covering both control
+codes, the four discharge flags, all three elevation-storage flags,
+signed drawdown, initial elevation, multiple outlets and a mixed branched
+network. Its deterministic JSON manifest records file SHA-256, ordered
+control codes, storage IDs, physical bindings, ordinals and initial-state
+operands. Existing target files are refused; no native executable or
+private evidence is needed. The manifest explicitly records native
+execution as not run. Freeze these inputs before selecting wet events;
+ROMB1-I owns matched native execution, editor readback and evidence
+receipts. These headless files do not establish modern graphical
+round-trip or graphical record widths.

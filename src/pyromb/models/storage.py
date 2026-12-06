@@ -1,4 +1,5 @@
 """Typed fixed-storage operands for the existing ordered CATG writer."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -50,6 +51,7 @@ class ParametricDischarge:
     ms: Decimal
 
     def __post_init__(self) -> None:
+        """Validate native parametric coefficients."""
         _number(self.ks, "Storage ks", positive=True)
         _number(self.ms, "Storage ms", positive=True)
 
@@ -61,6 +63,7 @@ class TabulatedDischarge:
     pairs: tuple[tuple[Decimal, Decimal], ...]
 
     def __post_init__(self) -> None:
+        """Validate the ordered storage-discharge knots."""
         _pairs(self.pairs, "Storage-discharge table")
         if (self.pairs[0][0] < 0 or self.pairs[0][1] != 0
                 or any(s0 > s1 or q0 >= q1 for (s0, q0), (s1, q1) in pairwise(self.pairs))
@@ -76,6 +79,7 @@ class ElevationStorageTable:
     pairs: tuple[tuple[Decimal, Decimal], ...]
 
     def __post_init__(self) -> None:
+        """Validate the ordered elevation-storage knots."""
         _pairs(self.pairs, "Elevation-storage table")
         if any(h0 >= h1 or s0 > s1 for (h0, s0), (h1, s1) in pairwise(self.pairs)):
             raise ValueError("H-S table needs strictly increasing H and nondecreasing S")
@@ -100,6 +104,7 @@ class ElevationStorageFormula:
     zero_storage_elevation_m: Decimal
 
     def __post_init__(self) -> None:
+        """Validate native formula coefficients and datum."""
         _number(self.a, "H-S coefficient", positive=True)
         _number(self.b, "H-S exponent", positive=True)
         _number(self.zero_storage_elevation_m, "Zero-storage elevation", terminated=True)
@@ -112,6 +117,7 @@ class VolumeDrawdown:
     volume_m3: Decimal
 
     def __post_init__(self) -> None:
+        """Validate the positive drawdown magnitude."""
         _number(self.volume_m3, "Drawdown volume", positive=True)
 
 
@@ -122,6 +128,7 @@ class InitialElevation:
     elevation_m: Decimal
 
     def __post_init__(self) -> None:
+        """Validate the native initial elevation."""
         _number(self.elevation_m, "Initial elevation", positive=True)
         if self.elevation_m < Decimal("1e-10"):
             raise UnsupportedStorageError("Initial elevation below 1e-10 m is outside the reader profile")
@@ -135,6 +142,7 @@ class WeirOutlet:
     length_m: Decimal
 
     def __post_init__(self) -> None:
+        """Validate spillway dimensions."""
         _number(self.crest_m, "Weir crest elevation", terminated=True)
         _number(self.length_m, "Weir length", positive=True)
 
@@ -150,6 +158,7 @@ class PipeGroup:
     diameter_m: Decimal
 
     def __post_init__(self) -> None:
+        """Validate circular pipe group operands."""
         _number(self.length_m, "Pipe length", positive=True)
         _number(self.slope_percent, "Pipe slope in percent", positive=True)
         _number(self.invert_m, "Pipe invert elevation", terminated=True)
@@ -169,6 +178,7 @@ class FreeWeirDischarge:
     coefficient: Decimal
 
     def __post_init__(self) -> None:
+        """Validate shared spillway data and ordering."""
         if type(self.weirs) is not tuple or not self.weirs:
             raise UnsupportedStorageError("At least one spillway is required; pipe-only storage is unsupported")
         if len(self.weirs) > 100 or any(not isinstance(w, WeirOutlet) for w in self.weirs):
@@ -195,8 +205,11 @@ class CombinedDischarge:
     bend_loss: Decimal
 
     def __post_init__(self) -> None:
+        """Validate the shared hydraulic outlet operands."""
         if not isinstance(self.spillways, FreeWeirDischarge):
-            raise UnsupportedStorageError("Combined storage requires actual spillways; pipe-only storage is unsupported")
+            raise UnsupportedStorageError(
+                "Combined storage requires actual spillways; pipe-only storage is unsupported"
+            )
         if type(self.pipes) is not tuple or not 1 <= len(self.pipes) <= 100:
             raise ValueError("Use 1 to 100 pipe groups for combined discharge")
         if any(not isinstance(p, PipeGroup) for p in self.pipes):
@@ -225,9 +238,12 @@ class CatgStorage:
     datum: str | None = None
 
     def __post_init__(self) -> None:
+        """Validate storage identity and cross-field consistency."""
         _text(self.identifier, "Storage identifier")
         _text(self.name, "Storage name", maximum=28)
-        if not isinstance(self.discharge, (ParametricDischarge, TabulatedDischarge, FreeWeirDischarge, CombinedDischarge)):
+        if not isinstance(self.discharge, (
+            ParametricDischarge, TabulatedDischarge, FreeWeirDischarge, CombinedDischarge,
+        )):
             raise UnsupportedStorageError("Unsupported fixed-storage discharge relationship")
         relation = self.elevation_storage
         if relation is not None:
