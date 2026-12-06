@@ -7,6 +7,7 @@ The schematic is display-only; this module does not infer hydraulics from XY.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from decimal import MAX_EMAX, MIN_EMIN, Context, Decimal, DecimalException, Inexact, localcontext
 from enum import StrEnum
@@ -14,6 +15,7 @@ from pathlib import Path
 from typing import Literal, NoReturn, TypeVar, cast
 
 from ..core.attributes.reach import ReachType
+from .output_selection import graphical_print_flag, validate_station_name
 from .rorb import ImperviousTableMode, OrderedCode, OrderedControl, OrderedNode, OrderedReach, render_ordered_catg
 
 
@@ -430,6 +432,50 @@ class CatgModel:
         edited.preview()
         return edited
 
+    def convert_actual_stations_for_design(self, native_labels: Mapping[str, str]) -> CatgModel:
+        """Convert all actual stations in one validated, nonmutating CATG edit.
+
+        Every interior actual station becomes 7.2; a terminal actual station
+        becomes ordinary 7, not an unsupported terminal dummy station.
+        Require explicit native names keyed by stable output ID, with no
+        implicit labels or missing/extra stations. PAR/STM, adopted routing
+        parameters, losses and observed-flow data are not modified.
+        """
+        before = self.preview()
+        if not isinstance(native_labels, Mapping):
+            _fail("native_labels", "Expected explicit native names keyed by actual station output ID")
+        actual = {output.output_id: output for output in before.outputs if output.code == "7.1"}
+        if not actual:
+            _fail("native_labels", "No actual stations to convert")
+        for identifier in native_labels:
+            _identifier(identifier, "native_labels key")
+        if set(native_labels) != set(actual):
+            _fail("native_labels", "Provide exactly one native name for every actual station output ID")
+        replacements: dict[int, CatgOperation] = {}
+        for identifier, output in actual.items():
+            label = native_labels[identifier]
+            try:
+                validate_station_name(label)
+            except ValueError as exc:
+                _fail(f"native_labels[{identifier!r}]", str(exc))
+            index = output.control_ordinal - 1
+            operation = self.operations[index]
+            code: OrderedCode = 7 if index == len(self.operations) - 1 else "7.2"
+            replacements[index] = replace(operation, code=code, physical_print=label)
+        edited = self.derive(operations=tuple(
+            replacements.get(index, operation) for index, operation in enumerate(self.operations)
+        ))
+        after = edited.preview()
+        if (after.source_ordinals != before.source_ordinals or after.reach_ordinals != before.reach_ordinals
+                or after.node_ordinals != before.node_ordinals or after.interstation_areas != before.interstation_areas
+                or tuple((o.output_id, o.ordinal, o.control_ordinal, o.node_id, o.source_ids, o.reach_ids)
+                         for o in after.outputs) != tuple(
+                    (o.output_id, o.ordinal, o.control_ordinal, o.node_id, o.source_ids, o.reach_ids)
+                    for o in before.outputs
+                )):
+            _fail("native_labels", "Station conversion cannot change physical membership or native ordinals")
+        return edited
+
     def validate(self) -> tuple[CatgDiagnostic, ...]:
         """Return no diagnostics for a valid draft, or its first actionable failure."""
         try:
@@ -668,7 +714,7 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                     output_labels.add(operation.physical_print)
                 outputs.append(CatgOutput(
                     len(outputs) + 1, ordinal, operation.node_id, operation.physical_print,
-                    70 if modern else None, identifier, code,
+                    graphical_print_flag(code) if modern else None, identifier, code,
                     tuple(a.identifier for a in ordered_sources if a.identifier in running_sources),
                     tuple(r.identifier for r in ordered_reaches if r.identifier in running_reaches),
                 ))

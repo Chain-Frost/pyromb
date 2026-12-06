@@ -160,3 +160,24 @@ def test_mixed_fi_graphical_witness_consumer_readback() -> None:
     assert [a.area_km2 for a in parsed.model.subareas] == [a.area_km2 for a in preview.sources]
     assert [p.label for p in parsed.model.print_locations] == ["M", "O"]
     assert len([span for span in parsed.source_map if span.field.endswith("_graphical_node_id")]) == 2
+
+
+def test_batch_actual_to_design_reader_preserves_source_and_site_order() -> None:
+    model = native_isa_branch()
+    actual = model.derive(operations=tuple(
+        replace(op, code="7.1", physical_print="") if op.code in ("7.2", 7) else op
+        for op in model.operations
+    ))
+    converted = actual.convert_actual_stations_for_design({
+        "first": "Dummy Gauge", "second": "Second Gauge", "out": "Outlet",
+    })
+    before, after = actual.preview(), converted.preview()
+    assert after.interstation_areas == before.interstation_areas
+    actual_reader = parse_catg(actual.render().encode("ascii")).model
+    design_reader = parse_catg(converted.render().encode("ascii")).model
+    assert design_reader == parse_catg(model.render().encode("ascii")).model
+    assert actual_reader.subareas == design_reader.subareas
+    assert actual_reader.reaches == design_reader.reaches
+    assert [p.label for p in actual_reader.print_locations] == ["", "", ""]
+    assert [p.label for p in design_reader.print_locations] == ["Dummy Gauge", "Second Gauge", "Outlet"]
+    assert tuple(step.print_id for step in actual_reader.controls) == tuple(step.print_id for step in design_reader.controls)

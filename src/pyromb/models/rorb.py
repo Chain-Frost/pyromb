@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import math
 import os
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
@@ -15,6 +14,7 @@ from ..core.attributes.confluence import Confluence
 from ..core.attributes.reach import ReachType
 from ..core.traveller import Traveller
 from ..core.model import Model
+from .output_selection import validate_station_name
 
 
 
@@ -81,10 +81,7 @@ def _ordered_print_location(value: str, *, dummy: bool = False) -> str:
     if label == "0" or label == "C" or label.startswith(("C ", "C\t")):
         raise ValueError("The physical print-location record cannot be a zero terminator or comment")
     if dummy:
-        if not label or len(label) > 28 or not label.isascii() or not label.isprintable():
-            raise ValueError("Code 7.2 requires a printable ASCII dummy station name of 1–28 characters")
-        if re.fullmatch(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?", label.split()[0]):
-            raise ValueError("Code 7.2 station name cannot begin with a numeric token")
+        validate_station_name(label)
     return label
 
 
