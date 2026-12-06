@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import math
 import os
-import re
 from collections.abc import Sequence
 from copy import copy
 from dataclasses import dataclass
@@ -32,6 +31,7 @@ from .ge_format import (
     validate_title,
     validate_unique_names,
 )
+from .output_selection import graphical_output_fields, validate_station_name
 from .storage import CatgStorage
 from .catg_transfers import CatgPrescribedAsset, CatgTransfer, transfer_records
 
@@ -72,6 +72,7 @@ class OrderedNode:
     print_flag: int | None = None
     physical_print_label: str | None = None
     raw_excess: bool = False
+    terminal_excess: Literal[0, 7] = 0
 
 
 @dataclass(frozen=True)
@@ -225,10 +226,7 @@ def _ordered_print_location(value: str, *, dummy: bool = False) -> str:
     if label == "0" or label == "C" or label.startswith(("C ", "C\t")):
         raise ValueError("The physical print-location record cannot be a zero terminator or comment")
     if dummy:
-        if not label or len(label) > 28 or not label.isascii() or not label.isprintable():
-            raise ValueError("Code 7.2 requires a printable ASCII dummy station name of 1–28 characters")
-        if re.fullmatch(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?", label.split()[0]):
-            raise ValueError("Code 7.2 station name cannot begin with a numeric token")
+        validate_station_name(label)
     return label
 
 
@@ -317,6 +315,7 @@ class VectorBlock():
             record.code in (1, 2, 5) for record in controls
         ) or any(record.code not in (1, 2, 3, 4, 5, 7) for record in controls)):
             raise ValueError("Annotated routes require the bounded implicit-natural ordinary control sequence")
+        natural_reaches = all(record.reach_type is ReachType.NATURAL for record in controls)
         lines = [str(mode)]
         running = False
         sources = 0
@@ -329,6 +328,9 @@ class VectorBlock():
                 raise ValueError(f"Unsupported ordered RORB control code {code!r}")
             if explicit_reach_types and code in (11, 12, 14, 15, "7.1", "7.2"):
                 raise ValueError(f"Control {code} requires an evidenced implicit natural graphical profile")
+            if code == "7.1" and not natural_reaches:
+                raise ValueError("Actual station code 7.1 requires natural reaches in GE 002; "
+                                 "authoring with non-natural reaches lacks native evidence")
             if code == 11 and index != 0:
                 raise ValueError("Code 11 is characterised only as the first source")
             label = _ordered_label(record.label, f"Control {code} label")
@@ -421,6 +423,8 @@ class VectorBlock():
         ):
             raise ValueError("Ordered control/source/print counts are inconsistent")
         if area_free:
+            if impervious_table not in (None, "none"):
+                raise ValueError("Area-free ordered controls cannot carry a per-source impervious table")
             return "\n".join((*lines, "0")) + "\n"
         lines.extend(("0", resources.rorb.AREA_TABLE_HEADER.rstrip("\n")))
         area_tokens = [*(
@@ -1047,12 +1051,17 @@ def render_ordered_catg(
             raise ValueError("Annotated computational source order does not match graphical source ordinals")
         if profile is CatgProfile.GE_652_TF:
             if not any(n.raw_excess for n in source_nodes):
-                raise ValueError("Pinned GE 6.52 T F reader requires explicitly selected raw excess in this bounded writer; no terminal flag is invented")
+                terminal = next(n for n in nodes if n.outlet)
+                if terminal.terminal_excess != 7:
+                    raise ValueError("GE 6.52 T F requires explicitly selected raw excess or explicit terminal excess 7 in this bounded writer")
+                if sum(c.code == 7 for c in controls) != 2:
+                    raise ValueError("GE 6.52 T F with terminal excess 7 and no raw excess requires two ordinary prints")
             if any(not n.name for n in nodes if not n.outlet) or any(not r.name for r in reaches):
                 raise ValueError("GE 6.52 T F requires named nonterminal nodes and reaches")
         elif any(r.name for r in reaches):
             raise ValueError("The evidenced F F / T T profile requires blank graphical reach names")
         annotations = tuple(_AnnotatedRoute(r, by_id[r.upstream]) for r in reaches)
+    excess_flags: dict[int, int] = {}
     for node in nodes:
         if not math.isfinite(node.x) or not math.isfinite(node.y) or node.downstream not in (*ids, 0):
             raise ValueError(f"Graphical node {node.identifier} has invalid XY or downstream reference")
@@ -1065,6 +1074,15 @@ def render_ordered_catg(
             profile is not CatgProfile.GE_652_TF or not node.source
         )):
             raise ValueError("Raw excess requires an explicitly selected GE 6.52 T F source node")
+        if type(node.terminal_excess) is not int or node.terminal_excess not in (0, 7) or (
+            node.terminal_excess and (profile is not CatgProfile.GE_652_TF or not node.outlet)
+        ):
+            raise ValueError("Terminal excess 7 requires the GE 6.52 T F physical outlet")
+        excess_flags[node.identifier] = (
+            graphical_output_fields(7 if _effective_print_flag(node) == 70 else None,
+                                    source=node.source, outlet=node.outlet, raw_excess=node.raw_excess,
+                                    terminal_excess=node.terminal_excess).excess_flag if annotated else 0
+        )
         if node.physical_print_label is not None:
             if not annotated or _effective_print_flag(node) != 70:
                 raise ValueError("Attached physical print label requires an annotated ordinary printed node")
@@ -1090,7 +1108,7 @@ def render_ordered_catg(
         "id": n.identifier, "x": n.x, "y": n.y, "icon": 1.0, "basin": int(n.source),
         "end": int(n.outlet), "ds": n.downstream, "name": _ordered_graphical_name(n.name, "Graphical node name", 3),
         "area": n.area_km2, "fi": n.impervious_fraction,
-        "print": _effective_print_flag(n), "excess": int(n.raw_excess), "comment": 0,
+        "print": _effective_print_flag(n), "excess": excess_flags[n.identifier], "comment": 0,
         **({"physical_print_label": n.physical_print_label} if n.physical_print_label is not None else {}),
     } for n in nodes]
     graphics._reachVector = [{

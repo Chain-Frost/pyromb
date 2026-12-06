@@ -16,6 +16,7 @@ from enum import StrEnum
 from pathlib import PureWindowsPath
 
 from ..resources import rorb
+from .output_selection import validate_station_name
 
 Point = tuple[float, float]
 Field = str | int | float | Decimal
@@ -109,13 +110,10 @@ def validate_decimal_places(value: Decimal, places: int, what: str) -> None:
 
 def attached_print_record(label: str) -> str:
     """Render an evidenced node attachment, distinct from generic comments."""
-    validate_text(label, "Physical print label", maximum=28)
-    if (not label or "," in label or label in ("C", "0")
-            or label.startswith(("#", "C ", "RORB_GE", "END RORB_GE"))):
-        raise ValueError("Physical print label is empty or resembles a reserved record")
-    first = label.split()[0]
-    if re.fullmatch(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?", first):
-        raise ValueError("Physical print label cannot begin with a numeric record token")
+    try:
+        validate_station_name(label)
+    except ValueError as exc:
+        raise ValueError(f"Physical print label: {exc}") from exc
     return f"C {label}\n"
 
 

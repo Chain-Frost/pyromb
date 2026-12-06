@@ -122,3 +122,32 @@ def test_annotated_code_two_source_binding(profile: CatgProfile) -> None:
     assert [a.area_km2 for a in parsed.model.subareas] == [D("1.25"), D("2.5"), D("0.75")]
     assert [step.code for step in parsed.model.controls] == [1, 3, 1, 4, 2, 7]
     assert "Reach 3 node 3 Sub-area J," in model.render()
+
+
+def test_explicit_terminal_excess_without_raw_selection() -> None:
+    model = model_for(CatgProfile.GE_652_TF)
+    model = replace(model,
+                    subareas=tuple(replace(a, raw_excess=False) for a in model.subareas),
+                    nodes=tuple(replace(n, terminal_excess=7) if n.outlet else n for n in model.nodes))
+    data = model.render()
+    nodes_start = data.splitlines().index("C #NODES") + 2
+    terminal = data.splitlines()[nodes_start + 6].split()
+    assert terminal[-3:] == ["70", "7", "0"]
+    with pytest.raises(CatgValidationError, match="two ordinary prints"):
+        replace(model, operations=tuple(op for op in model.operations
+                                        if op.physical_print != "Mid station")).preview()
+    with pytest.raises(CatgValidationError, match="physical outlet"):
+        replace(model, nodes=tuple(replace(n, terminal_excess=7) if n.identifier == "join" else n
+                                   for n in model.nodes)).preview()
+
+
+def test_terminal_excess_canonical_readback() -> None:
+    codec = pytest.importorskip("pyrorb.rorb_codec")
+    model = model_for(CatgProfile.GE_652_TF)
+    model = replace(model,
+                    subareas=tuple(replace(a, raw_excess=False) for a in model.subareas),
+                    nodes=tuple(replace(n, terminal_excess=7) if n.outlet else n for n in model.nodes))
+    parsed = codec.parse_catg(model.render().encode("ascii"))
+    assert parsed.model.raw_excess_subarea_ids == ()
+    assert [p.label for p in parsed.model.print_locations] == ["Mid station", "Outlet"]
+    assert [span.source_text for span in parsed.source_map if span.field == "graphical_excess_flag"] == ["7"]
