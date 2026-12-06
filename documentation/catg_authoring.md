@@ -64,7 +64,9 @@ formatting to that writer. No computation is inferred from the schematic.
 - GE_002 is the existing headless natural-reach profile with code 1/3/4/5/7,
   zero impervious fractions, optional route annotations and intermediate
   prints. The model still requires an explicit physical graph; no graphics
-  are written and preview.node_ordinals is empty. No code 2. No inferred
+  are written and preview.node_ordinals is empty. Both schematic coordinates
+  may be omitted (None/None); 6.45 requires both finite coordinates and names.
+  No code 2. No inferred
   native 6.52 profile. These are writer encodings, not engine acceptance.
 - Preview validates the entire model and invokes the actual ordered renderer
   to detect native encoding refusal. Source and routed-reach ordinals follow
@@ -78,7 +80,8 @@ formatting to that writer. No computation is inferred from the schematic.
   drafts without changing the original. A draft may be temporarily invalid;
   repair references/operations before preview or export. insert_on_reach()
   validates both versions, requires both complete segment records, directed
-  endpoints and exact length conservation, and inserts a code-5 route after
+  endpoints and exact length conservation independent of the caller's Decimal
+  context, and inserts a code-5 route after
   the original route. It does not invent geometry or source membership.
   Unaffected IDs remain unchanged; native ordinals may change after editing.
 - export() validates before opening, writes ASCII bytes with LF endings and
@@ -113,3 +116,9 @@ consumer round-trip testing; native acceptance remains separate.
 The optional `tests/test_catg_consumer.py` reads the original and edited
 outputs through PyRORB, checking the exact ordered controls, physical values,
 source/reach bindings and print labels. This is an acceptance-only dependency.
+
+Historical main's bounded WBNM test is retained on its original ref, not
+replayed into this authoring slice. Its existing `Basin._type` failure is
+explicitly excluded from acceptance (as in PR16); no WBNM code or failure
+classification was changed. The previous 999-unit nearest-search cap fix
+is already present in the accepted PR16 continuation (infinite initial minima).

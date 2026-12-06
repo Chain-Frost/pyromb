@@ -18,7 +18,18 @@ from .models.catg import (
     CatgReach,
     CatgSubarea,
     CatgUnits,
+    CatgImperviousTable,
+    CatgAreaProvenance,
+    CatgInterstationArea,
+    CatgDiagnosticTap,
+    CatgTranslationOutput,
     CatgValidationError,
+)
+
+from .models.catg_transfers import (
+    CatgDiversionPaths, CatgPrescribedAsset, CatgStoredHydrograph,
+    CatgTransfer, CatgTransferBinding, CatgTransferFormula,
+    CatgTransferTable, stage_prescribed_asset,
 )
 
 __all__ = [
@@ -39,5 +50,18 @@ __all__ = [
     "CatgReach",
     "CatgSubarea",
     "CatgUnits",
+    "CatgImperviousTable",
+    "CatgAreaProvenance",
+    "CatgInterstationArea",
+    "CatgDiagnosticTap",
+    "CatgTranslationOutput",
     "CatgValidationError",
+    "CatgDiversionPaths",
+    "CatgStoredHydrograph",
+    "CatgPrescribedAsset",
+    "CatgTransfer",
+    "CatgTransferBinding",
+    "CatgTransferFormula",
+    "CatgTransferTable",
+    "stage_prescribed_asset",
 ]

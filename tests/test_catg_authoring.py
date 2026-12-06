@@ -1,9 +1,9 @@
 """Non-GIS construction, edits, stack validation and ordered-writer parity."""
 
 from dataclasses import replace
-from decimal import Decimal
-from typing import Literal, cast
+from decimal import Context, Decimal, localcontext
 from pathlib import Path
+from typing import Literal, cast
 
 import pytest
 
@@ -97,7 +97,7 @@ def test_edit_and_explicit_split(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("edit", "kind", "message"),
     [
-        (lambda m: m.derive(units=CatgUnits(length=cast("Literal['km']", "m"))), "invalid", "convert other units"),
+        (lambda m: m.derive(units=CatgUnits(length=cast(Literal["km"], "m"))), "invalid", "convert other units"),
         (lambda m: m.derive(profile=cast(CatgProfile, "6.52")), "unsupported", "Unsupported native profile"),
         (lambda m: m.derive(operations=(replace(m.operations[0], reach_id="missing"), *m.operations[1:])),
          "invalid", "unused reach"),
@@ -182,8 +182,8 @@ def test_distinct_source_binding_and_geometry_independence() -> None:
                                      *model.operations[1:]))
     assert "belonging" in wrong.validate()[0].message
     scaled = model.derive(
-        nodes=tuple(replace(n, x=n.x * 17 + 25, y=n.y * 17 - 90) for n in model.nodes),
-        reaches=tuple(replace(r, x=r.x * 17 + 25, y=r.y * 17 - 90) for r in model.reaches),
+        nodes=tuple(replace(n, x=cast(float, n.x) * 17 + 25, y=cast(float, n.y) * 17 - 90) for n in model.nodes),
+        reaches=tuple(replace(r, x=cast(float, r.x) * 17 + 25, y=cast(float, r.y) * 17 - 90) for r in model.reaches),
     )
     assert scaled.preview().controls == model.preview().controls
     assert scaled.preview().source_ordinals == model.preview().source_ordinals
@@ -198,3 +198,231 @@ def test_nested_branch_wrong_join_is_refused() -> None:
            CatgOperation(3, "beta"), CatgOperation(1, "beta", "east", "source-b"),
            CatgOperation(4, "join"), *model.operations[4:])
     assert "same physical node" in model.derive(operations=ops).validate()[0].message
+
+
+def test_headless_construction_needs_no_schematic() -> None:
+    model = branched().derive(
+        profile=CatgProfile.GE_002,
+        nodes=tuple(replace(n, x=None, y=None, display_name="") for n in branched().nodes),
+        reaches=tuple(replace(r, x=None, y=None, display_name="") for r in branched().reaches),
+        subareas=tuple(replace(a, impervious_fraction=D(0)) for a in branched().subareas),
+    )
+    assert model.validate() == ()
+    assert model.preview().nodes == ()
+    assert model.preview().reaches == ()
+    assert model.derive(profile=CatgProfile.GE_645).validate()[0].kind == "invalid"
+
+
+def test_caller_decimal_context_cannot_change_export_or_split() -> None:
+    model = branched()
+    expected = model.render()
+    with localcontext(Context(prec=1)):
+        assert model.render() == expected
+        edited = model.insert_on_reach(
+            "trunk", CatgNode("mid", "M", 6, 0),
+            CatgReach("trunk", "R3", "join", "mid", D("1.001"), D(0), 5.5, 0),
+            CatgReach("tail", "R4", "mid", "outlet", D("1.499"), D(0), 7, 0),
+        )
+        assert edited.validate() == ()
+        with pytest.raises(CatgValidationError, match="sum exactly"):
+            model.insert_on_reach(
+                "trunk", CatgNode("mid", "M", 6, 0),
+                CatgReach("trunk", "R3", "join", "mid", D("1.001"), D(0), 5.5, 0),
+                CatgReach("tail", "R4", "mid", "outlet", D("1.498"), D(0), 7, 0),
+            )
+
+
+def test_non_boolean_overwrite_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "model.catg"
+    path.write_bytes(b"original")
+    with pytest.raises(CatgValidationError, match="explicit boolean"):
+        branched().export(path, overwrite=cast(bool, "false"))
+    assert path.read_bytes() == b"original"
+
+
+def test_headless_gauges_keep_pending_branch_and_local_membership() -> None:
+    model = branched().derive(
+        profile=CatgProfile.GE_002,
+        subareas=tuple(replace(a, impervious_fraction=D(0)) for a in branched().subareas),
+    ).add_element(CatgSubarea("local", "join", D("0.5"), D(0)))
+    model = model.derive(operations=(
+        *model.operations[:3],
+        CatgOperation("7.1", "join", output_id="east-station"),
+        model.operations[3],
+        CatgOperation(2, "join", "trunk", "local"),
+        CatgOperation(7, "outlet", physical_print="Outlet", output_id="terminal"),
+    ))
+    preview = model.preview()
+    assert [output.code for output in preview.outputs] == ["7.1", 7]
+    assert preview.outputs[0].source_ids == ("source-b",)
+    assert preview.outputs[0].reach_ids == ("east",)
+    assert preview.outputs[1].source_ids == ("source-a", "source-b", "local")
+    assert [(a.boundary_output_id, a.source_ids, a.reach_ids) for a in preview.interstation_areas] == [
+        ("east-station", ("source-b",), ("east",)),
+        ("terminal", ("source-a", "local"), ("west", "trunk")),
+    ]
+    assert "\n7.1\n4\n2," in model.render()
+    converted = model.convert_actual_to_dummy("east-station", "East Gauge")
+    assert converted.preview().interstation_areas == preview.interstation_areas
+    assert converted.preview().outputs[0].output_id == "east-station"
+    assert "\n7.2\nEast Gauge\n4\n2," in converted.render()
+    assert model.preview().outputs[0].code == "7.1"
+    with pytest.raises(CatgValidationError, match="actual station"):
+        model.convert_actual_to_dummy("missing", "East Gauge")
+    with pytest.raises(CatgValidationError, match="numeric"):
+        model.convert_actual_to_dummy("east-station", "123")
+    with pytest.raises(CatgValidationError, match="Duplicate physical output ID"):
+        model.derive(operations=(*model.operations[:-1],
+                                replace(model.operations[-1], output_id="east-station"))).preview()
+    with pytest.raises(CatgValidationError, match="7.1 names belong to STM"):
+        model.derive(operations=(*model.operations[:3], replace(model.operations[3], physical_print="Gauge"),
+                                *model.operations[4:])).preview()
+
+
+def test_terminal_actual_station_has_no_following_record() -> None:
+    model = branched().derive(
+        profile=CatgProfile.GE_002,
+        subareas=tuple(replace(a, impervious_fraction=D(0)) for a in branched().subareas),
+        operations=(*branched().operations[:-1], CatgOperation("7.1", "outlet")),
+    )
+    assert "\n7.1\n0\n" in model.render()
+    with pytest.raises(CatgValidationError, match="Terminal actual station"):
+        model.convert_actual_to_dummy("outlet", "Dummy")
+
+
+def test_diagnostic_controls_are_not_ordinary_prints() -> None:
+    model = branched().derive(
+        profile=CatgProfile.GE_002,
+        subareas=tuple(replace(a, impervious_fraction=D(0)) for a in branched().subareas),
+    )
+    model = model.derive(operations=(
+        replace(model.operations[0], code=11), *model.operations[1:3],
+        replace(model.operations[3], code=14), replace(model.operations[4], code=15), model.operations[5],
+    ))
+    preview = model.preview()
+    assert [c.code for c in preview.controls] == [11, 3, 1, 14, 15, 7]
+    assert len(preview.outputs) == 1
+    assert [tap.role for tap in preview.diagnostic_taps] == [
+        "source_upstream", "source_excess", "reach_downstream", "reach_upstream",
+        "confluence_running", "confluence_stored", "reach_downstream", "reach_upstream",
+    ]
+    assert preview.diagnostic_taps[0].source_ids == ()
+    assert preview.diagnostic_taps[4].source_ids == ("source-b",)
+    assert preview.diagnostic_taps[5].source_ids == ("source-a",)
+    assert "\n14\n15," in model.render()
+    with pytest.raises(CatgValidationError, match="first source"):
+        model.derive(operations=(*model.operations[:2], replace(model.operations[2], code=11),
+                                *model.operations[3:])).preview()
+
+
+def test_bounded_graphical_multiple_prints() -> None:
+    model = branched()
+    model = model.derive(operations=(
+        *model.operations[:4], CatgOperation(7, "join", physical_print="J", output_id="interior"),
+        model.operations[4], replace(model.operations[5], physical_print="O"),
+    ))
+    preview = model.preview()
+    assert [n.print_flag for n in preview.nodes] == [0, 0, 70, 70]
+    assert [o.physical_label for o in preview.outputs] == ["J", "O"]
+    assert "\n7\nJ\n5," in model.render()
+    assert len(preview.interstation_areas) == 1
+    with pytest.raises(CatgValidationError, match="unique reach lengths"):
+        model.replace_element(replace(model.reaches[0], length_km=model.reaches[1].length_km)).preview()
+    with pytest.raises(CatgValidationError, match="matching labels"):
+        model.derive(operations=(*model.operations[:4], replace(model.operations[4], physical_print="Interior"),
+                                *model.operations[5:])).preview()
+
+
+def test_explicit_impervious_tables_and_area_provenance() -> None:
+    from pyromb import CatgAreaProvenance, CatgImperviousTable
+
+    model = branched().replace_element(replace(
+        branched().subareas[0], area_provenance=CatgAreaProvenance("geometry-derived", "survey layer: basin B"),
+    ))
+    preview = model.preview()
+    assert preview.impervious_table == "per-source"
+    assert preview.sources[1].area_provenance == CatgAreaProvenance("geometry-derived", "survey layer: basin B")
+    assert model.render() == branched().render()  # provenance is not a native field
+    with pytest.raises(CatgValidationError, match="cannot discard nonzero"):
+        model.derive(impervious_table=CatgImperviousTable.NONE).preview()
+    pervious = model.derive(subareas=tuple(replace(a, impervious_fraction=D(0)) for a in model.subareas))
+    omitted = pervious.derive(impervious_table=CatgImperviousTable.NONE)
+    assert omitted.preview().impervious_table == "none"
+    assert omitted.render().endswith("0, -99\n")
+    assert pervious.derive(impervious_table=CatgImperviousTable.PER_SOURCE).render() == pervious.render()
+    assert model.derive(impervious_table=CatgImperviousTable.PER_SOURCE).render() == model.render()
+    headless = pervious.derive(profile=CatgProfile.GE_002, impervious_table=CatgImperviousTable.PER_SOURCE)
+    assert headless.validate()[0].kind == "unsupported"
+    with pytest.raises(CatgValidationError, match="geometry reference"):
+        model.replace_element(replace(model.subareas[0], area_provenance=CatgAreaProvenance(
+            "geometry-derived",
+        ))).preview()
+    with pytest.raises(CatgValidationError, match="annotated GE 6.52"):
+        model.replace_element(replace(model.subareas[0], raw_excess=True)).preview()
+    with pytest.raises(CatgValidationError, match="boolean"):
+        model.replace_element(replace(model.subareas[0], raw_excess=cast(bool, 1))).preview()
+
+
+def native_isa_branch() -> CatgModel:
+    """Public synthetic topology matching PyRORB's retained wet isa-branch witness."""
+    return CatgModel(
+        "PYR4 H synthetic chain", CatgProfile.GE_002,
+        nodes=tuple(CatgNode(name, "", outlet=name == "out") for name in
+                    ("a", "b", "join", "c", "d", "second", "tail", "out")),
+        reaches=tuple(CatgReach(identifier, "", start, finish, D(length), D(0))
+                      for identifier, start, finish, length in (
+                          ("r1", "a", "b", 2), ("r2", "b", "join", 3),
+                          ("r3", "c", "join", 6), ("r4", "d", "join", 2),
+                          ("r5", "join", "second", 4), ("r6", "second", "tail", 7),
+                          ("r7", "tail", "out", 2),
+                      )),
+        subareas=tuple(CatgSubarea(identifier, node, D(area), D(0)) for identifier, node, area in (
+            ("e", "second", 4), ("d", "d", 2), ("c", "c", 7), ("b", "b", 5), ("a", "a", 3),
+        )),
+        operations=(
+            CatgOperation(1, "a", "r1", "a"), CatgOperation(2, "b", "r2", "b"),
+            CatgOperation("7.2", "join", physical_print="Dummy Gauge", output_id="first"),
+            CatgOperation(3, "join"), CatgOperation(1, "c", "r3", "c"),
+            CatgOperation(3, "join"), CatgOperation(1, "d", "r4", "d"),
+            CatgOperation(4, "join"), CatgOperation(4, "join"), CatgOperation(5, "join", "r5"),
+            CatgOperation("7.2", "second", physical_print="Second Gauge", output_id="second"),
+            CatgOperation(2, "second", "r6", "e"), CatgOperation(5, "tail", "r7"),
+            CatgOperation(7, "out", physical_print="Outlet", output_id="out"),
+        ),
+    )
+
+
+def test_native_branched_three_isa_authoring() -> None:
+    model = native_isa_branch()
+    preview = model.preview()
+    assert preview.source_ordinals == (("a", 1), ("b", 2), ("c", 3), ("d", 4), ("e", 5))
+    assert [o.source_ids for o in preview.outputs] == [
+        ("a", "b"), ("a", "b", "c", "d"), ("a", "b", "c", "d", "e"),
+    ]
+    assert [(isa.source_ids, isa.reach_ids) for isa in preview.interstation_areas] == [
+        (("a", "b"), ("r1", "r2")), (("c", "d"), ("r3", "r4", "r5")), (("e",), ("r6", "r7")),
+    ]
+    assert model.derive(subareas=model.subareas[::-1]).render() == model.render()
+
+
+def mixed_fi_graphical_witness() -> CatgModel:
+    """Synthetic modern ordinary prints with distinct pervious/impervious sources."""
+    model = branched().insert_on_reach(
+        "trunk", CatgNode("mid", "M", 6, 0),
+        CatgReach("trunk", "R3", "join", "mid", D("1.000"), D(0), 5.5, 0),
+        CatgReach("tail", "R4", "mid", "outlet", D("1.500"), D(0), 7, 0),
+    ).add_element(CatgSubarea("local", "join", D("0.5"), D(0)))
+    return model.derive(operations=(
+        *model.operations[:4], CatgOperation(2, "join", "trunk", "local"),
+        CatgOperation(7, "mid", physical_print="M", output_id="mid-flow"),
+        model.operations[5], replace(model.operations[6], physical_print="O", output_id="out-flow"),
+    ))
+
+
+def test_mixed_fi_graphical_witness() -> None:
+    model = mixed_fi_graphical_witness()
+    preview = model.preview()
+    assert [a.impervious_fraction for a in preview.sources] == [D("0.2"), D("0.3"), D(0)]
+    assert [n.print_flag for n in preview.nodes] == [0, 0, 0, 70, 70]
+    assert [output.output_id for output in preview.outputs] == ["mid-flow", "out-flow"]
+    assert model.derive(subareas=model.subareas[::-1]).render() == model.render()
