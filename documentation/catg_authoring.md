@@ -109,3 +109,7 @@ this change does not repin it. Its current GIS authoring adapter imports
 the existing ordered writer, requires source order and compares the parsed
 model. Qualification of this new direct model requires focused writer and
 consumer round-trip testing; native acceptance remains separate.
+
+The optional `tests/test_catg_consumer.py` reads the original and edited
+outputs through PyRORB, checking the exact ordered controls, physical values,
+source/reach bindings and print labels. This is an acceptance-only dependency.

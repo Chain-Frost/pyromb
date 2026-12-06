@@ -269,7 +269,6 @@ class CatgModel:
         original = next((reach for reach in self.reaches if reach.identifier == reach_id), None)
         if original is None:
             _fail("insert", f"Unknown reach {reach_id!r}")
-        assert original is not None
         if (
             node.outlet
             or node.identifier in {item.identifier for item in self.nodes}
@@ -350,7 +349,8 @@ def _graph(
         _fail("graph", "Node and reach IDs must be globally unique")
     for node in nodes.values():
         _xy(node.x, node.y, f"node {node.identifier!r}")
-        _label(node.display_name, f"node {node.identifier!r} display_name")
+        _label(node.display_name, f"node {node.identifier!r} display_name",
+               required=model.profile is CatgProfile.GE_645)
         if type(node.outlet) is not bool:
             _fail(f"node {node.identifier!r}", "Outlet flag must be boolean")
     outlets = [node.identifier for node in nodes.values() if node.outlet]
@@ -360,7 +360,9 @@ def _graph(
     outgoing: dict[str, CatgReach] = {}
     for reach in reaches.values():
         location = f"reach {reach.identifier!r}"
-        _label(reach.display_name, location)
+        _label(reach.display_name, location, required=model.profile is CatgProfile.GE_645)
+        _identifier(reach.upstream, f"{location}.upstream")
+        _identifier(reach.downstream, f"{location}.downstream")
         _xy(reach.x, reach.y, location)
         _number(reach.length_km, f"{location}.length_km", positive=True)
         _number(reach.slope_m_per_m, f"{location}.slope_m_per_m")
@@ -387,6 +389,7 @@ def _graph(
     source_nodes: set[str] = set()
     for area in areas.values():
         location = f"subarea {area.identifier!r}"
+        _identifier(area.node_id, f"{location}.node_id")
         _number(area.area_km2, f"{location}.area_km2", positive=True)
         _number(area.impervious_fraction, f"{location}.impervious_fraction")
         if area.impervious_fraction > 1:
@@ -421,16 +424,21 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
         if type(code) is not int or code not in (1, 2, 3, 4, 5, 7):
             _fail(location, f"Unsupported native code {code!r}; advanced families require explicit encoding",
                   unsupported=True)
+        _identifier(operation.node_id, f"{location}.node_id")
+        if operation.reach_id is not None:
+            _identifier(operation.reach_id, f"{location}.reach_id")
+        if operation.subarea_id is not None:
+            _identifier(operation.subarea_id, f"{location}.subarea_id")
         if operation.node_id not in nodes:
             _fail(location, f"Unknown node {operation.node_id!r}")
         _label(operation.label, f"{location}.label")
+        _label(operation.physical_print, f"{location}.physical_print", required=code == 7)
         if code != 7 and operation.physical_print:
             _fail(location, "Only code 7 carries a physical print label")
         if code in (1, 2, 5):
             reach = reaches.get(operation.reach_id or "")
             if reach is None or reach.identifier in seen_reaches or reach.upstream != operation.node_id:
                 _fail(location, "Expected an unused reach starting at the operation's physical node")
-            assert reach is not None
             if code == 1:
                 if current is not None:
                     _fail(location, "Code 1 needs an empty running hydrograph; store the previous branch first")
@@ -442,7 +450,6 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                 area = areas.get(operation.subarea_id or "")
                 if area is None or area.identifier in seen_sources or area.node_id != operation.node_id:
                     _fail(location, "Expected an unused subarea belonging to the operation's physical node")
-                assert area is not None
                 ordered_sources.append(area)
                 seen_sources.add(area.identifier)
             elif operation.subarea_id is not None:
@@ -466,8 +473,7 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                     _fail(location, "Code 4 must join the last stored hydrograph at the same physical node")
                 stack.pop()
             elif code == 7:
-                _label(operation.physical_print, f"{location}.physical_print", required=True)
-                if operation.physical_print == "0" or operation.physical_print.startswith("C "):
+                if operation.physical_print in ("0", "C") or operation.physical_print.startswith("C "):
                     _fail(location, "Print label cannot be a terminator or native comment")
                 if modern and (ordinal != len(model.operations) or current != outlet):
                     _fail(location, "GE 6.45 initially supports only a terminal outlet print", unsupported=True)
@@ -507,13 +513,13 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                          reach.x, reach.y, reach.length_km)
             for i, reach in enumerate(ordered_reaches, 1)
         )
-        # Protect the existing fixed-width graphics renderer from overflow and
-        # normalization of non-finite intermediate values.
+        # Transitional guards for the existing fixed-width writer; #16 owns
+        # moving these to the common checked graphical formatting path.
         for record in node_records:
-            if len(format(record.area_km2, ".6f")) > 33:
+            if record.area_km2.adjusted() > 25 or len(format(record.area_km2, ".6f")) > 33:
                 _fail(f"node {record.identifier}", "Area exceeds native graphical field width", unsupported=True)
         for reach_record in reach_records:
-            if len(format(reach_record.length_km, ".3f")) > 15:
+            if reach_record.length_km.adjusted() > 10 or len(format(reach_record.length_km, ".3f")) > 15:
                 _fail(f"reach {reach_record.identifier}", "Length exceeds native graphical field width",
                       unsupported=True)
         xs = [node.x for node in node_records]

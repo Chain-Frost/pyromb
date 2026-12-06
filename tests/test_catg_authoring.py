@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from decimal import Decimal
+from typing import Literal, cast
 from pathlib import Path
 
 import pytest
@@ -96,8 +97,8 @@ def test_edit_and_explicit_split(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("edit", "kind", "message"),
     [
-        (lambda m: m.derive(units=CatgUnits(length="m")), "invalid", "convert other units"),
-        (lambda m: m.derive(profile="6.52"), "unsupported", "Unsupported native profile"),
+        (lambda m: m.derive(units=CatgUnits(length=cast("Literal['km']", "m"))), "invalid", "convert other units"),
+        (lambda m: m.derive(profile=cast(CatgProfile, "6.52")), "unsupported", "Unsupported native profile"),
         (lambda m: m.derive(operations=(replace(m.operations[0], reach_id="missing"), *m.operations[1:])),
          "invalid", "unused reach"),
         (lambda m: m.derive(operations=(m.operations[0], m.operations[2], *m.operations[3:])),
@@ -116,10 +117,14 @@ def test_edit_and_explicit_split(tmp_path: Path) -> None:
          "invalid", "positive Decimal"),
         (lambda m: m.replace_element(replace(m.reaches[0], slope_m_per_m=D("0.01"))),
          "unsupported", "natural reaches"),
+        (lambda m: m.replace_element(replace(m.reaches[0], length_km=D("1e100000"))),
+         "unsupported", "field width"),
         (lambda m: m.replace_element(replace(m.reaches[0], length_km=D("2.5001"))),
          "unsupported", "3-decimal"),
         (lambda m: m.replace_element(replace(m.subareas[0], impervious_fraction=D("1.1"))),
          "invalid", "[0, 1]"),
+        (lambda m: m.derive(operations=(*m.operations[:-1], CatgOperation(7, "outlet", physical_print="C"))),
+         "invalid", "terminator or native comment"),
         (lambda m: m.derive(operations=(*m.operations[:-1], CatgOperation(11, "outlet"))),
          "unsupported", "Unsupported native code"),
         (lambda m: m.replace_element(replace(m.nodes[0], x=float("inf"))),
@@ -169,3 +174,27 @@ def test_invalid_export_does_not_clobber_existing_file(tmp_path: Path) -> None:
     with pytest.raises(CatgValidationError):
         branched().derive(operations=()).export(path, overwrite=True)
     assert path.read_bytes() == b"original"
+
+
+def test_distinct_source_binding_and_geometry_independence() -> None:
+    model = branched()
+    wrong = model.derive(operations=(replace(model.operations[0], subarea_id="source-b"),
+                                     *model.operations[1:]))
+    assert "belonging" in wrong.validate()[0].message
+    scaled = model.derive(
+        nodes=tuple(replace(n, x=n.x * 17 + 25, y=n.y * 17 - 90) for n in model.nodes),
+        reaches=tuple(replace(r, x=r.x * 17 + 25, y=r.y * 17 - 90) for r in model.reaches),
+    )
+    assert scaled.preview().controls == model.preview().controls
+    assert scaled.preview().source_ordinals == model.preview().source_ordinals
+    assert scaled.render() == model.render()
+
+
+def test_nested_branch_wrong_join_is_refused() -> None:
+    model = branched().add_element(CatgNode("far", "F", 2, 3))
+    model = model.add_element(CatgReach("far-route", "R5", "far", "beta", D("1.000"), D(0), 3, 3))
+    model = model.add_element(CatgSubarea("source-far", "far", D(1), D(0)))
+    ops = (model.operations[0], model.operations[1], CatgOperation(1, "far", "far-route", "source-far"),
+           CatgOperation(3, "beta"), CatgOperation(1, "beta", "east", "source-b"),
+           CatgOperation(4, "join"), *model.operations[4:])
+    assert "same physical node" in model.derive(operations=ops).validate()[0].message
