@@ -78,7 +78,8 @@ class CatgOperation:
     Codes 1/2 introduce a source and route, 3/4 store/join, 5 routes,
     6/16 route a fixed storage at the current node, and 7 prints. Route
     operations reference a reach; 1/2 also reference a subarea. Storage
-    operations carry a typed storage payload; ordinary prints have their own label.
+    operations carry a typed storage payload and may declare a distinct
+    downstream node for a physical storage edge; ordinary prints have their own label.
     """
 
     code: int
@@ -88,6 +89,7 @@ class CatgOperation:
     label: str = ""
     physical_print: str = ""
     storage: CatgStorage | None = None
+    storage_outlet_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,6 +130,7 @@ class CatgStorageBinding:
     ordinal: int
     control_ordinal: int
     code: int
+    outlet_node_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -388,9 +391,18 @@ class CatgModel:
         return destination
 
 
+@dataclass(frozen=True, slots=True)
+class _StorageEdge:
+    """A directed physical storage edge, not an ordinary hydraulic reach."""
+
+    upstream: str
+    downstream: str
+
+
 def _graph(
     model: CatgModel,
-) -> tuple[dict[str, CatgNode], dict[str, CatgReach], dict[str, CatgSubarea], dict[str, CatgReach], str]:
+) -> tuple[dict[str, CatgNode], dict[str, CatgReach], dict[str, CatgSubarea],
+           dict[str, CatgReach | _StorageEdge], str]:
     if not isinstance(model.profile, CatgProfile):
         _fail("profile", f"Unsupported native profile {model.profile!r}; use GE_002 or GE_645", unsupported=True)
     if model.units != CatgUnits():
@@ -411,7 +423,7 @@ def _graph(
     if len(outlets) != 1:
         _fail("graph", "Expected exactly one outlet node")
     outlet = outlets[0]
-    outgoing: dict[str, CatgReach] = {}
+    outgoing: dict[str, CatgReach | _StorageEdge] = {}
     for reach in reaches.values():
         location = f"reach {reach.identifier!r}"
         _label(reach.display_name, location, required=model.profile is CatgProfile.GE_645)
@@ -427,6 +439,24 @@ def _graph(
         if reach.upstream == reach.downstream or reach.upstream == outlet or reach.upstream in outgoing:
             _fail(location, "Self-loop, outlet outflow or multiple outgoing reaches are not a directed tree")
         outgoing[reach.upstream] = reach
+    # A directed storage edge is owned by its ordered operation. It has
+    # endpoints but no ordinary reach length/type and consumes no reach ID.
+    for ordinal, operation in enumerate(model.operations, 1):
+        if not isinstance(operation, CatgOperation):
+            _fail(f"operation {ordinal}", "Expected CatgOperation")
+        target = operation.storage_outlet_id
+        if target is None:
+            continue
+        location = f"operation {ordinal}.storage_outlet_id"
+        if type(operation.code) is not int or operation.code not in (6, 16):
+            _fail(location, "Only fixed-storage controls may declare a storage outlet")
+        _identifier(operation.node_id, f"operation {ordinal}.node_id")
+        _identifier(target, location)
+        if operation.node_id not in nodes or target not in nodes:
+            _fail(location, "Unknown physical storage endpoint")
+        if target == operation.node_id or operation.node_id == outlet or operation.node_id in outgoing:
+            _fail(location, "Storage edge must be distinct and the only downstream edge from its inlet")
+        outgoing[operation.node_id] = _StorageEdge(operation.node_id, target)
     # Follow each path once using memoised outlet reachability; no recursion.
     complete = {outlet}
     for node_id in nodes:
@@ -507,8 +537,11 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                     or storage.identifier in reaches or storage.identifier in areas):
                 _fail(location, f"Duplicate storage identifier {storage.identifier!r}")
             seen_storages.add(storage.identifier)
-            storages.append(CatgStorageBinding(storage.identifier, operation.node_id, len(storages) + 1, ordinal, code))
+            storages.append(CatgStorageBinding(storage.identifier, operation.node_id, len(storages) + 1, ordinal,
+                                               code, operation.storage_outlet_id))
             controls.append(OrderedControl(code, label=operation.label, storage=storage))
+            if operation.storage_outlet_id is not None:
+                current = operation.storage_outlet_id
             continue
         if code in (1, 2, 5):
             reach = reaches.get(operation.reach_id or "")

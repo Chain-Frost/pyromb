@@ -6,6 +6,7 @@ import pytest
 
 from test_storage_authoring import headless, parametric, tabulated, with_storage
 from test_structure_authoring import outlet_storage
+from test_storage_graph import directed
 
 pytest.importorskip("pyrorb.rorb_codec")
 from pyrorb.rorb_codec import parse_catg  # noqa: E402
@@ -99,3 +100,15 @@ def test_combined_formula_and_initial_elevation_readback():
     assert actual.elevation_storage.a == D(4600)
     assert actual.elevation_storage.b == D("1.35")
     assert actual.elevation_storage.zero_storage_elevation_m == D("98.75")
+
+
+def test_directed_storage_computational_readback():
+    draft = directed()
+    actual = parse_catg(draft.render().encode("ascii")).model
+    assert [int(c.code) for c in actual.controls] == [1, 16, 3, 1, 4, 6, 5, 7]
+    assert actual.controls[1].storage_id == actual.storages[0].identifier
+    assert actual.controls[5].storage_id == actual.storages[1].identifier
+    assert len(actual.reaches) == 3
+    # Headless native source has no graphical node ordinals; only the
+    # authored preview retains both explicit physical endpoints.
+    assert draft.preview().storages[0].outlet_node_id == "join"

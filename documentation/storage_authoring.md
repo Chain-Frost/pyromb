@@ -118,3 +118,31 @@ public tests/fixtures/cmd-prescribed-storage.json at
 32f97b36962e9e739c6bbe3f1013079b7d8448da. Native GUI acceptance and
 matched wet execution of PyRomb-authored files remain ROMB1-I's
 consolidated qualification; the numerical solver work is not repeated.
+
+## Directed physical storage edges and graphical handoff
+
+For a distinct physical inlet/outlet, set
+`CatgOperation(16, "inlet", storage=basin, storage_outlet_id="outlet")`.
+Both nodes must exist and the storage edge is the inlet's sole outgoing
+edge. No ordinary reach is introduced for the storage. The explicit
+ordered computation moves the running hydrograph from inlet to outlet;
+subsequent controls must reference the downstream node. The existing
+headless in-place node form remains valid when storage_outlet_id is absent.
+Preview.storages preserves inlet, optional outlet, storage and control
+ordinals, independently of ordinary reach/print ordinals. GE002 does not
+serialize these physical node IDs; its reader can verify the corresponding
+ordered storage and reach identities, not graphical geometry.
+
+`pyromb.models.storage_graphics.free_weir_graphic_fields` provides the
+bounded, immutable field payload for ROMB1-G's common checked formatting
+path: one GE 6.52 free-weir storage, H-S table, assigned inlet/outlet node
+ordinals, normalized XY, code-derived print flag, actual shared coefficient,
+original crest/length order, H and S continuation rows, and the observed
+reserved zero columns. It does not format a string or guess field widths.
+The exact token layout is established by the public synthetic reader
+fixture at PyRORB #419 (b8fe3d95c430bd94d44f29ffb768033486aef188,
+tests/test_ge_652_storage.py). All other graphical storage profiles and
+non-single ordinals are refused. This is a semantic handoff, not native
+editor admission. ROMB1-G/B/D/F must integrate it into the one accepted
+GraphicsBlock, with explicit annotated computation bindings, checked
+native widths and native editor readback before enabling modern exports.
