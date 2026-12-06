@@ -17,7 +17,11 @@ from ..core.attributes.reach import ReachType
 from .catg_transfers import (
     CatgPrescribedAsset, CatgStoredHydrograph, CatgTransfer, CatgTransferBinding,
 )
-from .rorb import OrderedControl, OrderedNode, OrderedReach, render_ordered_catg
+from .rorb import (
+    ImperviousTableMode, OrderedCode, OrderedControl, OrderedNode, OrderedReach,
+    native_slope_percent, render_ordered_catg, validate_translation_increments,
+)
+from .storage import CatgStorage
 
 
 class CatgProfile(StrEnum):
@@ -35,6 +39,7 @@ class CatgUnits:
     area: Literal["km2"] = "km2"
     slope: Literal["m/m"] = "m/m"
     impervious: Literal["fraction"] = "fraction"
+    translation: Literal["increments"] = "increments"
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,6 +68,22 @@ class CatgReach:
     reach_type: ReachType = ReachType.NATURAL
 
 
+class CatgImperviousTable(StrEnum):
+    """Explicit native FI table choice; default retains legacy profile bytes."""
+
+    PROFILE_DEFAULT = "profile-default"
+    NONE = "none"
+    PER_SOURCE = "per-source"
+
+
+@dataclass(frozen=True, slots=True)
+class CatgAreaProvenance:
+    """Authoring metadata, not a new CATG record or hydrological calculation."""
+
+    origin: Literal["caller-supplied", "geometry-derived"]
+    reference: str = ""
+
+
 @dataclass(frozen=True, slots=True)
 class CatgSubarea:
     """Stable source identity and membership at a physical node."""
@@ -71,23 +92,32 @@ class CatgSubarea:
     node_id: str
     area_km2: Decimal
     impervious_fraction: Decimal
+    area_provenance: CatgAreaProvenance | None = None
+    raw_excess: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class CatgOperation:
     """One ordered native operation at a physical node, not a drawing position.
 
-    Codes 1/2 introduce a source and route, 3/4 store/join, 5 routes,
-    and 7 prints. Route operations reference a reach; 1/2 also reference a
-    subarea. Print operations carry the separate physical print label.
+    Codes 1/2 introduce a source and route, 3/4 store/join, 5 routes;
+    11/12/14/15 perform the paired operation and request diagnostic taps.
+    Codes 7, "7.1" and "7.2" observe the running branch without consuming it.
+    Only 7/7.2 have a following CATG location record. Actual station names
+    and observed hydrographs belong to STM, not the CATG.
+    Codes 8/18 translate; 6/16 route typed storage; 9/19 transfer flow.
     """
 
-    code: int
+    code: OrderedCode
     node_id: str
     reach_id: str | None = None
     subarea_id: str | None = None
     label: str = ""
     physical_print: str = ""
+    translation_increments: int | None = None
+    output_id: str | None = None
+    storage: CatgStorage | None = None
+    storage_outlet_id: str | None = None
     transfer: CatgTransfer | None = None
 
 
@@ -111,13 +141,73 @@ class CatgValidationError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class CatgOutput:
-    """One-based native print and logical control ordinals and physical ID."""
+    """One-based print-control and logical control ordinals, not HydNNN columns.
+
+    The running branch membership includes all upstream sources/reaches,
+    including those already bounded by upstream stations. Stable output_id
+    is independent of the print ordinal and native label.
+    """
 
     ordinal: int
     control_ordinal: int
     node_id: str
     physical_label: str
     graphical_flag: int | None
+    output_id: str = ""
+    code: OrderedCode = 7
+    source_ids: tuple[str, ...] = ()
+    reach_ids: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class CatgTranslationOutput:
+    """One code-18 tap; native order is after, then before."""
+
+    control_ordinal: int
+    translation_ordinal: int
+    node_id: str
+    phase: Literal["after", "before"]
+
+    @property
+    def series_id(self) -> str:
+        """Canonical PyRORB diagnostic identifier, not an ordinary print ID."""
+        return f"code18:{self.control_ordinal}:translation_{self.phase}_flow"
+
+
+@dataclass(frozen=True, slots=True)
+class CatgInterstationArea:
+    """Local source/reach partition ending at an explicit physical output."""
+
+    ordinal: int
+    boundary_output_id: str
+    boundary_node_id: str
+    source_ids: tuple[str, ...]
+    reach_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class CatgDiagnosticTap:
+    """Diagnostic quantity requested by a paired control, not an ordinary print."""
+
+    control_ordinal: int
+    code: int
+    role: Literal["source_upstream", "source_excess", "reach_downstream", "reach_upstream",
+                  "confluence_running", "confluence_stored"]
+    node_id: str
+    source_ids: tuple[str, ...]
+    reach_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class CatgStorageBinding:
+    """One-based native storage/control identity, separate from physical prints."""
+
+    storage_id: str
+    node_id: str
+    ordinal: int
+    control_ordinal: int
+    code: int
+    outlet_node_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,6 +227,12 @@ class CatgPreview:
     outputs: tuple[CatgOutput, ...]
     nodes: tuple[OrderedNode, ...]
     reaches: tuple[OrderedReach, ...]
+    reach_header: int = 1
+    translation_outputs: tuple[CatgTranslationOutput, ...] = ()
+    interstation_areas: tuple[CatgInterstationArea, ...] = ()
+    diagnostic_taps: tuple[CatgDiagnosticTap, ...] = ()
+    impervious_table: ImperviousTableMode = "none"
+    storages: tuple[CatgStorageBinding, ...] = ()
     transfers: tuple[CatgTransferBinding, ...] = ()
 
 
@@ -230,6 +326,9 @@ class CatgModel:
     subareas: tuple[CatgSubarea, ...] = ()
     operations: tuple[CatgOperation, ...] = ()
     units: CatgUnits = CatgUnits()
+    # None preserves the historical defaults: 002 -> 1, 6.45 -> 0.
+    reach_header: int | None = None
+    impervious_table: CatgImperviousTable = CatgImperviousTable.PROFILE_DEFAULT
 
     def __post_init__(self) -> None:
         """Snapshot element sequences so derived drafts do not share mutable lists."""
@@ -248,6 +347,8 @@ class CatgModel:
         subareas: tuple[CatgSubarea, ...] | None = None,
         operations: tuple[CatgOperation, ...] | None = None,
         units: CatgUnits | None = None,
+        reach_header: int | None = None,
+        impervious_table: CatgImperviousTable | None = None,
     ) -> CatgModel:
         """Return a new draft, preserving every unspecified field and identity."""
         return replace(
@@ -259,6 +360,8 @@ class CatgModel:
             subareas=self.subareas if subareas is None else subareas,
             operations=self.operations if operations is None else operations,
             units=self.units if units is None else units,
+            reach_header=self.reach_header if reach_header is None else reach_header,
+            impervious_table=self.impervious_table if impervious_table is None else impervious_table,
         )
 
     def add_element(self, element: CatgElement) -> CatgModel:
@@ -351,6 +454,30 @@ class CatgModel:
         edited.preview()
         return edited
 
+    def convert_actual_to_dummy(self, output_id: str, native_label: str) -> CatgModel:
+        """Return a validated interior 7.1→7.2 edit preserving physical membership.
+
+        Terminal 7.1 is not a characterised terminal 7.2 configuration.
+        For DESIGN explicitly replace that terminal station with code 7.
+        No observed data or parameter choices are changed by this CATG edit.
+        """
+        _identifier(output_id, "output_id")
+        before = self.preview()
+        output = next((item for item in before.outputs if item.output_id == output_id), None)
+        if output is None or output.code != "7.1":
+            _fail("output_id", "Expected an existing actual station output ID")
+        if output.control_ordinal == len(self.operations):
+            _fail("output_id", "Terminal actual station cannot become a terminal dummy in this profile",
+                  unsupported=True)
+        index = output.control_ordinal - 1
+        edited = self.derive(operations=(
+            *self.operations[:index],
+            replace(self.operations[index], code="7.2", physical_print=native_label),
+            *self.operations[index + 1:],
+        ))
+        edited.preview()
+        return edited
+
     def validate(self) -> tuple[CatgDiagnostic, ...]:
         """Return no diagnostics for a valid draft, or its first actionable failure."""
         try:
@@ -378,13 +505,27 @@ class CatgModel:
         return destination
 
 
+@dataclass(frozen=True, slots=True)
+class _StorageEdge:
+    """A directed physical storage edge, not an ordinary hydraulic reach."""
+
+    upstream: str
+    downstream: str
+
+
 def _graph(
     model: CatgModel,
-) -> tuple[dict[str, CatgNode], dict[str, CatgReach], dict[str, CatgSubarea], dict[str, CatgReach], str]:
+) -> tuple[dict[str, CatgNode], dict[str, CatgReach], dict[str, CatgSubarea],
+           dict[str, CatgReach | _StorageEdge], str]:
     if not isinstance(model.profile, CatgProfile):
         _fail("profile", f"Unsupported native profile {model.profile!r}; use GE_002 or GE_645", unsupported=True)
     if model.units != CatgUnits():
-        _fail("units", "Use km, km2, m/m and impervious fraction; convert other units explicitly")
+        _fail("units", "Use km, km2, m/m, impervious fraction and calculation increments; convert other units explicitly")
+    if not isinstance(model.impervious_table, CatgImperviousTable):
+        _fail("impervious_table", "Expected a CatgImperviousTable choice")
+    if model.profile is CatgProfile.GE_002 and model.impervious_table is CatgImperviousTable.PER_SOURCE:
+        _fail("impervious_table", "This headless implicit-natural profile cannot encode a per-source FI table",
+              unsupported=True)
     _label(model.title, "title", required=True)
     nodes = _index(model.nodes, CatgNode, "nodes")
     reaches = _index(model.reaches, CatgReach, "reaches")
@@ -411,7 +552,7 @@ def _graph(
     split_node, paths = splits[0] if splits else (None, None)
     if paths is not None and model.profile is not CatgProfile.GE_002:
         _fail("graph", "Graphical diversion records are not characterised", unsupported=True)
-    adjacency: dict[str, list[CatgReach]] = {}
+    adjacency: dict[str, list[CatgReach | _StorageEdge]] = {}
     for reach in reaches.values():
         location = f"reach {reach.identifier!r}"
         _label(reach.display_name, location, required=model.profile is CatgProfile.GE_645)
@@ -420,13 +561,34 @@ def _graph(
         _xy(reach.x, reach.y, location, required=model.profile is CatgProfile.GE_645)
         _number(reach.length_km, f"{location}.length_km", positive=True)
         _number(reach.slope_m_per_m, f"{location}.slope_m_per_m")
-        if reach.reach_type is not ReachType.NATURAL or reach.slope_m_per_m != 0:
-            _fail(location, "Initial profiles encode only natural reaches with slope 0; see #9", unsupported=True)
+        if not isinstance(reach.reach_type, ReachType):
+            _fail(location, "Unknown ordinary reach type; use ReachType")
+        if reach.reach_type in (ReachType.NATURAL, ReachType.DROWNED) and reach.slope_m_per_m != 0:
+            _fail(location, "Native natural reaches and drowned reaches have no slope operand; supply zero",
+                  unsupported=True)
         if reach.upstream not in nodes or reach.downstream not in nodes:
             _fail(location, "Unknown physical endpoint ID")
         if reach.upstream == reach.downstream or reach.upstream == outlet:
             _fail(location, "Self-loop or outlet outflow is invalid")
         adjacency.setdefault(reach.upstream, []).append(reach)
+    # A directed storage edge is owned by its ordered operation. It has
+    # endpoints but no ordinary reach length/type and consumes no reach ID.
+    for ordinal, operation in enumerate(model.operations, 1):
+        if not isinstance(operation, CatgOperation):
+            _fail(f"operation {ordinal}", "Expected CatgOperation")
+        target = operation.storage_outlet_id
+        if target is None:
+            continue
+        location = f"operation {ordinal}.storage_outlet_id"
+        if type(operation.code) is not int or operation.code not in (6, 16):
+            _fail(location, "Only fixed-storage controls may declare a storage outlet")
+        _identifier(operation.node_id, f"operation {ordinal}.node_id")
+        _identifier(target, location)
+        if operation.node_id not in nodes or target not in nodes:
+            _fail(location, "Unknown physical storage endpoint")
+        if target == operation.node_id or operation.node_id == outlet or operation.node_id in adjacency:
+            _fail(location, "Storage edge must be distinct and the only downstream edge from its inlet")
+        adjacency[operation.node_id] = [_StorageEdge(operation.node_id, target)]
     for node_id, edges in adjacency.items():
         if len(edges) > 1 and node_id != split_node:
             _fail("graph", "Multiple outgoing reaches require explicit native diversion paths")
@@ -435,7 +597,7 @@ def _graph(
             _fail("graph", "Invalid diversion split/rejoin node")
         assert split_node is not None
         expected = {paths.main_reach_ids[0], paths.effluent_reach_ids[0]}
-        if {r.identifier for r in adjacency.get(split_node, ())} != expected:
+        if {r.identifier for r in adjacency.get(split_node, ()) if isinstance(r, CatgReach)} != expected:
             _fail("graph", "Split edges must match explicit main and effluent paths")
         visited: set[str] = set()
         for path in (paths.main_reach_ids, paths.effluent_reach_ids):
@@ -483,13 +645,28 @@ def _graph(
         _number(area.impervious_fraction, f"{location}.impervious_fraction")
         if area.impervious_fraction > 1:
             _fail(location, "Impervious fraction must be in [0, 1]")
+        provenance = area.area_provenance
+        if provenance is not None and (
+            not isinstance(provenance, CatgAreaProvenance)
+            or provenance.origin not in ("caller-supplied", "geometry-derived")
+            or not isinstance(provenance.reference, str)
+            or not provenance.reference.strip() and provenance.origin == "geometry-derived"
+        ):
+            _fail(location, "Area provenance requires a recognised origin and a nonempty geometry reference")
+        if type(area.raw_excess) is not bool:
+            _fail(location, "Raw excess selection must be boolean")
+        if area.raw_excess:
+            _fail(location, "Raw rainfall-excess CSV selection requires an annotated GE 6.52 profile (#16)",
+                  unsupported=True)
+        if model.impervious_table is CatgImperviousTable.NONE and area.impervious_fraction != 0:
+            _fail(location, "Zero impervious table flag cannot discard nonzero per-source fractions")
         if area.node_id not in nodes or area.node_id == outlet or area.node_id in source_nodes:
             _fail(location, "Expected a unique non-outlet physical source node")
         source_nodes.add(area.node_id)
         if model.profile is CatgProfile.GE_002 and area.impervious_fraction != 0:
             _fail(location, "GE 002 headless profile cannot encode nonzero per-source FI", unsupported=True)
-    if not reaches:
-        _fail("graph", "Catchment requires at least one physical reach", unsupported=True)
+    if not reaches and (areas or not any(isinstance(op, CatgOperation) and op.code in (6, 16) for op in model.operations)):
+        _fail("graph", "Catchment requires a physical reach or prescribed-only storage", unsupported=True)
     if not areas and model.profile is not CatgProfile.GE_002:
         _fail("graph", "Area-free networks require the evidenced headless profile", unsupported=True)
     return nodes, reaches, areas, outgoing, outlet
@@ -551,9 +728,16 @@ def _diversion_recovery(model: CatgModel) -> int | None:
 def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
     nodes, reaches, areas, outgoing, outlet = _graph(model)
     modern = model.profile is CatgProfile.GE_645
+    mode = (0 if modern else 1) if model.reach_header is None else model.reach_header
+    if type(mode) is not int or mode not in (0, 1, 2, 3, 4):
+        _fail("reach_header", "Use 0 (mixed) or a homogeneous reach type 1–4")
+    if mode and any(reach.reach_type.value != mode for reach in reaches.values()):
+        _fail("reach_header", "Homogeneous reach header disagrees with a physical reach type")
+    if mode != 0 and any(area.impervious_fraction != 0 for area in areas.values()):
+        _fail("reach_header", "Homogeneous headers do not yet admit per-source FI tables", unsupported=True)
     area_free = not areas
     recovery_ordinal = _diversion_recovery(model)
-    if area_free and (not model.operations or model.operations[0].code != 9):
+    if area_free and (not model.operations or not isinstance(model.operations[0], CatgOperation) or model.operations[0].code != 9):
         _fail("operations", "Area-free routing must start with an explicit prescribed code-9 inlet")
     controls: list[OrderedControl] = []
     ordered_sources: list[CatgSubarea] = []
@@ -561,9 +745,17 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
     seen_sources: set[str] = set()
     seen_reaches: set[str] = set()
     outputs: list[CatgOutput] = []
+    translation_outputs: list[CatgTranslationOutput] = []
+    translation_ordinal = 0
+    storages: list[CatgStorageBinding] = []
+    seen_storages: set[str] = set()
     current: str | None = None
-    stack: list[tuple[str, set[str]]] = []
+    stack: list[tuple[str, set[str], set[str]]] = []
     running_sources: set[str] = set()
+    running_reaches: set[str] = set()
+    output_ids: set[str] = set()
+    output_labels: set[str] = set()
+    diagnostic_taps: list[CatgDiagnosticTap] = []
     stored_io: dict[int, CatgTransfer] = {}
     recovered_io: set[int] = set()
     transfer_bindings: list[CatgTransferBinding] = []
@@ -575,10 +767,16 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
         if not isinstance(operation, CatgOperation):
             _fail(location, "Expected CatgOperation")
         code = operation.code
-        if type(code) is not int or code not in (1, 2, 3, 4, 5, 7, 9, 19):
+        if not (type(code) is int and code in (1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 14, 15, 16, 18, 19)
+                or type(code) is str and code in ("7.1", "7.2")):
             _fail(location, f"Unsupported native code {code!r}; advanced families require explicit encoding",
                   unsupported=True)
-        if area_free and code not in (3, 4, 5, 7, 9):
+        if modern and code in (11, 12, 14, 15, "7.1", "7.2"):
+            _fail(location, f"Unsupported native code {code!r} for this graphical profile", unsupported=True)
+        if code == 11 and ordinal != 1:
+            _fail(location, "Code 11 is characterised only as the first source", unsupported=True)
+        is_output = code in (7, "7.1", "7.2")
+        if area_free and code not in (3, 4, 5, 6, 7, 8, 9, 16, 18):
             _fail(location, "Unsupported control in the prescribed-only area-free profile", unsupported=True)
         _identifier(operation.node_id, f"{location}.node_id")
         if operation.reach_id is not None:
@@ -588,9 +786,37 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
         if operation.node_id not in nodes:
             _fail(location, f"Unknown node {operation.node_id!r}")
         _label(operation.label, f"{location}.label")
-        _label(operation.physical_print, f"{location}.physical_print", required=code == 7)
-        if code != 7 and operation.physical_print:
-            _fail(location, "Only code 7 carries a physical print label")
+        _label(operation.physical_print, f"{location}.physical_print", required=code in (7, "7.2"))
+        if code not in (7, "7.2") and operation.physical_print:
+            _fail(location, "Only code 7 or 7.2 carries a physical CATG print label; 7.1 names belong to STM")
+        if operation.output_id is not None:
+            _identifier(operation.output_id, f"{location}.output_id")
+            if not is_output:
+                _fail(location, "Only station/ordinary print operations carry an output ID")
+        if code not in (8, 18) and operation.translation_increments is not None:
+            _fail(location, "Only codes 8/18 carry translation increments")
+        if code not in (6, 16) and operation.storage is not None:
+            _fail(location, "Only code 6/16 may carry a storage payload")
+        if code in (6, 16):
+            storage = operation.storage
+            if not isinstance(storage, CatgStorage):
+                _fail(location, "Code 6/16 requires typed CatgStorage operands")
+            if model.profile is not CatgProfile.GE_002:
+                _fail(location, "Nonempty graphical storage requires the evidenced shared profile and edge contract",
+                      unsupported=True)
+            if operation.reach_id is not None or operation.subarea_id is not None or current != operation.node_id:
+                _fail(location, "Storage requires the running hydrograph at its physical node and no reach/source operand")
+            _identifier(storage.identifier, f"{location}.storage.identifier")
+            if (storage.identifier in seen_storages or storage.identifier in nodes
+                    or storage.identifier in reaches or storage.identifier in areas):
+                _fail(location, f"Duplicate storage identifier {storage.identifier!r}")
+            seen_storages.add(storage.identifier)
+            storages.append(CatgStorageBinding(storage.identifier, operation.node_id, len(storages) + 1, ordinal,
+                                               code, operation.storage_outlet_id))
+            controls.append(OrderedControl(code, label=operation.label, storage=storage))
+            if operation.storage_outlet_id is not None:
+                current = operation.storage_outlet_id
+            continue
         if (code in (9, 19)) != (operation.transfer is not None):
             _fail(location, "Code 9/19 requires exactly one typed transfer operand")
         if code in (9, 19):
@@ -620,7 +846,7 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                 stored_io[transfer.store_id] = transfer
             if current is None and (area_free or ordinal == recovery_ordinal):
                 current = operation.node_id
-                running_sources = set()
+                running_sources, running_reaches = set(), set()
             if current != operation.node_id:
                 _fail(location, "Transfer requires the running hydrograph at the declared physical node")
             if transfer.identifier in transfer_ids:
@@ -628,7 +854,7 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
             transfer_ids.add(transfer.identifier)
             if transfer.reach_count:
                 remaining = tuple(op.reach_id for op in model.operations[ordinal:]
-                                  if op.code in (1, 2, 5))
+                                  if op.code in (1, 2, 5, 11, 12, 15))
                 population = remaining if transfer.reach_count == -1 else remaining[:transfer.reach_count]
                 if not population or population != transfer.reach_ids:
                     _fail(location, "Distributed reach membership must equal the effective ordered reach population")
@@ -653,21 +879,27 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
             ))
             controls.append(OrderedControl(code, transfer=transfer))
             continue
-        if code in (1, 2, 5):
+        if code in (1, 2, 5, 11, 12, 15):
             reach = reaches.get(operation.reach_id or "")
             if reach is None or reach.identifier in seen_reaches or reach.upstream != operation.node_id:
                 _fail(location, "Expected an unused reach starting at the operation's physical node")
-            if code == 1:
+            if code in (1, 11):
                 if current is not None:
                     _fail(location, "Code 1 needs an empty running hydrograph; store the previous branch first")
             elif current != operation.node_id:
                 _fail(location, f"Code {code} must route from the running node {current!r}")
-            if code in (1, 2):
-                if code == 2 and not modern:
-                    _fail(location, "GE 002 does not encode code 2 in the existing ordered writer", unsupported=True)
+            if code in (1, 2, 11, 12):
+                if code == 2 and mode == 1 and modern:
+                    _fail(location, "Code 2 needs a characterised reach header", unsupported=True)
                 area = areas.get(operation.subarea_id or "")
                 if area is None or area.identifier in seen_sources or area.node_id != operation.node_id:
                     _fail(location, "Expected an unused subarea belonging to the operation's physical node")
+                if code in (11, 12):
+                    diagnostic_taps.extend((
+                        CatgDiagnosticTap(ordinal, code, "source_upstream", operation.node_id,
+                                          tuple(a.identifier for a in ordered_sources if a.identifier in running_sources), ()),
+                        CatgDiagnosticTap(ordinal, code, "source_excess", operation.node_id, (area.identifier,), ()),
+                    ))
                 ordered_sources.append(area)
                 seen_sources.add(area.identifier)
                 running_sources.add(area.identifier)
@@ -677,7 +909,22 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                 _fail(location, "GE 6.45 route labels cannot be encoded independently", unsupported=True)
             ordered_reaches.append(reach)
             seen_reaches.add(reach.identifier)
-            controls.append(OrderedControl(code, reach.length_km, operation.label))
+            running_reaches.add(reach.identifier)
+            if code in (11, 12, 15):
+                membership = tuple(a.identifier for a in ordered_sources if a.identifier in running_sources)
+                diagnostic_taps.extend((
+                    CatgDiagnosticTap(ordinal, code, "reach_downstream", reach.downstream, membership, (reach.identifier,)),
+                    CatgDiagnosticTap(ordinal, code, "reach_upstream", reach.upstream, membership, (reach.identifier,)),
+                ))
+            try:
+                slope_percent = (
+                    native_slope_percent(reach.slope_m_per_m)
+                    if reach.reach_type in (ReachType.UNLINED, ReachType.LINED) else None
+                )
+            except ValueError as exc:
+                _fail(location, str(exc))
+            controls.append(OrderedControl(code, reach.length_km, operation.label,
+                                           reach_type=reach.reach_type, slope_percent=slope_percent))
             current = reach.downstream
         else:
             if operation.reach_id is not None or operation.subarea_id is not None:
@@ -685,27 +932,61 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
             if current is None or current != operation.node_id:
                 _fail(location, f"Code {code} requires the running hydrograph at the specified node")
             if code == 3:
-                stack.append((operation.node_id, running_sources))
+                stack.append((operation.node_id, running_sources, running_reaches))
                 current = None
-                running_sources = set()
-            elif code == 4:
+                running_sources, running_reaches = set(), set()
+            elif code in (4, 14):
                 if not stack or stack[-1][0] != current:
                     _fail(location, "Code 4 must join the last stored hydrograph at the same physical node")
-                _, saved_sources = stack.pop()
-                if saved_sources.intersection(running_sources):
+                _, stored_sources, stored_reaches = stack.pop()
+                if stored_sources.intersection(running_sources):
                     _fail(location, "Confluence would count a source twice")
-                running_sources.update(saved_sources)
-            elif code == 7:
-                if operation.physical_print in ("0", "C") or operation.physical_print.startswith("C "):
+                if code == 14:
+                    for role, source_set, reach_set in (
+                        ("confluence_running", running_sources, running_reaches),
+                        ("confluence_stored", stored_sources, stored_reaches),
+                    ):
+                        diagnostic_taps.append(CatgDiagnosticTap(
+                            ordinal, 14, role, operation.node_id,
+                            tuple(a.identifier for a in ordered_sources if a.identifier in source_set),
+                            tuple(r.identifier for r in ordered_reaches if r.identifier in reach_set),
+                        ))
+                running_sources.update(stored_sources)
+                running_reaches.update(stored_reaches)
+            elif code in (8, 18):
+                if modern:
+                    _fail(location, "Graphical translation bindings are not yet native-qualified", unsupported=True)
+                try:
+                    validate_translation_increments(operation.translation_increments)
+                except ValueError as exc:
+                    _fail(location, str(exc), unsupported=operation.translation_increments == 0
+                          and type(operation.translation_increments) is int)
+                translation_ordinal += 1
+                if code == 18:
+                    translation_outputs.extend((
+                        CatgTranslationOutput(ordinal, translation_ordinal, operation.node_id, "after"),
+                        CatgTranslationOutput(ordinal, translation_ordinal, operation.node_id, "before"),
+                    ))
+            elif is_output:
+                if operation.physical_print in ("0", "C") or operation.physical_print.startswith(("C ", "C\t")):
                     _fail(location, "Print label cannot be a terminator or native comment")
-                if modern and (ordinal != len(model.operations) or current != outlet):
-                    _fail(location, "GE 6.45 initially supports only a terminal outlet print", unsupported=True)
-                outputs.append(
-                    CatgOutput(len(outputs) + 1, ordinal, operation.node_id, operation.physical_print,
-                               70 if modern else None)
-                )
-            controls.append(OrderedControl(code, label=operation.label, physical_print=operation.physical_print))
-    if stack or current != outlet or not controls or controls[-1].code != 7:
+                identifier = operation.node_id if operation.output_id is None else operation.output_id
+                if identifier in output_ids:
+                    _fail(location, f"Duplicate physical output ID {identifier!r}")
+                if operation.physical_print and operation.physical_print in output_labels:
+                    _fail(location, "Duplicate native print label")
+                output_ids.add(identifier)
+                if operation.physical_print:
+                    output_labels.add(operation.physical_print)
+                outputs.append(CatgOutput(
+                    len(outputs) + 1, ordinal, operation.node_id, operation.physical_print,
+                    70 if modern else None, identifier, code,
+                    tuple(a.identifier for a in ordered_sources if a.identifier in running_sources),
+                    tuple(r.identifier for r in ordered_reaches if r.identifier in running_reaches),
+                ))
+            controls.append(OrderedControl(code, label=operation.label, physical_print=operation.physical_print,
+                                           translation_increments=operation.translation_increments))
+    if stack or current != outlet or not controls or controls[-1].code not in (7, "7.1"):
         _fail("operations", "Finish at the outlet with a terminal print and an empty native computation stack")
     if stored_io.keys() != recovered_io:
         _fail("operations", "Every authored stored hydrograph must have exactly one explicit recovery")
@@ -714,6 +995,30 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
     if seen_reaches != set(reaches) or seen_sources != set(areas):
         _fail("operations", f"Unconsumed reaches {sorted(set(reaches) - seen_reaches)} or "
               f"subareas {sorted(set(areas) - seen_sources)}")
+    if controls[0].code == 11 and (len(outputs) != 1 or outputs[0].code != 7):
+        _fail("operations", "Code 11 requires one ordinary terminal print in the evidenced profile", unsupported=True)
+    # A station partitions only the running physical branch, never every
+    # source encountered so far. In particular, a stored branch at the same
+    # node must not be allocated to the intermediate station.
+    interstation_areas: list[CatgInterstationArea] = []
+    if not area_free:
+        allocated_sources: set[str] = set()
+        allocated_reaches: set[str] = set()
+        for output in outputs:
+            if output.code == 7 and output is not outputs[-1]:
+                continue
+            local_sources = tuple(identifier for identifier in output.source_ids if identifier not in allocated_sources)
+            local_reaches = tuple(identifier for identifier in output.reach_ids if identifier not in allocated_reaches)
+            if not local_sources or not local_reaches:
+                _fail("operations", f"Station {output.output_id!r} has an empty local source or reach partition",
+                      unsupported=True)
+            interstation_areas.append(CatgInterstationArea(
+                len(interstation_areas) + 1, output.output_id, output.node_id, local_sources, local_reaches,
+            ))
+            allocated_sources.update(local_sources)
+            allocated_reaches.update(local_reaches)
+        if allocated_sources != seen_sources or allocated_reaches != seen_reaches:
+            _fail("operations", "Interstation partitions do not exhaust the physical graph")
     node_records: tuple[OrderedNode, ...] = ()
     reach_records: tuple[OrderedReach, ...] = ()
     node_ordinals: tuple[tuple[str, int], ...] = ()
@@ -721,6 +1026,15 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
         # The native source order is determined only by code 1/2. Other nodes
         # follow their routed upstream positions, with the outlet last.
         source_by_node = {area.node_id: area for area in ordered_sources}
+        print_nodes = {output.node_id for output in outputs}
+        if len(print_nodes) != len(outputs):
+            _fail("operations", "GE 6.45 supports at most one ordinary print per graphical node", unsupported=True)
+        if len(outputs) > 1 and any(
+            output.node_id in source_by_node or output.physical_label != nodes[output.node_id].display_name
+            for output in outputs
+        ):
+            _fail("operations", "Multiple GE 6.45 prints require distinct named non-source nodes with matching labels",
+                  unsupported=True)
         node_ids = (*source_by_node, *(reach.upstream for reach in ordered_reaches
                                       if reach.upstream not in source_by_node), outlet)
         numbers = {identifier: i for i, identifier in enumerate(node_ids, 1)}
@@ -733,13 +1047,16 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                 node_id in source_by_node, node_id == outlet,
                 source_by_node[node_id].area_km2 if node_id in source_by_node else Decimal(0),
                 source_by_node[node_id].impervious_fraction if node_id in source_by_node else Decimal(0),
+                70 if node_id in print_nodes else 0,
             )
             for node_id in node_ids
         )
+        route_controls = (control for control in controls if control.code in (1, 2, 5))
         reach_records = tuple(
             OrderedReach(i, reach.display_name, numbers[reach.upstream], numbers[reach.downstream],
-                         cast(float, reach.x), cast(float, reach.y), reach.length_km)
-            for i, reach in enumerate(ordered_reaches, 1)
+                         cast(float, reach.x), cast(float, reach.y), reach.length_km,
+                         control.reach_type, control.slope_percent)
+            for i, (reach, control) in enumerate(zip(ordered_reaches, route_controls, strict=True), 1)
         )
         # Transitional guards for the existing fixed-width writer; #16 owns
         # moving these to the common checked graphical formatting path.
@@ -761,11 +1078,18 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                 if not math.isfinite(normalized) or len(format(normalized, ".3f")) > 15:
                     _fail("drawing", "Normalized schematic coordinate exceeds native field width",
                           unsupported=True)
+    table: ImperviousTableMode = (
+        "per-source" if model.impervious_table is CatgImperviousTable.PER_SOURCE
+        or (model.impervious_table is CatgImperviousTable.PROFILE_DEFAULT and modern and mode == 0) else "none"
+    )
     preview = CatgPreview(
         model.profile, tuple(controls), tuple(ordered_sources),
         tuple((area.identifier, i) for i, area in enumerate(ordered_sources, 1)),
         tuple((reach.identifier, i) for i, reach in enumerate(ordered_reaches, 1)),
-        node_ordinals, tuple(outputs), node_records, reach_records, tuple(transfer_bindings),
+        node_ordinals, tuple(outputs), node_records, reach_records,
+        reach_header=mode, translation_outputs=tuple(translation_outputs),
+        interstation_areas=tuple(interstation_areas), diagnostic_taps=tuple(diagnostic_taps),
+        impervious_table=table, storages=tuple(storages), transfers=tuple(transfer_bindings),
     )
     try:
         # The widest existing graphical field is 33 columns. Isolate
@@ -776,6 +1100,8 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                 tuple(area.area_km2 for area in preview.sources),
                 tuple(area.impervious_fraction for area in preview.sources),
                 explicit_reach_types=modern, nodes=preview.nodes, reaches=preview.reaches,
+                reach_header=model.reach_header,
+                impervious_table=preview.impervious_table,
             )
     except (ValueError, DecimalException, OverflowError) as exc:
         raise CatgValidationError(CatgDiagnostic("unsupported", "native encoding", str(exc))) from exc

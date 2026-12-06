@@ -1,0 +1,11 @@
+# Mixed CATG topology composition (ROMB1-F)
+
+This candidate combines the independently qualified B, C, D, E and F topic heads:
+
+- B: `f529a8fa5a0fa1ffdae7ea758090deee3a23f165`
+- C: `1c2602033a370780967d62e1b3a51f9112018ec8`
+- D: `fcd0ba781ad71caaca3432dc7cc89505e8042905`
+- E: `994608b1d8d3e4159258f533f358d5ff83429134`
+- F: `99c5000a6c317c69e68403e1891ab2003d4134f6`
+
+It retains one ordered writer, uses the directed storage edge contract, retains station/branch source and reach IDs and extends distributed transfer membership to diagnostic reach controls. Area-free networks have no synthetic subareas or rainfall and use the compact headless GE002 profile. The tests exercise directed storage with prescribed transfer, a distributed transfer across an interstation boundary, and a prescribed-only reservoir. These are authoring/semantic witnesses, not new native observations. Nonempty graphical I/O remains explicitly unsupported pending characterisation. Do not merge or publish this candidate independently of coordinator review.
