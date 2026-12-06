@@ -33,9 +33,9 @@ def mixed(profile: CatgProfile = CatgProfile.GE_002, *, translation: bool = True
         CatgOperation(1, "a", "r1", "source"),
         *((CatgOperation(8, "b", translation_increments=2),) if translation else ()),
         CatgOperation(5, "b", "r2"),
-        *((CatgOperation(7, "c", physical_print="Before shift"),
+        *((CatgOperation(7, "c", physical_print="Before shift", output_id="before-shift"),
            CatgOperation(18, "c", translation_increments=-2),
-           CatgOperation(7, "c", physical_print="After shift")) if translation else ()),
+           CatgOperation(7, "c", physical_print="After shift", output_id="after-shift")) if translation else ()),
         CatgOperation(5, "c", "r3"),
         CatgOperation(5, "d", "r4"),
         CatgOperation(7, "e", physical_print="Outlet"),
@@ -61,6 +61,7 @@ def test_mixed_reaches_and_translation_diagnostics() -> None:
     ]
     assert preview.reach_ordinals == (("r1", 1), ("r2", 2), ("r3", 3), ("r4", 4))
     assert [o.node_id for o in preview.outputs] == ["c", "c", "e"]
+    assert [o.output_id for o in preview.outputs] == ["before-shift", "after-shift", "e"]
     assert [(o.control_ordinal, o.translation_ordinal, o.node_id, o.phase, o.series_id)
             for o in preview.translation_outputs] == [
         (5, 2, "c", "after", "code18:5:translation_after_flow"),
