@@ -2,11 +2,13 @@
 
 from dataclasses import replace
 from decimal import Decimal
+from fractions import Fraction
+from pathlib import Path
 
 import pytest
 
 from pyromb import CatgNode, CatgOperation, CatgProfile, CatgReach, CatgSubarea
-from test_catg_authoring import branched
+from test_catg_authoring import branched, mixed_fi_graphical_witness, native_isa_branch
 
 pytest.importorskip("pyrorb.rorb_codec")
 from pyrorb.rorb_codec import parse_catg  # noqa: E402
@@ -101,3 +103,60 @@ def test_explicit_zero_fi_table_consumer_readback() -> None:
     explicit = model.derive(impervious_table=CatgImperviousTable.PER_SOURCE)
     assert absent.render() != explicit.render()
     assert parse_catg(absent.render().encode("ascii")).model == parse_catg(explicit.render().encode("ascii")).model
+
+
+_CONSUMER = Path(__file__).resolve().parents[1] / "consumer"
+
+
+def test_authored_branched_gauges_match_retained_wet_native_inputs(tmp_path: Path) -> None:
+    from pyrorb.engine_execution import run_engine_project
+    from pyrorb.integration import parse_run_bytes
+    from pyrorb.project_json import EmbeddedRun, Project, write_project
+    from pyrorb.regression_metrics import token_interval
+    from pyrorb.rorb_documents import RorbSource
+    from pyrorb.rorb_out import inspect_output
+
+    fixture = _CONSUMER / "tests/fixtures/rorb/cmd644-gauging/isa-branch"
+    if not fixture.is_dir():
+        pytest.skip("Optional pinned PyRORB source/retained witness checkout not available")
+    authored = native_isa_branch()
+    data = authored.render().encode("ascii")
+    original = (fixture / "model.catg").read_bytes()
+    par, storm = (fixture / "model.par").read_bytes(), (fixture / "event.stm").read_bytes()
+    assert parse_catg(data).model == parse_catg(original).model
+    run = parse_run_bytes(par, data, storm).model
+    assert run == parse_run_bytes(par, original, storm).model
+    path = tmp_path / "authored.json"
+    write_project(path, Project("authored-wet-branch", "explicit", EmbeddedRun(run)))
+    result = run_engine_project(path)
+    assert result.status == "computed_unvalidated", result.diagnostics
+    assert result.python_diagnostics is not None
+    preview = authored.preview()
+    source_ordinals = dict(preview.source_ordinals)
+    reach_ordinals = dict(preview.reach_ordinals)
+    areas = result.python_diagnostics["interstation_areas"]
+    assert [tuple(area["source_ids"]) for area in areas] == [
+        tuple(f"area_{source_ordinals[i]}" for i in isa.source_ids) for isa in preview.interstation_areas
+    ]
+    assert [tuple(area["reach_ids"]) for area in areas] == [
+        tuple(f"reach_{reach_ordinals[i]}" for i in isa.reach_ids) for isa in preview.interstation_areas
+    ]
+    report = inspect_output(RorbSource.read(fixture / "native.out")).hydrographs
+    assert report is not None
+    assert len(report.rows) == 21
+    assert len(result.hydrographs) == 3
+    for i, graph in enumerate(result.hydrographs):
+        assert max(graph.discharge_m3_s) > 0
+        for value, row in zip(graph.discharge_m3_s, report.rows, strict=True):
+            lower, upper = token_interval(str(row.values[i]))
+            assert lower <= Fraction(value) <= upper
+
+
+def test_mixed_fi_graphical_witness_consumer_readback() -> None:
+    model = mixed_fi_graphical_witness()
+    preview = model.preview()
+    parsed = parse_catg(model.render().encode("ascii"))
+    assert [a.impervious_fraction for a in parsed.model.subareas] == [a.impervious_fraction for a in preview.sources]
+    assert [a.area_km2 for a in parsed.model.subareas] == [a.area_km2 for a in preview.sources]
+    assert [p.label for p in parsed.model.print_locations] == ["M", "O"]
+    assert len([span for span in parsed.source_map if span.field.endswith("_graphical_node_id")]) == 2

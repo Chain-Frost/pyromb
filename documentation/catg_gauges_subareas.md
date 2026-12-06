@@ -126,3 +126,23 @@ open/save/run witnesses; use frozen synthetic inputs and existing
 receipts without copying private inputs or running the native executables
 on hosted CI. The combined graphical station + FI + raw-excess + wet
 qualification remains pending the shared G profile/binding contract.
+
+### Reproducible synthetic witnesses
+
+The public helpers `native_isa_branch()` and `mixed_fi_graphical_witness()`
+in `tests/test_catg_authoring.py` author (respectively) the retained branched
+three-ISA wet case and a modern three-source, two-output mixed-FI case. The
+first deliberately supplies subareas out of computational order, and the
+second includes one fully pervious source and two distinct nonzero fractions.
+Both exercise the single ordered writer.
+
+The optional installed-consumer suite uses the already pinned PyRORB checkout
+at `consumer/` (provided by the existing fork CI) to compare the authored
+three-ISA model and exact effective PAR/STM binding to the retained
+`tests/fixtures/rorb/cmd644-gauging/isa-branch` witness. It then compares the
+reference Python-CMD hydrographs to the original native printed ordinates,
+not to a regenerated golden or a new native capture. The mixed-FI witness
+tests graphical and computational correspondence separately; it does not
+claim a new native wet result. For local native qualification, use these
+public synthetic authoring functions and the existing `#18` custody/run
+protocol. Do not run native executables on hosted CI.

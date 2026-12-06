@@ -361,3 +361,68 @@ def test_explicit_impervious_tables_and_area_provenance() -> None:
         model.replace_element(replace(model.subareas[0], raw_excess=True)).preview()
     with pytest.raises(CatgValidationError, match="boolean"):
         model.replace_element(replace(model.subareas[0], raw_excess=cast(bool, 1))).preview()
+
+
+def native_isa_branch() -> CatgModel:
+    """Public synthetic topology matching PyRORB's retained wet isa-branch witness."""
+    return CatgModel(
+        "PYR4 H synthetic chain", CatgProfile.GE_002,
+        nodes=tuple(CatgNode(name, "", outlet=name == "out") for name in
+                    ("a", "b", "join", "c", "d", "second", "tail", "out")),
+        reaches=tuple(CatgReach(identifier, "", start, finish, D(length), D(0))
+                      for identifier, start, finish, length in (
+                          ("r1", "a", "b", 2), ("r2", "b", "join", 3),
+                          ("r3", "c", "join", 6), ("r4", "d", "join", 2),
+                          ("r5", "join", "second", 4), ("r6", "second", "tail", 7),
+                          ("r7", "tail", "out", 2),
+                      )),
+        subareas=tuple(CatgSubarea(identifier, node, D(area), D(0)) for identifier, node, area in (
+            ("e", "second", 4), ("d", "d", 2), ("c", "c", 7), ("b", "b", 5), ("a", "a", 3),
+        )),
+        operations=(
+            CatgOperation(1, "a", "r1", "a"), CatgOperation(2, "b", "r2", "b"),
+            CatgOperation("7.2", "join", physical_print="Dummy Gauge", output_id="first"),
+            CatgOperation(3, "join"), CatgOperation(1, "c", "r3", "c"),
+            CatgOperation(3, "join"), CatgOperation(1, "d", "r4", "d"),
+            CatgOperation(4, "join"), CatgOperation(4, "join"), CatgOperation(5, "join", "r5"),
+            CatgOperation("7.2", "second", physical_print="Second Gauge", output_id="second"),
+            CatgOperation(2, "second", "r6", "e"), CatgOperation(5, "tail", "r7"),
+            CatgOperation(7, "out", physical_print="Outlet", output_id="out"),
+        ),
+    )
+
+
+def test_native_branched_three_isa_authoring() -> None:
+    model = native_isa_branch()
+    preview = model.preview()
+    assert preview.source_ordinals == (("a", 1), ("b", 2), ("c", 3), ("d", 4), ("e", 5))
+    assert [o.source_ids for o in preview.outputs] == [
+        ("a", "b"), ("a", "b", "c", "d"), ("a", "b", "c", "d", "e"),
+    ]
+    assert [(isa.source_ids, isa.reach_ids) for isa in preview.interstation_areas] == [
+        (("a", "b"), ("r1", "r2")), (("c", "d"), ("r3", "r4", "r5")), (("e",), ("r6", "r7")),
+    ]
+    assert model.derive(subareas=model.subareas[::-1]).render() == model.render()
+
+
+def mixed_fi_graphical_witness() -> CatgModel:
+    """Synthetic modern ordinary prints with distinct pervious/impervious sources."""
+    model = branched().insert_on_reach(
+        "trunk", CatgNode("mid", "M", 6, 0),
+        CatgReach("trunk", "R3", "join", "mid", D("1.000"), D(0), 5.5, 0),
+        CatgReach("tail", "R4", "mid", "outlet", D("1.500"), D(0), 7, 0),
+    ).add_element(CatgSubarea("local", "join", D("0.5"), D(0)))
+    return model.derive(operations=(
+        *model.operations[:4], CatgOperation(2, "join", "trunk", "local"),
+        CatgOperation(7, "mid", physical_print="M", output_id="mid-flow"),
+        model.operations[5], replace(model.operations[6], physical_print="O", output_id="out-flow"),
+    ))
+
+
+def test_mixed_fi_graphical_witness() -> None:
+    model = mixed_fi_graphical_witness()
+    preview = model.preview()
+    assert [a.impervious_fraction for a in preview.sources] == [D("0.2"), D("0.3"), D(0)]
+    assert [n.print_flag for n in preview.nodes] == [0, 0, 0, 70, 70]
+    assert [output.output_id for output in preview.outputs] == ["mid-flow", "out-flow"]
+    assert model.derive(subareas=model.subareas[::-1]).render() == model.render()
