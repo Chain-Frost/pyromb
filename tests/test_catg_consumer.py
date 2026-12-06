@@ -90,7 +90,7 @@ def test_graphical_multiple_print_readback() -> None:
     ))
     parsed = parse_catg(model.render().encode("ascii"))
     assert [p.label for p in parsed.model.print_locations] == ["J", "O"]
-    assert len([span for span in parsed.spans if span.field.endswith("_graphical_node_id")]) == 2
+    assert len([span for span in parsed.source_map if span.field.endswith("_graphical_node_id")]) == 2
 
 
 def test_explicit_zero_fi_table_consumer_readback() -> None:
