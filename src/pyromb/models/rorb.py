@@ -57,6 +57,10 @@ class OrderedReach:
     length_km: Decimal
     reach_type: ReachType = ReachType.NATURAL
     slope_percent: Decimal | None = None
+    # On a translated link, length/type/slope are retained inactive editor
+    # fields, not computational reach operands.
+    translation_increments: int | None = None
+    translation_print: bool = False
 
 
 # CMD 6.44 reads a signed integer number of calculation increments.
@@ -232,6 +236,7 @@ class VectorBlock():
         *,
         explicit_reach_types: bool,
         reach_header: int | None = None,
+        graphical_translation: bool = False,
     ) -> str:
         """Render ordered records without reconstructing their order from drawing XY."""
         if not areas_km2 or len(areas_km2) != len(impervious_fractions):
@@ -279,8 +284,8 @@ class VectorBlock():
                 if code == 1:
                     running = True
             elif code in (8, 18):
-                if explicit_reach_types:
-                    raise ValueError("Graphical translation bindings are not yet native-qualified")
+                if explicit_reach_types and not graphical_translation:
+                    raise ValueError("Graphical translation requires a validated link binding")
                 if record.physical_print or not running:
                     raise ValueError("Translation requires a running hydrograph and no physical print operand")
                 shift = validate_translation_increments(record.translation_increments)
@@ -772,10 +777,20 @@ def render_ordered_catg(
     title = _ordered_label(title, "Catchment title")
     if not title:
         raise ValueError("Catchment title cannot be empty")
-    if (nodes or reaches) and any(control.code in (8, 18) for control in controls):
-        raise ValueError("Graphical translation bindings are not yet native-qualified")
-    vector = VectorBlock().build_ordered(controls, areas_km2, impervious_fractions,
-                                         explicit_reach_types=explicit_reach_types, reach_header=reach_header)
+    translations = [control for control in controls if control.code in (8, 18)]
+    graphical_translation = bool((nodes or reaches) and translations)
+    if graphical_translation:
+        # Bound the editor candidate to the observed single-source serial
+        # replacement contract; no headless shift may be silently drawn.
+        if (not explicit_reach_types or _reach_header(explicit_reach_types, reach_header) != 0
+                or len(areas_km2) != 1 or len(translations) != 1
+                or any(control.code in (2, 3, 4) for control in controls)
+                or any(control.label for control in translations)):
+            raise ValueError("Graphical translation is bounded to one link in a mixed single-source serial tree")
+    vector = VectorBlock().build_ordered(
+        controls, areas_km2, impervious_fractions, explicit_reach_types=explicit_reach_types,
+        reach_header=reach_header, graphical_translation=graphical_translation,
+    )
     if not nodes and not reaches and not explicit_reach_types:
         return (
             f"{title}\nC RORB_GE 002\nC #NODES\nC 0\nC #REACHES\nC 0\n"
@@ -796,16 +811,40 @@ def render_ordered_catg(
         )
     ):
         raise ValueError("Graphical source order, area or FI disagrees with ordered computational sources")
-    route_controls = [control for control in controls if control.code in (1, 2, 5)]
-    if (
-        len(route_controls) != len(reaches)
-        or any(
-            (reach.length_km, reach.reach_type, reach.slope_percent)
-            != (control.length_km, control.reach_type, control.slope_percent)
-            for reach, control in zip(reaches, route_controls, strict=True)
-        )
-    ):
-        raise ValueError("Graphical reach order, physical length, type or slope disagrees with ordered controls")
+    link_controls = [
+        control for control in controls
+        if control.code in (1, 2, 5) or (graphical_translation and control.code in (8, 18))
+    ]
+    if len(link_controls) != len(reaches):
+        raise ValueError("Graphical reach order or count disagrees with ordered controls")
+    for reach, control in zip(reaches, link_controls, strict=True):
+        if type(reach.translation_print) is not bool:
+            raise ValueError("Graphical translation print selection must be boolean")
+        if control.code in (8, 18):
+            shift = validate_translation_increments(reach.translation_increments)
+            if shift != control.translation_increments or reach.translation_print != (control.code == 18):
+                raise ValueError("Graphical translation shift/print fields disagree with ordered control")
+        elif (reach.translation_increments is not None or reach.translation_print
+              or (reach.length_km, reach.reach_type, reach.slope_percent)
+              != (control.length_km, control.reach_type, control.slope_percent)):
+            raise ValueError("Graphical reach order, physical length, type, slope or translation disagrees with ordered controls")
+    if graphical_translation:
+        # Explicit ordered directed bindings, not XY or equal length.
+        outlet_id = next((node.identifier for node in nodes if node.outlet), None)
+        by_id = {node.identifier: node for node in nodes}
+        running = source_nodes[0].identifier
+        visited = {running}
+        for reach, control in zip(reaches, link_controls, strict=True):
+            if (reach.upstream != running or reach.downstream not in by_id
+                    or reach.downstream in visited or by_id[running].downstream != reach.downstream):
+                raise ValueError("Graphical translation requires a consistent directed serial link order")
+            if control.code in (8, 18) and (reach.upstream == source_nodes[0].identifier
+                                           or reach.downstream == outlet_id):
+                raise ValueError("Graphical translation must replace an interior non-source routing link")
+            running = reach.downstream
+            visited.add(running)
+        if running != outlet_id or visited != set(by_id) or by_id[running].downstream != 0:
+            raise ValueError("Graphical translation link order must terminate at the actual outlet")
     if sum(n.outlet for n in nodes) != 1:
         raise ValueError("Exactly one graphical outlet print 70 is supported")
     ids = {n.identifier for n in nodes}
@@ -832,7 +871,8 @@ def render_ordered_catg(
     } for n in nodes]
     graphics._reachVector = [{
         "id": r.identifier, "name": _ordered_graphical_name(r.name, "Graphical reach name", 9), "us": r.upstream,
-        "ds": r.downstream, "translation": 0, "type": r.reach_type.value, "print": 0,
+        "ds": r.downstream, "translation": r.translation_increments or 0, "type": r.reach_type.value,
+        "print": int(r.translation_print),
         "length": r.length_km, "slope": r.slope_percent if r.slope_percent is not None else 0.0,
         "npoints": 1, "comment": 0,
         "x": r.x, "y": r.y,
