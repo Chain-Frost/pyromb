@@ -988,13 +988,16 @@ def render_ordered_catg(
             reach_header=reach_header, impervious_table=impervious_table, _annotated_routes=annotations,
         )
 
+    # Preserve established legacy diagnostic ordering; annotated records need the
+    # actual validated drawing bindings before the vector can be constructed.
+    vector = None if annotated else build_vector()
     if not areas_km2 and not nodes and not reaches and profile is CatgProfile.GE_002:
         # The characterised prescribed-only source has the compact empty header.
-        return f"{title}\nC RORB_GE 002\nC END RORB_GE\n" + build_vector()
+        return f"{title}\nC RORB_GE 002\nC END RORB_GE\n" + (vector if vector is not None else build_vector())
     if not nodes and not reaches and profile is CatgProfile.GE_002:
         return (
             f"{title}\nC RORB_GE 002\nC #NODES\nC 0\nC #REACHES\nC 0\n"
-            "C #STORAGES\nC 0\nC #INFLOW/OUTFLOW\nC 0\nC END RORB_GE\nC\n" + build_vector()
+            "C #STORAGES\nC 0\nC #INFLOW/OUTFLOW\nC 0\nC END RORB_GE\nC\n" + (vector if vector is not None else build_vector())
         )
     if not nodes or not reaches or len(reaches) != len(nodes) - 1:
         raise ValueError("Edited RORB_GE 6.45 requires explicit ordered graphical nodes and reaches")
@@ -1080,7 +1083,8 @@ def render_ordered_catg(
             raise ValueError("Additional reach midpoints must be finite coordinate pairs in a tuple")
         if len(reach.additional_midpoints) + 1 > profile.max_midpoints:
             raise ValueError(f"{profile.value} permits at most {profile.max_midpoints} evidenced midpoint records")
-    vector = build_vector(annotations)
+    if vector is None:
+        vector = build_vector(annotations)
     graphics = GraphicsBlock()
     graphics._nodeVector = [{
         "id": n.identifier, "x": n.x, "y": n.y, "icon": 1.0, "basin": int(n.source),

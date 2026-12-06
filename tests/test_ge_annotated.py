@@ -1,18 +1,20 @@
 """Bounded annotated-profile authoring and independent canonical reader checks."""
 
+from collections.abc import Callable
 from dataclasses import replace
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
-from pyromb.models.catg import CatgOperation, CatgProfile, CatgValidationError
+from pyromb.models.catg import CatgModel, CatgOperation, CatgProfile, CatgSubarea, CatgValidationError
 from test_catg_authoring import branched
 
 D = Decimal
 _PROFILES = (CatgProfile.GE_645_FF, CatgProfile.GE_652_TF, CatgProfile.GE_652_TT)
 
 
-def model_for(profile):
+def model_for(profile: CatgProfile) -> CatgModel:
     base = branched()
     # The source IDs, display labels and control order are intentionally distinct;
     # equal physical lengths must not be used to bind the graphical reaches.
@@ -23,7 +25,8 @@ def model_for(profile):
     reaches = tuple(
         replace(reach, length_km=D("2.500"),
                 display_name=reach.display_name if profile is CatgProfile.GE_652_TF else "",
-                additional_midpoints=((6.0, 9.0),) * (profile.max_midpoints - 1) if i == 0 else ())
+                additional_midpoints=tuple((6.0 + j * 0.3, 9.0 - j * 0.5)
+                                           for j in range(profile.max_midpoints - 1)) if i == 0 else ())
         for i, reach in enumerate(base.reaches)
     )
     return replace(
@@ -35,7 +38,7 @@ def model_for(profile):
 
 
 @pytest.mark.parametrize("profile", _PROFILES)
-def test_annotated_authoring(profile, tmp_path):
+def test_annotated_authoring(profile: CatgProfile, tmp_path: Path) -> None:
     model = model_for(profile)
     result = model.render()
     assert model.render() == result
@@ -62,7 +65,7 @@ def test_annotated_authoring(profile, tmp_path):
 
 
 @pytest.mark.parametrize("profile", _PROFILES)
-def test_annotated_canonical_binding(profile):
+def test_annotated_canonical_binding(profile: CatgProfile) -> None:
     codec = pytest.importorskip("pyrorb.rorb_codec")
     model = model_for(profile)
     data = model.render().encode("ascii")
@@ -77,7 +80,7 @@ def test_annotated_canonical_binding(profile):
     assert [r.length_km for r in actual.reaches] == [D("2.5")] * 3
     assert [p.label for p in actual.print_locations] == ["Mid station", "Outlet"]
     assert [step.code for step in actual.controls] == [1, 3, 1, 4, 7, 5, 7]
-    spans = {span.field: span.lexeme for span in parsed.source_map}
+    spans = {span.field: span.source_text for span in parsed.source_map}
     assert [spans[f"reach_{i}_graphical_reach_id"] for i in (1, 2, 3)] == ["1", "2", "3"]
     assert [spans[f"area_{i}_graphical_node_id"] for i in (1, 2)] == ["1", "2"]
     assert [spans[f"print_{i}_graphical_node_id"] for i in (1, 2)] == ["3", "4"]
@@ -98,9 +101,24 @@ def test_annotated_canonical_binding(profile):
         (CatgProfile.GE_645_FF, lambda m: replace(m, reach_header=0), "implicit natural"),
     ],
 )
-def test_annotated_refuses_loss_or_unqualified_profile(profile, edit, message, tmp_path):
+def test_annotated_refuses_loss_or_unqualified_profile(
+    profile: CatgProfile, edit: Callable[[CatgModel], CatgModel], message: str, tmp_path: Path,
+) -> None:
     model = edit(model_for(profile))
     path = tmp_path / "not-created.catg"
     with pytest.raises(CatgValidationError, match=message):
         model.export(path)
     assert not path.exists()
+
+
+@pytest.mark.parametrize("profile", _PROFILES)
+def test_annotated_code_two_source_binding(profile: CatgProfile) -> None:
+    codec = pytest.importorskip("pyrorb.rorb_codec")
+    model = model_for(profile).add_element(CatgSubarea("join-source", "join", D("0.75"), D(0)))
+    model = replace(model, operations=(*model.operations[:4], CatgOperation(2, "join", "trunk", "join-source"),
+                                       model.operations[-1]))
+    parsed = codec.parse_catg(model.render().encode("ascii"))
+    assert [a.label for a in parsed.model.subareas] == ["A", "B", "J"]
+    assert [a.area_km2 for a in parsed.model.subareas] == [D("1.25"), D("2.5"), D("0.75")]
+    assert [step.code for step in parsed.model.controls] == [1, 3, 1, 4, 2, 7]
+    assert "Reach 3 node 3 Sub-area J," in model.render()
