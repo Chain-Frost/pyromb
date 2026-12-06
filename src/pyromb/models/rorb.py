@@ -13,6 +13,7 @@ from ..core.attributes.confluence import Confluence
 from ..core.attributes.reach import ReachType
 from ..core.traveller import Traveller
 from ..core.model import Model
+from .storage import CatgStorage
 
 
 
@@ -24,6 +25,7 @@ class OrderedControl:
     length_km: Decimal | None = None
     label: str = ""
     physical_print: str = ""
+    storage: CatgStorage | None = None
 
 
 @dataclass(frozen=True)
@@ -143,9 +145,19 @@ class VectorBlock():
         prints = 0
         for record in controls:
             code = record.code
-            if type(code) is not int or code not in (1, 2, 3, 4, 5, 7):
+            if type(code) is not int or code not in (1, 2, 3, 4, 5, 6, 7, 16):
                 raise ValueError(f"Unsupported ordered RORB control code {code!r}")
             label = _ordered_label(record.label, f"Control {code} label")
+            if code in (6, 16):
+                if explicit_reach_types:
+                    raise ValueError("Nonempty graphical storage encoding is not yet supported")
+                if not isinstance(record.storage, CatgStorage) or record.length_km is not None or record.physical_print:
+                    raise ValueError("Storage requires typed operands and no reach or physical-print operand")
+                lines.append(f"{code}, {label}" if label else str(code))
+                lines.extend(record.storage.records())
+                continue
+            if record.storage is not None:
+                raise ValueError("Only code 6/16 may carry storage operands")
             if code in (1, 2, 5):
                 if record.length_km is None or record.length_km <= 0:
                     raise ValueError(f"Control {code} requires a positive physical length in kilometres")
@@ -651,6 +663,8 @@ def render_ordered_catg(
     title = _ordered_label(title, "Catchment title")
     if not title:
         raise ValueError("Catchment title cannot be empty")
+    if (nodes or reaches or explicit_reach_types) and any(control.code in (6, 16) for control in controls):
+        raise ValueError("Nonempty graphical storage encoding is not yet supported")
     vector = VectorBlock().build_ordered(controls, areas_km2, impervious_fractions,
                                          explicit_reach_types=explicit_reach_types)
     if not nodes and not reaches and not explicit_reach_types:

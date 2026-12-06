@@ -15,6 +15,7 @@ from typing import Literal, NoReturn, TypeVar, cast
 
 from ..core.attributes.reach import ReachType
 from .rorb import OrderedControl, OrderedNode, OrderedReach, render_ordered_catg
+from .storage import CatgStorage
 
 
 class CatgProfile(StrEnum):
@@ -85,6 +86,7 @@ class CatgOperation:
     subarea_id: str | None = None
     label: str = ""
     physical_print: str = ""
+    storage: CatgStorage | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,6 +119,17 @@ class CatgOutput:
 
 
 @dataclass(frozen=True, slots=True)
+class CatgStorageBinding:
+    """One-based native storage/control identity, separate from physical prints."""
+
+    storage_id: str
+    node_id: str
+    ordinal: int
+    control_ordinal: int
+    code: int
+
+
+@dataclass(frozen=True, slots=True)
 class CatgPreview:
     """Validated effective ordered records and stable-ID/native mappings.
 
@@ -133,6 +146,7 @@ class CatgPreview:
     outputs: tuple[CatgOutput, ...]
     nodes: tuple[OrderedNode, ...]
     reaches: tuple[OrderedReach, ...]
+    storages: tuple[CatgStorageBinding, ...] = ()
 
 
 CatgElement = CatgNode | CatgReach | CatgSubarea
@@ -453,6 +467,8 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
     seen_sources: set[str] = set()
     seen_reaches: set[str] = set()
     outputs: list[CatgOutput] = []
+    storages: list[CatgStorageBinding] = []
+    seen_storages: set[str] = set()
     current: str | None = None
     stack: list[str] = []
     for ordinal, operation in enumerate(model.operations, 1):
@@ -460,7 +476,7 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
         if not isinstance(operation, CatgOperation):
             _fail(location, "Expected CatgOperation")
         code = operation.code
-        if type(code) is not int or code not in (1, 2, 3, 4, 5, 7):
+        if type(code) is not int or code not in (1, 2, 3, 4, 5, 6, 7, 16):
             _fail(location, f"Unsupported native code {code!r}; advanced families require explicit encoding",
                   unsupported=True)
         _identifier(operation.node_id, f"{location}.node_id")
@@ -474,6 +490,25 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
         _label(operation.physical_print, f"{location}.physical_print", required=code == 7)
         if code != 7 and operation.physical_print:
             _fail(location, "Only code 7 carries a physical print label")
+        if code not in (6, 16) and operation.storage is not None:
+            _fail(location, "Only code 6/16 may carry a storage payload")
+        if code in (6, 16):
+            storage = operation.storage
+            if not isinstance(storage, CatgStorage):
+                _fail(location, "Code 6/16 requires typed CatgStorage operands")
+            if modern:
+                _fail(location, "Nonempty graphical storage requires the evidenced shared profile and edge contract",
+                      unsupported=True)
+            if operation.reach_id is not None or operation.subarea_id is not None or current != operation.node_id:
+                _fail(location, "Storage requires the running hydrograph at its physical node and no reach/source operand")
+            _identifier(storage.identifier, f"{location}.storage.identifier")
+            if (storage.identifier in seen_storages or storage.identifier in nodes
+                    or storage.identifier in reaches or storage.identifier in areas):
+                _fail(location, f"Duplicate storage identifier {storage.identifier!r}")
+            seen_storages.add(storage.identifier)
+            storages.append(CatgStorageBinding(storage.identifier, operation.node_id, len(storages) + 1, ordinal, code))
+            controls.append(OrderedControl(code, label=operation.label, storage=storage))
+            continue
         if code in (1, 2, 5):
             reach = reaches.get(operation.reach_id or "")
             if reach is None or reach.identifier in seen_reaches or reach.upstream != operation.node_id:
@@ -577,7 +612,7 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
         model.profile, tuple(controls), tuple(ordered_sources),
         tuple((area.identifier, i) for i, area in enumerate(ordered_sources, 1)),
         tuple((reach.identifier, i) for i, reach in enumerate(ordered_reaches, 1)),
-        node_ordinals, tuple(outputs), node_records, reach_records,
+        node_ordinals, tuple(outputs), node_records, reach_records, tuple(storages),
     )
     try:
         # The widest existing graphical field is 33 columns. Isolate

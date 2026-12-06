@@ -1,0 +1,203 @@
+"""Typed fixed-storage operands for the existing ordered CATG writer."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from decimal import Decimal
+from fractions import Fraction
+from itertools import pairwise
+
+_ZERO = Decimal(0)
+
+
+class UnsupportedStorageError(ValueError):
+    """Storage representation outside the evidenced authoring profile."""
+
+
+def _number(value: Decimal, name: str, *, positive: bool = False,
+            nonnegative: bool = False, terminated: bool = False) -> None:
+    if type(value) is not Decimal or not value.is_finite():
+        raise ValueError(f"{name} must be a finite Decimal")
+    if (positive and value <= 0) or (nonnegative and value < 0):
+        raise ValueError(f"{name} is outside its permitted domain")
+    if terminated and value == -99:
+        raise UnsupportedStorageError(f"{name} conflicts with the native -99 terminator")
+
+
+def _text(value: str, name: str, *, maximum: int | None = None) -> None:
+    if (not isinstance(value, str) or not value or value != value.strip()
+            or any(not 32 <= ord(c) <= 126 or c == "," for c in value)
+            or value in ("0", "C") or value.startswith("C ")
+            or (maximum is not None and len(value) > maximum)):
+        raise ValueError(f"{name} must be nonempty safe ASCII text within the native field limit")
+
+
+def _pairs(pairs: tuple[tuple[Decimal, Decimal], ...], name: str) -> None:
+    if type(pairs) is not tuple or not 2 <= len(pairs) <= 50_000:
+        raise ValueError(f"{name} requires 2 to 50000 ordered pairs in a tuple")
+    for pair in pairs:
+        if type(pair) is not tuple or len(pair) != 2:
+            raise ValueError(f"{name} requires two operands per knot")
+        for value in pair:
+            _number(value, name, terminated=True)
+
+
+@dataclass(frozen=True, slots=True)
+class ParametricDischarge:
+    """Flag 0: ks (native hours-based convention), ms (dimensionless)."""
+
+    ks: Decimal
+    ms: Decimal
+
+    def __post_init__(self) -> None:
+        _number(self.ks, "Storage ks", positive=True)
+        _number(self.ms, "Storage ms", positive=True)
+
+
+@dataclass(frozen=True, slots=True)
+class TabulatedDischarge:
+    """Flag 1: ordered (storage m³, discharge m³/s) knots."""
+
+    pairs: tuple[tuple[Decimal, Decimal], ...]
+
+    def __post_init__(self) -> None:
+        _pairs(self.pairs, "Storage-discharge table")
+        if (self.pairs[0][0] < 0 or self.pairs[0][1] != 0
+                or any(s0 > s1 or q0 >= q1 for (s0, q0), (s1, q1) in pairwise(self.pairs))
+                or self.pairs[-2][0] == self.pairs[-1][0]):
+            raise ValueError("S-Q table needs nondecreasing nonnegative S, strictly increasing Q from zero, "
+                             "and a positive terminal storage interval")
+
+
+@dataclass(frozen=True, slots=True)
+class ElevationStorageTable:
+    """Flag 1: ordered (elevation m, signed storage m³) knots."""
+
+    pairs: tuple[tuple[Decimal, Decimal], ...]
+
+    def __post_init__(self) -> None:
+        _pairs(self.pairs, "Elevation-storage table")
+        if any(h0 >= h1 or s0 > s1 for (h0, s0), (h1, s1) in pairwise(self.pairs)):
+            raise ValueError("H-S table needs strictly increasing H and nondecreasing S")
+
+    def _volume_at(self, elevation: Decimal) -> Fraction:
+        """Exact interpolation solely for validating initial-state operands."""
+        if not self.pairs[0][0] <= elevation <= self.pairs[-1][0]:
+            raise ValueError("Initial or outlet elevation is outside the H-S table")
+        for (h0, s0), (h1, s1) in pairwise(self.pairs):
+            if h0 <= elevation <= h1:
+                return Fraction(s0) + (Fraction(elevation) - Fraction(h0)) * (
+                    Fraction(s1) - Fraction(s0)) / (Fraction(h1) - Fraction(h0))
+        raise ValueError("Elevation is outside the H-S table")
+
+
+@dataclass(frozen=True, slots=True)
+class ElevationStorageFormula:
+    """Flag 2: S = a(H - H0)**b, metres and m³."""
+
+    a: Decimal
+    b: Decimal
+    zero_storage_elevation_m: Decimal
+
+    def __post_init__(self) -> None:
+        _number(self.a, "H-S coefficient", positive=True)
+        _number(self.b, "H-S exponent", positive=True)
+        _number(self.zero_storage_elevation_m, "Zero-storage elevation", terminated=True)
+
+
+@dataclass(frozen=True, slots=True)
+class VolumeDrawdown:
+    """Positive volume deficit in m³, rendered as a negative operand."""
+
+    volume_m3: Decimal
+
+    def __post_init__(self) -> None:
+        _number(self.volume_m3, "Drawdown volume", positive=True)
+
+
+@dataclass(frozen=True, slots=True)
+class InitialElevation:
+    """Positive initial elevation in metres on the common datum."""
+
+    elevation_m: Decimal
+
+    def __post_init__(self) -> None:
+        _number(self.elevation_m, "Initial elevation", positive=True)
+        if self.elevation_m < Decimal("1e-10"):
+            raise UnsupportedStorageError("Initial elevation below 1e-10 m is outside the reader profile")
+
+
+@dataclass(frozen=True, slots=True)
+class CatgStorage:
+    """Fixed-storage identity and operands, attached by the ordered operation.
+
+    Datum identifies the caller's vertical reference, not a native field.
+    """
+
+    identifier: str
+    name: str
+    discharge: ParametricDischarge | TabulatedDischarge
+    elevation_storage: ElevationStorageTable | ElevationStorageFormula | None = None
+    initial: VolumeDrawdown | InitialElevation | None = None
+    datum: str | None = None
+
+    def __post_init__(self) -> None:
+        _text(self.identifier, "Storage identifier")
+        _text(self.name, "Storage name", maximum=28)
+        if not isinstance(self.discharge, (ParametricDischarge, TabulatedDischarge)):
+            raise UnsupportedStorageError("Unsupported fixed-storage discharge relationship")
+        relation = self.elevation_storage
+        if relation is not None:
+            if not isinstance(relation, (ElevationStorageTable, ElevationStorageFormula)):
+                raise UnsupportedStorageError("Unsupported elevation-storage relationship")
+            if self.datum is None:
+                raise ValueError("An explicit common vertical datum is required with H-S data")
+            _text(self.datum, "Vertical datum")
+        elif self.datum is not None:
+            raise ValueError("A datum without elevation-storage data is not encoded")
+        initial = self.initial
+        if initial is not None and not isinstance(initial, (VolumeDrawdown, InitialElevation)):
+            raise ValueError("Use a typed initial elevation or volume drawdown")
+        cease = self.discharge.pairs[0][0] if isinstance(self.discharge, TabulatedDischarge) else _ZERO
+        if isinstance(initial, InitialElevation):
+            if not isinstance(relation, ElevationStorageTable):
+                raise UnsupportedStorageError("Fixed S-Q initial elevation requires an evidenced H-S table")
+            if relation._volume_at(initial.elevation_m) >= Fraction(cease):
+                raise ValueError("Initial elevation must be below cease-to-flow storage")
+        elif isinstance(initial, VolumeDrawdown):
+            if isinstance(relation, ElevationStorageFormula):
+                raise UnsupportedStorageError("Fixed S-Q formula H-S with drawdown is not qualified")
+            if isinstance(relation, ElevationStorageTable):
+                target = Fraction(cease) - Fraction(initial.volume_m3)
+                if not Fraction(relation.pairs[0][1]) <= target <= Fraction(relation.pairs[-1][1]):
+                    raise ValueError("Drawdown is outside the supplied H-S storage domain")
+
+    def _initial_token(self) -> Decimal:
+        if isinstance(self.initial, VolumeDrawdown):
+            return self.initial.volume_m3.copy_negate()
+        if isinstance(self.initial, InitialElevation):
+            return self.initial.elevation_m
+        return _ZERO
+
+    def records(self) -> tuple[str, ...]:
+        """Native name and computational operand records, without code or label."""
+        initial = self._initial_token()
+        discharge = self.discharge
+        lines = [self.name]
+        if isinstance(discharge, ParametricDischarge):
+            lines.append(f"0,{initial},{discharge.ks},{discharge.ms},-99")
+        elif isinstance(discharge, TabulatedDischarge):
+            lines.append(f"1,{initial},{len(discharge.pairs)}")
+            lines.extend(f"{s},{q}" for s, q in discharge.pairs)
+            lines.append("-99")
+        else:
+            raise UnsupportedStorageError("Unsupported fixed-storage discharge relationship")
+        relation = self.elevation_storage
+        if relation is None:
+            lines.append("0,-99")
+        elif isinstance(relation, ElevationStorageFormula):
+            lines.append(f"2,{relation.a},{relation.b},{relation.zero_storage_elevation_m},-99")
+        elif isinstance(relation, ElevationStorageTable):
+            lines.append(f"1,{len(relation.pairs)}")
+            lines.extend(f"{h},{s}" for h, s in relation.pairs)
+            lines.append("-99")
+        return tuple(lines)
