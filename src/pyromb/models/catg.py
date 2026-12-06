@@ -76,8 +76,9 @@ class CatgOperation:
     """One ordered native operation at a physical node, not a drawing position.
 
     Codes 1/2 introduce a source and route, 3/4 store/join, 5 routes,
-    and 7 prints. Route operations reference a reach; 1/2 also reference a
-    subarea. Print operations carry the separate physical print label.
+    6/16 route a fixed storage at the current node, and 7 prints. Route
+    operations reference a reach; 1/2 also reference a subarea. Storage
+    operations carry a typed storage payload; ordinary prints have their own label.
     """
 
     code: int
@@ -496,7 +497,7 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
             storage = operation.storage
             if not isinstance(storage, CatgStorage):
                 _fail(location, "Code 6/16 requires typed CatgStorage operands")
-            if modern:
+            if model.profile is not CatgProfile.GE_002:
                 _fail(location, "Nonempty graphical storage requires the evidenced shared profile and edge contract",
                       unsupported=True)
             if operation.reach_id is not None or operation.subarea_id is not None or current != operation.node_id:

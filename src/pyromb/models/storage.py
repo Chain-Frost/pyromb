@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
 from itertools import pairwise
+from typing import Literal
 
 _ZERO = Decimal(0)
 
@@ -127,6 +128,89 @@ class InitialElevation:
 
 
 @dataclass(frozen=True, slots=True)
+class WeirOutlet:
+    """One free spillway, crest elevation and length in metres."""
+
+    crest_m: Decimal
+    length_m: Decimal
+
+    def __post_init__(self) -> None:
+        _number(self.crest_m, "Weir crest elevation", terminated=True)
+        _number(self.length_m, "Weir length", positive=True)
+
+
+@dataclass(frozen=True, slots=True)
+class PipeGroup:
+    """A group of identical circular pipes; length/diameter/invert in m, slope in percent."""
+
+    length_m: Decimal
+    slope_percent: Decimal
+    invert_m: Decimal
+    count: int
+    diameter_m: Decimal
+
+    def __post_init__(self) -> None:
+        _number(self.length_m, "Pipe length", positive=True)
+        _number(self.slope_percent, "Pipe slope in percent", positive=True)
+        _number(self.invert_m, "Pipe invert elevation", terminated=True)
+        _number(self.diameter_m, "Pipe diameter", positive=True)
+        if type(self.count) is not int or self.count < 1:
+            raise ValueError("Pipe count must be a positive integer")
+
+    def _record(self) -> str:
+        return f"{self.length_m},{self.slope_percent},{self.invert_m},{self.count},{self.diameter_m}"
+
+
+@dataclass(frozen=True, slots=True)
+class FreeWeirDischarge:
+    """Flag 3: ordered free spillways with one common discharge coefficient."""
+
+    weirs: tuple[WeirOutlet, ...]
+    coefficient: Decimal
+
+    def __post_init__(self) -> None:
+        if type(self.weirs) is not tuple or not self.weirs:
+            raise UnsupportedStorageError("At least one spillway is required; pipe-only storage is unsupported")
+        if len(self.weirs) > 100 or any(not isinstance(w, WeirOutlet) for w in self.weirs):
+            raise ValueError("Use 1 to 100 typed spillways")
+        _number(self.coefficient, "Shared weir coefficient", positive=True)
+        if any(w.crest_m < self.weirs[0].crest_m for w in self.weirs):
+            raise ValueError("Lowest weir crest must be first; source order is not sorted automatically")
+
+    def _operands(self) -> tuple[str, ...]:
+        return tuple(str(value) for w in self.weirs for value in (w.crest_m, w.length_m))
+
+
+@dataclass(frozen=True, slots=True)
+class CombinedDischarge:
+    """Flag 2: shared spillway definition and ordered circular pipe groups.
+
+    The native format has one weir coefficient and shared entrance and
+    bend losses; it cannot encode independent losses per pipe group.
+    """
+
+    spillways: FreeWeirDischarge
+    pipes: tuple[PipeGroup, ...]
+    entrance_loss: Decimal
+    bend_loss: Decimal
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.spillways, FreeWeirDischarge):
+            raise UnsupportedStorageError("Combined storage requires actual spillways; pipe-only storage is unsupported")
+        if type(self.pipes) is not tuple or not 1 <= len(self.pipes) <= 100:
+            raise ValueError("Use 1 to 100 pipe groups for combined discharge")
+        if any(not isinstance(p, PipeGroup) for p in self.pipes):
+            raise ValueError("Each pipe group must be a typed PipeGroup")
+        _number(self.entrance_loss, "Shared entrance loss", nonnegative=True)
+        _number(self.bend_loss, "Shared bend loss", nonnegative=True)
+        invert = self.pipes[0].invert_m
+        if any(p.invert_m < invert for p in self.pipes):
+            raise ValueError("Lowest pipe invert must be first")
+        if invert > self.spillways.weirs[0].crest_m:
+            raise ValueError("Lowest pipe invert must not exceed the lowest spillway crest")
+
+
+@dataclass(frozen=True, slots=True)
 class CatgStorage:
     """Fixed-storage identity and operands, attached by the ordered operation.
 
@@ -135,7 +219,7 @@ class CatgStorage:
 
     identifier: str
     name: str
-    discharge: ParametricDischarge | TabulatedDischarge
+    discharge: ParametricDischarge | TabulatedDischarge | FreeWeirDischarge | CombinedDischarge
     elevation_storage: ElevationStorageTable | ElevationStorageFormula | None = None
     initial: VolumeDrawdown | InitialElevation | None = None
     datum: str | None = None
@@ -143,7 +227,7 @@ class CatgStorage:
     def __post_init__(self) -> None:
         _text(self.identifier, "Storage identifier")
         _text(self.name, "Storage name", maximum=28)
-        if not isinstance(self.discharge, (ParametricDischarge, TabulatedDischarge)):
+        if not isinstance(self.discharge, (ParametricDischarge, TabulatedDischarge, FreeWeirDischarge, CombinedDischarge)):
             raise UnsupportedStorageError("Unsupported fixed-storage discharge relationship")
         relation = self.elevation_storage
         if relation is not None:
@@ -157,6 +241,9 @@ class CatgStorage:
         initial = self.initial
         if initial is not None and not isinstance(initial, (VolumeDrawdown, InitialElevation)):
             raise ValueError("Use a typed initial elevation or volume drawdown")
+        if isinstance(self.discharge, (FreeWeirDischarge, CombinedDischarge)):
+            self._validate_outlets(self.discharge)
+            return
         cease = self.discharge.pairs[0][0] if isinstance(self.discharge, TabulatedDischarge) else _ZERO
         if isinstance(initial, InitialElevation):
             if not isinstance(relation, ElevationStorageTable):
@@ -171,7 +258,68 @@ class CatgStorage:
                 if not Fraction(relation.pairs[0][1]) <= target <= Fraction(relation.pairs[-1][1]):
                     raise ValueError("Drawdown is outside the supplied H-S storage domain")
 
-    def _initial_token(self) -> Decimal:
+    def _validate_outlets(self, discharge: FreeWeirDischarge | CombinedDischarge) -> None:
+        relation = self.elevation_storage
+        if not isinstance(relation, (ElevationStorageTable, ElevationStorageFormula)):
+            raise ValueError("Hydraulic outlets require explicit elevation-storage data and datum")
+        spillways = discharge.spillways if isinstance(discharge, CombinedDischarge) else discharge
+        crests = tuple(w.crest_m for w in spillways.weirs)
+        inverts = tuple(p.invert_m for p in discharge.pipes) if isinstance(discharge, CombinedDischarge) else ()
+        start = inverts[0] if inverts else crests[0]
+        initial = self.initial
+        if isinstance(relation, ElevationStorageFormula):
+            if relation.zero_storage_elevation_m > start:
+                raise ValueError("Outlet elevations are below the formula datum")
+            if isinstance(initial, InitialElevation):
+                if not relation.zero_storage_elevation_m <= initial.elevation_m < start:
+                    raise ValueError("Initial elevation must be at/above formula datum and below cease-to-flow")
+            # Volume drawdown can extend below the formula domain: #393
+            # preserves the signed deficit and omits undefined elevations.
+            return
+        minimum, maximum = relation.pairs[0][0], relation.pairs[-1][0]
+        if not minimum <= start or any(h >= maximum for h in (*crests, *inverts)):
+            raise ValueError("H-S table must cover all outlets and extend above their elevations")
+        cease = relation._volume_at(start)
+        if cease < 0:
+            raise ValueError("Storage at the lowest outlet must be nonnegative")
+        if any(h1 > start and s0 == s1 for (_, s0), (h1, s1) in pairwise(relation.pairs)):
+            raise UnsupportedStorageError("Outlet table must have increasing storage above cease-to-flow")
+        if isinstance(initial, InitialElevation):
+            level = initial.elevation_m
+            if isinstance(discharge, FreeWeirDischarge):
+                # #412: native free-weir below-table initial elevation uses
+                # the first table volume without changing the source token.
+                level = max(level, minimum)
+            if relation._volume_at(level) >= cease:
+                raise ValueError("Initial elevation must represent storage below cease-to-flow")
+        elif isinstance(initial, VolumeDrawdown):
+            target = cease - Fraction(initial.volume_m3)
+            if target < Fraction(relation.pairs[0][1]):
+                raise ValueError("Drawdown is outside the supplied H-S storage domain")
+
+    @property
+    def discharge_flag(self) -> Literal[0, 1, 2, 3]:
+        """Native discharge relationship selector; no caller-supplied flag can conflict."""
+        if isinstance(self.discharge, ParametricDischarge):
+            return 0
+        if isinstance(self.discharge, TabulatedDischarge):
+            return 1
+        if isinstance(self.discharge, CombinedDischarge):
+            return 2
+        return 3
+
+    @property
+    def elevation_flag(self) -> Literal[0, 1, 2]:
+        """Native elevation-storage relationship selector."""
+        if self.elevation_storage is None:
+            return 0
+        if isinstance(self.elevation_storage, ElevationStorageTable):
+            return 1
+        return 2
+
+    @property
+    def initial_operand(self) -> Decimal:
+        """Native signed drawdown/initial-level token; never a derived trial state."""
         if isinstance(self.initial, VolumeDrawdown):
             return self.initial.volume_m3.copy_negate()
         if isinstance(self.initial, InitialElevation):
@@ -180,7 +328,7 @@ class CatgStorage:
 
     def records(self) -> tuple[str, ...]:
         """Native name and computational operand records, without code or label."""
-        initial = self._initial_token()
+        initial = self.initial_operand
         discharge = self.discharge
         lines = [self.name]
         if isinstance(discharge, ParametricDischarge):
@@ -188,6 +336,17 @@ class CatgStorage:
         elif isinstance(discharge, TabulatedDischarge):
             lines.append(f"1,{initial},{len(discharge.pairs)}")
             lines.extend(f"{s},{q}" for s, q in discharge.pairs)
+            lines[-1] += ",-99"
+        elif isinstance(discharge, FreeWeirDischarge):
+            lines.append(f"3,{initial},{len(discharge.weirs)}")
+            lines.append(",".join((*discharge._operands(), str(discharge.coefficient), "-99")))
+        elif isinstance(discharge, CombinedDischarge):
+            spillways = discharge.spillways
+            lines.append(f"2,{initial},{len(spillways.weirs)}")
+            lines.append(",".join((*spillways._operands(), str(spillways.coefficient),
+                                   str(discharge.entrance_loss), str(discharge.bend_loss),
+                                   str(len(discharge.pipes)))))
+            lines.extend(p._record() for p in discharge.pipes)
             lines[-1] += ",-99"
         else:
             raise UnsupportedStorageError("Unsupported fixed-storage discharge relationship")

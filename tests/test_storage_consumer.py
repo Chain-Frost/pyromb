@@ -5,12 +5,13 @@ from decimal import Decimal
 import pytest
 
 from test_storage_authoring import headless, parametric, tabulated, with_storage
+from test_structure_authoring import outlet_storage
 
 pytest.importorskip("pyrorb.rorb_codec")
 from pyrorb.rorb_codec import parse_catg  # noqa: E402
 from pyromb.models.catg import CatgOperation
 from pyromb.models.storage import (
-    ElevationStorageFormula, ElevationStorageTable, InitialElevation,
+    CombinedDischarge, ElevationStorageFormula, ElevationStorageTable, FreeWeirDischarge, InitialElevation,
     ParametricDischarge, TabulatedDischarge, VolumeDrawdown,
 )
 
@@ -60,3 +61,41 @@ def test_signed_drawdown_prefix_is_not_table_terminator():
     model = with_storage(replace(parametric(), initial=VolumeDrawdown(Decimal(99))))
     actual = parse_catg(model.render().encode("ascii")).model.storages[0]
     assert actual.drawdown.volume_m3 == Decimal(99)
+
+
+@pytest.mark.parametrize("combined,multiple", [(False, False), (False, True), (True, False), (True, True)])
+@pytest.mark.parametrize("code", [6, 16])
+def test_outlet_semantic_readback(combined, multiple, code):
+    authored = outlet_storage(combined=combined, multiple=multiple)
+    draft = with_storage(authored, code=code)
+    model = parse_catg(draft.render().encode("ascii")).model
+    (actual,) = model.storages
+    assert model.controls[-2].storage_id == actual.identifier
+    assert int(model.controls[-2].code) == code
+    assert actual.label == authored.name
+    assert actual.elevation_storage.pairs == authored.elevation_storage.pairs
+    discharge = authored.discharge
+    spillways = discharge.spillways if isinstance(discharge, CombinedDischarge) else discharge
+    assert isinstance(spillways, FreeWeirDischarge)
+    weirs = (actual.weir, *actual.additional_weirs)
+    assert tuple((w.crest_m, w.length_m, w.coefficient) for w in weirs) == tuple(
+        (w.crest_m, w.length_m, spillways.coefficient) for w in spillways.weirs)
+    if isinstance(discharge, CombinedDischarge):
+        pipes = (actual.pipe, *actual.additional_pipes)
+        assert tuple((p.length_m, p.slope_percent, p.invert_m, p.count, p.diameter_m, p.entrance_loss, p.bend_loss)
+                     for p in pipes) == tuple((p.length_m, p.slope_percent, p.invert_m, p.count, p.diameter_m,
+                                              discharge.entrance_loss, discharge.bend_loss) for p in discharge.pipes)
+    else:
+        assert actual.pipe is None and not actual.additional_pipes
+
+
+def test_combined_formula_and_initial_elevation_readback():
+    D = Decimal
+    authored = replace(outlet_storage(combined=True, multiple=True),
+                       elevation_storage=ElevationStorageFormula(D(4600), D("1.35"), D("98.75")),
+                       initial=InitialElevation(D("99.15")))
+    actual = parse_catg(with_storage(authored).render().encode("ascii")).model.storages[0]
+    assert actual.drawdown.elevation_m == D("99.15")
+    assert actual.elevation_storage.a == D(4600)
+    assert actual.elevation_storage.b == D("1.35")
+    assert actual.elevation_storage.zero_storage_elevation_m == D("98.75")

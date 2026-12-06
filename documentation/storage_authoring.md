@@ -51,3 +51,70 @@ Evidence: PyRORB #336, #337, #340, #374, #381, #384 and #412; see the
 for numerical eligibility. Synthetic source tests and optional canonical
 reader checks are not native editor or fresh numerical qualification.
 ROMB1-I coordinates native qualification on the integrated candidate.
+
+## Hydraulic structures (#12)
+
+The same CatgStorage payload accepts FreeWeirDischarge (flag 3) or
+CombinedDischarge (flag 2). No S-Q curve is invented or substituted.
+
+```python
+from decimal import Decimal as D
+from pyromb.models.storage import (
+    CatgStorage, CombinedDischarge, ElevationStorageTable, FreeWeirDischarge,
+    PipeGroup, WeirOutlet,
+)
+
+spillways = FreeWeirDischarge((WeirOutlet(D(101), D(4)),
+                             WeirOutlet(D("101.5"), D(3))), D("1.7"))
+pipes = (PipeGroup(D(30), D("0.5"), D(100), 1, D(1)),
+         PipeGroup(D(18), D("1.5"), D("100.35"), 2, D("0.75")))
+outlets = CombinedDischarge(spillways, pipes, D("0.5"), D("0.2"))
+basin = CatgStorage("basin-1", "Outlet basin", outlets,
+                    ElevationStorageTable(((D(99), D(0)), (D(100), D(5000)),
+                                           (D(110), D(55000)))), datum="AHD")
+```
+
+Weir crest and length, pipe length/diameter/invert are in metres, pipe
+slope is in **percent** (not the ordinary reach m/m convention), counts
+are positive integers, and entrance/bend losses are nonnegative native
+coefficients. One common weir coefficient and one pair of pipe loss
+coefficients are encoded; no independent per-group coefficients are
+silently discarded. Up to 100 spillways and 100 pipe groups follow the
+documented and native-tested #381 source bounds. The lowest crest and
+invert must be first; later groups retain their original input order.
+The lowest pipe invert must not exceed the lowest crest.
+
+Outlets require an explicit shared vertical datum and H-S table or formula.
+A table must cover all outlet elevations, extend above all outlets, have
+nonnegative storage at cease-to-flow and increase above that level. This
+is a bounded source-validation policy; the selected engine separately
+checks its own generated grid and effective event. Formula H-S supports
+volume deficits and positive initial elevations between its datum and
+cease-to-flow (#393); a deficit below the formula's elevation domain is
+retained without inventing a level. For a free-weir table, a positive
+initial elevation below its first knot retains the original source token
+and uses the first volume for domain validation (#412/#419). The older
+pinned reader may refuse that later-evidenced original layout. Other
+initial table levels and explicit deficits must lie in the supplied
+domain.
+
+CatgStorage.discharge_flag, elevation_flag and initial_operand expose the
+same derived values for future graphical formatting; these are not
+independent user flags. Native operands are emitted in original group
+order with the counted rows and final -99 terminators used in the
+published synthetic CMD witnesses. Exact source fields are distinct
+from numerical-engine eligibility; no hydrographs are computed here.
+
+**Explicit refusals:** pipe-only flag 2 (the unchanged original in #412
+failed CMD 6.44 before routing and had no H-S relation), independent
+outlet loss coefficients, graphical storage declarations outside the
+shared evidenced profile, and fractional design controls 6.1/16.1.
+The latter are recognized but the tested CMD input routine did not supply
+trial geometry (#341/#379/#398). Do not fabricate a weir, rating curve or
+trial input. Caller-defined fixed trials remain separate PyRORB projects.
+
+Evidence: PyRORB #338, #339, #381, #393, #398, #412 and the retained
+public tests/fixtures/cmd-prescribed-storage.json at
+32f97b36962e9e739c6bbe3f1013079b7d8448da. Native GUI acceptance and
+matched wet execution of PyRomb-authored files remain ROMB1-I's
+consolidated qualification; the numerical solver work is not repeated.
