@@ -116,6 +116,7 @@ class CatgOperation:
     storage: CatgStorage | None = None
     storage_outlet_id: str | None = None
     transfer: CatgTransfer | None = None
+    graphical_station_label: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,6 +155,7 @@ class CatgOutput:
     code: OrderedCode = 7
     source_ids: tuple[str, ...] = ()
     reach_ids: tuple[str, ...] = ()
+    graphical_station_label: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,10 +175,13 @@ class CatgTranslationOutput:
 
 @dataclass(frozen=True, slots=True)
 class CatgInterstationArea:
-    """Local source/reach partition ending at an explicit physical output."""
+    """Local source/reach partition ending at a physical station or outlet.
+
+    An unprinted physical terminal has no invented boundary output ID.
+    """
 
     ordinal: int
-    boundary_output_id: str
+    boundary_output_id: str | None
     boundary_node_id: str
     source_ids: tuple[str, ...]
     reach_ids: tuple[str, ...]
@@ -231,6 +236,7 @@ class CatgPreview:
     impervious_table: ImperviousTableMode = "none"
     storages: tuple[CatgStorageBinding, ...] = ()
     transfers: tuple[CatgTransferBinding, ...] = ()
+    unprinted_outlet_node_id: str | None = None
 
 
 CatgElement = CatgNode | CatgReach | CatgSubarea
@@ -327,6 +333,8 @@ class CatgModel:
     reach_header: int | None = None
     impervious_table: CatgImperviousTable = CatgImperviousTable.PROFILE_DEFAULT
     background_reference: str | None = None
+    unprinted_outlet: bool = False
+    terminal_excess: Literal[0, 7] = 0
 
     def __post_init__(self) -> None:
         """Snapshot element sequences so derived drafts do not share mutable lists."""
@@ -348,6 +356,8 @@ class CatgModel:
         reach_header: int | None = None,
         impervious_table: CatgImperviousTable | None = None,
         background_reference: str | None = None,
+        unprinted_outlet: bool | None = None,
+        terminal_excess: Literal[0, 7] | None = None,
     ) -> CatgModel:
         """Return a new draft, preserving every unspecified field and identity."""
         return replace(
@@ -362,6 +372,8 @@ class CatgModel:
             reach_header=self.reach_header if reach_header is None else reach_header,
             impervious_table=self.impervious_table if impervious_table is None else impervious_table,
             background_reference=self.background_reference if background_reference is None else background_reference,
+            unprinted_outlet=self.unprinted_outlet if unprinted_outlet is None else unprinted_outlet,
+            terminal_excess=self.terminal_excess if terminal_excess is None else terminal_excess,
         )
 
     def add_element(self, element: CatgElement) -> CatgModel:
@@ -472,7 +484,7 @@ class CatgModel:
         index = output.control_ordinal - 1
         edited = self.derive(operations=(
             *self.operations[:index],
-            replace(self.operations[index], code="7.2", physical_print=native_label),
+            replace(self.operations[index], code="7.2", physical_print=native_label, graphical_station_label=None),
             *self.operations[index + 1:],
         ))
         edited.preview()
@@ -507,7 +519,7 @@ class CatgModel:
             index = output.control_ordinal - 1
             operation = self.operations[index]
             code: OrderedCode = 7 if index == len(self.operations) - 1 else "7.2"
-            replacements[index] = replace(operation, code=code, physical_print=label)
+            replacements[index] = replace(operation, code=code, physical_print=label, graphical_station_label=None)
         edited = self.derive(operations=tuple(
             replacements.get(index, operation) for index, operation in enumerate(self.operations)
         ))
@@ -567,6 +579,14 @@ def _graph(
         background_record(model.profile, model.background_reference)
     except ValueError as exc:
         _fail("background_reference", str(exc), unsupported=True)
+    if type(model.unprinted_outlet) is not bool:
+        _fail("unprinted_outlet", "Unprinted outlet selection must be boolean")
+    if type(model.terminal_excess) is not int or model.terminal_excess not in (0, 7):
+        _fail("terminal_excess", "Terminal excess field must be explicit 0 or 7")
+    if model.unprinted_outlet and model.profile not in (CatgProfile.GE_652_TF, CatgProfile.GE_652_TT):
+        _fail("unprinted_outlet", "An explicitly unprinted outlet requires GE 6.52 T F or T T", unsupported=True)
+    if model.terminal_excess and model.profile is not CatgProfile.GE_652_TF:
+        _fail("terminal_excess", "Terminal excess field 7 is characterised only in GE 6.52 T F", unsupported=True)
     if model.units != CatgUnits():
         _fail("units", "Use km, km2, m/m, impervious fraction and calculation increments; convert other units explicitly")
     if not isinstance(model.impervious_table, CatgImperviousTable):
@@ -833,8 +853,16 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                 or type(code) is str and code in ("7.1", "7.2")):
             _fail(location, f"Unsupported native code {code!r}; advanced families require explicit encoding",
                   unsupported=True)
-        if modern and code in (11, 12, 14, 15, "7.1", "7.2"):
+        if (modern and code in (11, 12, 14, 15, "7.1", "7.2")
+                and not (model.profile is CatgProfile.GE_652_TT and code == "7.1")):
             _fail(location, f"Unsupported native code {code!r} for this graphical profile", unsupported=True)
+        if operation.graphical_station_label is not None:
+            if code != "7.1" or model.profile is not CatgProfile.GE_652_TT:
+                _fail(location, "Drawing-only actual station label requires a GE 6.52 T T actual station")
+            try:
+                validate_station_name(operation.graphical_station_label)
+            except ValueError as exc:
+                _fail(location, str(exc))
         if code == "7.1" and not natural_reaches:
             _fail(location, "Actual station code 7.1 requires natural reaches in GE 002; "
                   "authoring with non-natural reaches lacks native evidence", unsupported=True)
@@ -1048,11 +1076,24 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                     graphical_print_flag(code) if modern else None, identifier, code,
                     tuple(a.identifier for a in ordered_sources if a.identifier in running_sources),
                     tuple(r.identifier for r in ordered_reaches if r.identifier in running_reaches),
+                    operation.graphical_station_label,
                 ))
             controls.append(OrderedControl(code, label=operation.label, physical_print=operation.physical_print,
                                            translation_increments=operation.translation_increments))
-    if stack or current != outlet or not controls or controls[-1].code not in (7, "7.1"):
+    if stack or current != outlet or not controls:
+        _fail("operations", "Finish at the outlet with an empty native computation stack")
+    if model.unprinted_outlet:
+        if (len(outputs) != 1 or outputs[0].code != 7 or outputs[0].node_id == outlet
+                or controls[-1].code not in (1, 2, 5)):
+            _fail("operations", "Unprinted outlet requires one intermediate ordinary print and final routing to the terminal",
+                  unsupported=True)
+    elif controls[-1].code not in (7, "7.1"):
         _fail("operations", "Finish at the outlet with a terminal print and an empty native computation stack")
+    if annotated and any(output.code == "7.1" for output in outputs) and (
+        model.profile is not CatgProfile.GE_652_TT or len(outputs) != 1
+        or outputs[0].node_id != outlet or controls[-1].code != "7.1"
+    ):
+        _fail("operations", "GE 6.52 T T actual station authoring requires a single terminal actual gauge", unsupported=True)
     if stored_io.keys() != recovered_io:
         _fail("operations", "Every authored stored hydrograph must have exactly one explicit recovery")
     if running_sources != set(areas):
@@ -1066,7 +1107,12 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
     # source encountered so far. In particular, a stored branch at the same
     # node must not be allocated to the intermediate station.
     interstation_areas: list[CatgInterstationArea] = []
-    if not area_free:
+    if model.unprinted_outlet:
+        interstation_areas.append(CatgInterstationArea(
+            1, None, outlet, tuple(area.identifier for area in ordered_sources),
+            tuple(reach.identifier for reach in ordered_reaches),
+        ))
+    elif not area_free:
         allocated_sources: set[str] = set()
         allocated_reaches: set[str] = set()
         for output in outputs:
@@ -1092,7 +1138,11 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
         # follow their routed upstream positions, with the outlet last.
         source_by_node = {area.node_id: area for area in ordered_sources}
         print_nodes = {output.node_id for output in outputs}
-        print_labels = {output.node_id: output.physical_label for output in outputs}
+        print_codes = {output.node_id: output.code for output in outputs}
+        print_labels = {
+            output.node_id: output.graphical_station_label if output.code == "7.1" else output.physical_label
+            for output in outputs
+        }
         if len(print_nodes) != len(outputs):
             _fail("operations", "GE 6.45 supports at most one ordinary print per graphical node", unsupported=True)
         if annotated and any(output.node_id in source_by_node for output in outputs):
@@ -1115,9 +1165,10 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                 node_id in source_by_node, node_id == outlet,
                 source_by_node[node_id].area_km2 if node_id in source_by_node else Decimal(0),
                 source_by_node[node_id].impervious_fraction if node_id in source_by_node else Decimal(0),
-                70 if node_id in print_nodes else 0,
+                graphical_print_flag(print_codes.get(node_id)),
                 physical_print_label=print_labels.get(node_id) if annotated else None,
                 raw_excess=source_by_node[node_id].raw_excess if node_id in source_by_node else False,
+                terminal_excess=model.terminal_excess if node_id == outlet else 0,
             )
             for node_id in node_ids
         )
@@ -1140,6 +1191,7 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
         reach_header=mode, translation_outputs=tuple(translation_outputs),
         interstation_areas=tuple(interstation_areas), diagnostic_taps=tuple(diagnostic_taps),
         impervious_table=table, storages=tuple(storages), transfers=tuple(transfer_bindings),
+        unprinted_outlet_node_id=outlet if model.unprinted_outlet else None,
     )
     try:
         # The widest existing graphical field is 33 columns. Isolate
@@ -1153,6 +1205,7 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                 reach_header=mode,
                 impervious_table=preview.impervious_table, profile=model.profile,
                 background_reference=model.background_reference,
+                unprinted_outlet=model.unprinted_outlet,
             )
     except (ValueError, DecimalException, OverflowError) as exc:
         raise CatgValidationError(CatgDiagnostic("unsupported", "native encoding", str(exc))) from exc

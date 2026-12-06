@@ -122,3 +122,92 @@ def test_annotated_code_two_source_binding(profile: CatgProfile) -> None:
     assert [a.area_km2 for a in parsed.model.subareas] == [D("1.25"), D("2.5"), D("0.75")]
     assert [step.code for step in parsed.model.controls] == [1, 3, 1, 4, 2, 7]
     assert "Reach 3 node 3 Sub-area J," in model.render()
+
+
+@pytest.mark.parametrize("profile", [CatgProfile.GE_652_TF, CatgProfile.GE_652_TT])
+def test_explicit_unprinted_outlet_and_no_invented_site(profile: CatgProfile, tmp_path: Path) -> None:
+    base = model_for(profile)
+    base = replace(base, subareas=tuple(replace(a, raw_excess=False) for a in base.subareas),
+                   terminal_excess=7 if profile is CatgProfile.GE_652_TF else 0)
+    model = replace(base, operations=base.operations[:-1], unprinted_outlet=True)
+    preview = model.preview()
+    assert preview.unprinted_outlet_node_id == "outlet"
+    assert len(preview.outputs) == 1 and preview.outputs[0].node_id == "join"
+    assert preview.nodes[-1].print_flag == 0
+    assert preview.nodes[-1].terminal_excess == model.terminal_excess
+    isa, = preview.interstation_areas
+    assert isa.boundary_output_id is None and isa.boundary_node_id == "outlet"
+    assert isa.source_ids == ("source-a", "source-b") and isa.reach_ids == ("west", "east", "trunk")
+    assert "\n7\nMid station\n5," in model.render()
+    assert "\nOutlet\n" not in model.render()
+    assert model.export(tmp_path / "no-terminal.catg").read_bytes() == model.render().encode("ascii")
+    for bad in (replace(model, unprinted_outlet=False), replace(base, unprinted_outlet=True),
+                replace(model, operations=tuple(op for op in model.operations if op.code != 7))):
+        with pytest.raises(CatgValidationError):
+            bad.preview()
+
+
+@pytest.mark.parametrize("profile", [CatgProfile.GE_652_TF, CatgProfile.GE_652_TT])
+def test_unprinted_outlet_pinned_consumer(profile: CatgProfile) -> None:
+    codec = pytest.importorskip("pyrorb.rorb_codec")
+    base = model_for(profile)
+    base = replace(base, subareas=tuple(replace(a, raw_excess=False) for a in base.subareas),
+                   terminal_excess=7 if profile is CatgProfile.GE_652_TF else 0)
+    model = replace(base, operations=base.operations[:-1], unprinted_outlet=True)
+    full = codec.parse_catg(base.render().encode("ascii")).model
+    parsed = codec.parse_catg(model.render().encode("ascii"))
+    assert parsed.model.controls == full.controls[:-1]
+    assert parsed.model.reaches == full.reaches and parsed.model.subareas == full.subareas
+    assert parsed.model.print_locations == full.print_locations[:1]
+    assert parsed.model.unprinted_outlet_node == dict(model.preview().node_ordinals)["outlet"]
+    spans = {span.field: span.source_text for span in parsed.source_map}
+    assert spans["physical_outlet_node_id"] == "4"
+    assert spans["graphical_excess_flag"] == str(model.terminal_excess)
+
+
+def test_raw_and_unprinted_cross_product_is_explicitly_refused() -> None:
+    model = model_for(CatgProfile.GE_652_TF)
+    with pytest.raises(CatgValidationError, match="Combined raw-excess"):
+        replace(model, operations=model.operations[:-1], unprinted_outlet=True).preview()
+    with pytest.raises(CatgValidationError, match="Terminal excess field"):
+        replace(model_for(CatgProfile.GE_652_TT), terminal_excess=7).preview()
+
+
+@pytest.mark.parametrize("drawing_label", ["Drawing gauge", None])
+def test_terminal_actual_graphical_source_binding(drawing_label: str | None) -> None:
+    import os
+
+    base = model_for(CatgProfile.GE_652_TT)
+    ordinary = replace(base, operations=tuple(op for op in base.operations if op.node_id != "join" or op.code != 7))
+    model = replace(ordinary, operations=(*ordinary.operations[:-1], CatgOperation(
+        "7.1", "outlet", output_id="gauge", graphical_station_label=drawing_label,
+    )))
+    preview = model.preview()
+    assert preview.outputs[0].code == "7.1" and preview.outputs[0].physical_label == ""
+    assert preview.outputs[0].graphical_station_label == drawing_label
+    assert preview.outputs[0].graphical_flag == preview.nodes[-1].print_flag == 71
+    data = model.render()
+    assert "\n7.1\n0\n" in data
+    if drawing_label:
+        assert f"\nC {drawing_label}\n" in data
+        assert f"\n{drawing_label}\n" not in data
+    converted = model.convert_actual_stations_for_design({"gauge": "Design Outlet"})
+    assert converted.preview().outputs[0].graphical_flag == 70
+    assert converted.preview().outputs[0].graphical_station_label is None
+    assert converted.preview().interstation_areas == preview.interstation_areas
+    with pytest.raises(CatgValidationError, match="single terminal actual"):
+        replace(base, operations=(*base.operations[:-1], model.operations[-1])).preview()
+    codec = pytest.importorskip("pyrorb.rorb_codec")
+    if os.environ.get("PYROMB_GAUGE_READER_415") == "1":
+        parsed = codec.parse_catg(data.encode("ascii"))
+        assert parsed.model.print_locations[0].label == ""
+        assert parsed.model.controls[-1].code == "7.1"
+        assert [s.source_text for s in parsed.source_map if s.field == "print_1_graphical_node_id"] == ["4"]
+        assert [s.source_text for s in parsed.source_map if s.field == "graphical_print_label"] == (
+            [drawing_label] if drawing_label is not None else []
+        )
+    else:
+        # The frozen current consumer predates #415. Keep its refusal explicit.
+        with pytest.raises(codec.RorbFormatError, match="Uncharacterised numerical control code 7.1"):
+            codec.parse_catg(data.encode("ascii"))
+    assert codec.parse_catg(converted.render().encode("ascii")).model.print_locations[0].label == "Design Outlet"
