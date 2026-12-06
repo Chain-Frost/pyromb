@@ -16,12 +16,14 @@ from ..core.traveller import Traveller
 from ..core.model import Model
 from .ge_format import (
     CatgProfile,
+    attached_print_record,
     checked_field,
     coordinate_records,
     fixed_record,
     graphical_header,
     graphical_name,
     normalize_points,
+    validate_decimal_places,
     validate_text,
     validate_title,
     validate_unique_names,
@@ -70,12 +72,8 @@ class OrderedReach:
 def _ordered_number(value: Decimal, what: str, *, places: int | None = None) -> str:
     if not isinstance(value, Decimal) or not value.is_finite() or value < 0:
         raise ValueError(f"{what} must be a finite nonnegative Decimal")
-    if places is not None and value:
-        _, digits, exponent = value.as_tuple()
-        if isinstance(exponent, int) and exponent < -places:
-            extra = -places - exponent
-            if extra > len(digits) or any(digits[-extra:]):
-                raise ValueError(f"{what} cannot fit the RORB_GE graphical {places}-decimal field")
+    if places is not None:
+        validate_decimal_places(value, places, what)
     return str(value)
 
 
@@ -452,6 +450,7 @@ class GraphicsBlock():
         drawing._reachVector = [dict(row) for row in self._reachVector]
         drawing._replaceIDTags(drawing._nodeVector)
         drawing._replaceIDTags(drawing._reachVector)
+        drawing._validate_references()
         drawing._normalizeCoordinates(preserve_aspect=preserve_aspect)
         return (
             graphical_header(title, profile, reference=background_reference)
@@ -486,6 +485,20 @@ class GraphicsBlock():
             if "additional_midpoints" in row:
                 row["additional_midpoints"] = tuple(next(transformed) for _ in row["additional_midpoints"])
 
+    def _validate_references(self) -> None:
+        """Check native ordinal domains and references, independently of display labels."""
+        for kind, rows in (("node", self._nodeVector), ("reach", self._reachVector)):
+            ids = [row["id"] for row in rows]
+            if any(type(identifier) is not int for identifier in ids) or sorted(ids) != list(range(1, len(rows) + 1)):
+                raise ValueError(f"Graphical {kind} IDs must be unique consecutive native ordinals")
+        nodes = {row["id"] for row in self._nodeVector}
+        for row in self._nodeVector:
+            if type(row["ds"]) is not int or (row["ds"] != 0 and row["ds"] not in nodes):
+                raise ValueError("Graphical node downstream reference is not a native node ordinal")
+        for row in self._reachVector:
+            if any(type(row[key]) is not int or row[key] not in nodes for key in ("us", "ds")):
+                raise ValueError("Graphical reach endpoint is not a native node ordinal")
+
     def _generateNodeString(self) -> str:
         """Format checked node rows in the existing resource-schema order."""
         schema = self._formattingOptions["node"]
@@ -493,7 +506,12 @@ class GraphicsBlock():
         count = checked_field(len(self._nodeVector), ">7", "node count")
         parts = [resources.rorb.NODE_HEADER, f"C{count}\n"]
         for row in self._nodeVector:
-            parts.extend((fixed_record(row, schema, section="node"), "\nC\n"))
+            fields = {key: value for key, value in row.items() if key != "physical_print_label"}
+            attachment = row.get("physical_print_label")
+            if attachment is not None and row["print"] != 70:
+                raise ValueError("An attached ordinary print label requires native print flag 70")
+            parts.extend((fixed_record(fields, schema, section="node"), "\n",
+                          attached_print_record(attachment) if attachment is not None else "C\n"))
         return "".join(parts)
 
     def _generateReachString(self, profile: CatgProfile = CatgProfile.GE_645) -> str:

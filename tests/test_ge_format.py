@@ -6,6 +6,7 @@ import pytest
 
 from pyromb.models.ge_format import (
     CatgProfile,
+    attached_print_record,
     background_record,
     checked_field,
     coordinate_records,
@@ -46,6 +47,9 @@ def test_field_boundaries() -> None:
         checked_field(Decimal("1e100000"), ">15.3f", "length")
     with pytest.raises(ValueError, match="finite"):
         checked_field(Decimal("NaN"), ">15.3f", "length")
+    with pytest.raises(ValueError, match="3-decimal"):
+        checked_field(Decimal("1.2345"), ">15.3f", "length")
+    assert checked_field(Decimal("1.234000"), ">15.3f", "length") == "          1.234"
 
 
 @pytest.mark.parametrize("value", ["ABC", "A\t", "A,", "é", " A", "A\n"])
@@ -185,3 +189,40 @@ def test_single_public_profile_enum() -> None:
     assert CatgProfile.GE_645.value == "6.45"
     assert CatgProfile.GE_002.value == "002"
     assert CatgProfile.GE_645_FF.requires_annotated_controls
+
+
+@pytest.mark.parametrize("label", ["", "1", "2.5 Station", "#NODES", "C File", "Station\nNew", "x" * 29])
+def test_invalid_attached_print_record(label: str) -> None:
+    with pytest.raises(ValueError, match="Physical print label"):
+        attached_print_record(label)
+
+
+def test_attached_print_record() -> None:
+    assert attached_print_record("North outlet") == "C North outlet\n"
+    assert attached_print_record("x" * 28) == "C " + "x" * 28 + "\n"
+
+
+def test_graphical_reference_and_attachment_checks() -> None:
+    from pyromb.models.rorb import GraphicsBlock
+
+    drawing = GraphicsBlock()
+    drawing._nodeVector = [
+        dict(id=1, x=0.0, y=0.0, icon=1.0, basin=1, end=0, ds=2, name=" A",
+             area=Decimal("1.5"), fi=Decimal(0), print=0, excess=0, comment=0),
+        dict(id=2, x=2.0, y=0.0, icon=1.0, basin=0, end=1, ds=0, name=" B",
+             area=Decimal(0), fi=Decimal(0), print=70, excess=0, comment=0,
+             physical_print_label="North outlet"),
+    ]
+    drawing._reachVector = [
+        dict(id=1, name=" ", us=1, ds=2, translation=0, type=1, print=0, length=Decimal("1.0"),
+             slope=Decimal(0), npoints=1, comment=0, x=1.0, y=0.0),
+    ]
+    result = drawing.build(profile=CatgProfile.GE_645_FF, preserve_aspect=True)
+    assert "\nC North outlet\n" in result
+    drawing._reachVector[0]["ds"] = 99
+    with pytest.raises(ValueError, match="endpoint"):
+        drawing.build()
+    drawing._reachVector[0]["ds"] = 2
+    drawing._nodeVector[1]["print"] = 0
+    with pytest.raises(ValueError, match="print flag"):
+        drawing.build()

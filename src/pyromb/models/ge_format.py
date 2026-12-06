@@ -8,6 +8,7 @@ native maxima for later dialects. No function here accesses the filesystem.
 from __future__ import annotations
 
 import math
+import ntpath
 import re
 from collections.abc import Mapping, Sequence
 from decimal import Decimal
@@ -94,6 +95,29 @@ def validate_unique_names(names: Sequence[str], what: str) -> None:
         seen.add(key)
 
 
+def validate_decimal_places(value: Decimal, places: int, what: str) -> None:
+    """Refuse loss of physical precision without context-dependent quantization."""
+    if not value.is_finite():
+        raise ValueError(f"{what} must be finite")
+    if value:
+        _, digits, exponent = value.as_tuple()
+        if isinstance(exponent, int) and exponent < -places:
+            extra = -places - exponent
+            if extra > len(digits) or any(digits[-extra:]):
+                raise ValueError(f"{what} cannot fit the RORB_GE graphical {places}-decimal field")
+
+
+def attached_print_record(label: str) -> str:
+    """Render an evidenced node attachment, distinct from generic comments."""
+    validate_text(label, "Physical print label", maximum=28)
+    if not label or "," in label or label.startswith("#") or label in ("C", "0") or label.startswith("C "):
+        raise ValueError("Physical print label is empty or resembles a reserved record")
+    first = label.split()[0]
+    if re.fullmatch(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?", first):
+        raise ValueError("Physical print label cannot begin with a numeric record token")
+    return f"C {label}\n"
+
+
 def checked_field(value: Field, spec: str, what: str) -> str:
     """Format one existing schema field, reserving a separator and exact width."""
     match = re.fullmatch(r"[<>](\d+)(?:d|\.(\d+)f)?", spec)
@@ -108,6 +132,7 @@ def checked_field(value: Field, spec: str, what: str) -> str:
     if isinstance(value, Decimal) and value and match[2] is not None:
         if value.adjusted() + 1 > width - 1 - int(match[2]) - 1:
             raise ValueError(f"{what} exceeds the graphical field width")
+        validate_decimal_places(value, int(match[2]), what)
     try:
         result = format(value, spec)
     except (TypeError, ValueError) as exc:
@@ -170,6 +195,14 @@ def coordinate_records(points: Sequence[Point], profile: CatgProfile, x_spec: st
     )
 
 
+def _reserved_windows_component(part: str) -> bool:
+    """Use the standard Windows path rules available on each supported Python."""
+    isreserved = getattr(ntpath, "isreserved", None)
+    if isreserved is not None:
+        return bool(isreserved(part))
+    return PureWindowsPath(part).is_reserved()
+
+
 def background_record(profile: CatgProfile, reference: str | None = None) -> str:
     """Render a bounded explicit opaque WMF reference, never resolve or copy it.
 
@@ -177,6 +210,8 @@ def background_record(profile: CatgProfile, reference: str | None = None) -> str
     relative references, UNC paths, alternative flags and asset copying are
     intentionally not inferred from the native image-display capability.
     """
+    if not isinstance(profile, CatgProfile):
+        raise ValueError("Unknown graphical profile")
     if profile is not CatgProfile.GE_652_TT:
         if reference is not None:
             raise ValueError("Background reference requires the explicit GE 6.52 T T profile")
@@ -191,7 +226,7 @@ def background_record(profile: CatgProfile, reference: str | None = None) -> str
     if (
         not path.is_absolute()
         or any(not part or part in (".", "..") or part.endswith((" ", ".")) for part in raw_parts)
-        or any(PureWindowsPath(part).is_reserved() for part in raw_parts)
+        or any(_reserved_windows_component(part) for part in raw_parts)
     ):
         raise ValueError("Unsafe background reference path")
     return f"C  T  T {reference}\n"
