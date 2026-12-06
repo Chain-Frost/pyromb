@@ -46,7 +46,9 @@ def mixed(profile: CatgProfile = CatgProfile.GE_002, *, translation: bool = True
 
 
 def vector(model: CatgModel) -> list[str]:
-    return model.render().split("C END RORB_GE\n", 1)[1].splitlines()
+    # Both graphical envelopes finish with a standalone comment separator.
+    return [line for line in model.render().split("C END RORB_GE\n", 1)[1].splitlines()
+            if line != "C"]
 
 
 def test_mixed_reaches_and_translation_diagnostics() -> None:
