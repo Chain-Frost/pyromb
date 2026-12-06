@@ -24,6 +24,7 @@ ROMB1-I review #28 identified silent foreign-family payload loss in the typed
 storage dispatch (I-01) and low-level transfer dispatch (I-02). Check reciprocal
 storage/transfer exclusivity before either branch can emit or continue. The
 maintained mixed-topology tests exercise both directions at both API boundaries,
-including no output creation after refusal. I-03 (mixed actual gauge 7.1 canonical
-admission) is separate and remains with D and the reader owner; no repin or
-change to its independent acceptance test is implied.
+including no output creation after refusal. The independent composite probes
+also cover required operands, payload readback, model editing and exclusive
+export. For I-03, see the
+[actual gauge and reach-type boundary](catg_gauges_subareas.md#actual-gauges-and-reach-types).

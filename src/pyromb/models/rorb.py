@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import math
 import os
-import re
 from collections.abc import Sequence
 from copy import copy
 from dataclasses import dataclass
@@ -16,6 +15,7 @@ from ..core.attributes.confluence import Confluence
 from ..core.attributes.reach import Reach, ReachType
 from ..core.traveller import Traveller
 from ..core.model import Model
+from .output_selection import validate_station_name
 from .ge_format import (
     CatgProfile,
     Point,
@@ -225,10 +225,7 @@ def _ordered_print_location(value: str, *, dummy: bool = False) -> str:
     if label == "0" or label == "C" or label.startswith(("C ", "C\t")):
         raise ValueError("The physical print-location record cannot be a zero terminator or comment")
     if dummy:
-        if not label or len(label) > 28 or not label.isascii() or not label.isprintable():
-            raise ValueError("Code 7.2 requires a printable ASCII dummy station name of 1–28 characters")
-        if re.fullmatch(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?", label.split()[0]):
-            raise ValueError("Code 7.2 station name cannot begin with a numeric token")
+        validate_station_name(label)
     return label
 
 
@@ -312,6 +309,7 @@ class VectorBlock():
         ):
             raise ValueError("Area-free ordered controls require the prescribed-only headless profile")
         mode = _reach_header(explicit_reach_types, reach_header)
+        natural_reaches = all(record.reach_type is ReachType.NATURAL for record in controls)
         annotated = bool(_annotated_routes)
         if annotated and (explicit_reach_types or mode != 1 or len(_annotated_routes) != sum(
             record.code in (1, 2, 5) for record in controls
@@ -329,6 +327,9 @@ class VectorBlock():
                 raise ValueError(f"Unsupported ordered RORB control code {code!r}")
             if explicit_reach_types and code in (11, 12, 14, 15, "7.1", "7.2"):
                 raise ValueError(f"Control {code} requires an evidenced implicit natural graphical profile")
+            if code == "7.1" and not natural_reaches:
+                raise ValueError("Actual station code 7.1 requires natural reaches in GE 002; "
+                                 "authoring with non-natural reaches lacks native evidence")
             if code == 11 and index != 0:
                 raise ValueError("Code 11 is characterised only as the first source")
             label = _ordered_label(record.label, f"Control {code} label")
