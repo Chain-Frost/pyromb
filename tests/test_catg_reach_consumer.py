@@ -66,10 +66,17 @@ def test_wet_mixed_translation_round_trip() -> None:
 
 
 @pytest.mark.parametrize("code", [8, 18])
-def test_graphical_translation_preserves_explicit_reader_refusal(code: int) -> None:
-    # The established canonical reader rejects these graphical flags.
-    # This is not a round-trip success or a substitute for native editor readback.
-    raw = graphical_translation(code).render().encode("ascii")
-    with pytest.raises(RorbFormatError, match="Graphical reach translations/additional prints") as error:
+@pytest.mark.parametrize(("shift", "status", "message"), [
+    (-2, "invalid", r"Expected integer in \[0, 1000000\]: '-2'"),
+    (2, "unsupported", "Graphical reach translations/additional prints"),
+])
+def test_graphical_translation_preserves_explicit_reader_refusal(
+    code: int, shift: int, status: str, message: str,
+) -> None:
+    # The pinned reader misclassifies the observed negative field as invalid
+    # before reaching its unsupported-positive-translation guard.
+    # Neither refusal constitutes round-trip or editor acceptance.
+    raw = graphical_translation(code, shift).render().encode("ascii")
+    with pytest.raises(RorbFormatError, match=message) as error:
         parse_catg(raw)
-    assert error.value.status == "unsupported"
+    assert error.value.status == status

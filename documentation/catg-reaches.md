@@ -71,8 +71,9 @@ remain refused. The negative shift is observed in GE 6.52; positive signed
 values are supported in the same candidate encoding, not claimed as
 native editor-qualified. No new graphical formatter or 6.52 profile is
 introduced. The canonical reader at the existing consumer pin explicitly
-refuses these flags, including the generated candidate; tests assert
-that refusal rather than misrepresenting it as a pass of semantic
+refuses these flags: the observed negative shift fails its nonnegative
+integer parser, and a positive shift reaches the explicit unsupported
+flag guard. Tests assert both refusals rather than misrepresenting it as a pass of semantic
 re-import. Use GE 002 headless for the already native-executed mixed shift
 witness. G owns the final shared 6.52 envelope, and D owns the composed
 output bindings; native editor verification of the new authored candidate
