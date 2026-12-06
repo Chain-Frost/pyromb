@@ -14,8 +14,14 @@ the operands; no separate CATG serializer or flow solver exists.
 
 Type 1 adds flow; type 0 removes available flow. Formula and Q/D table
 magnitudes use the documented native parameters, Q/D in m³/s, not a signed
-discharge. Formula parameters a,c,d are nonnegative and b finite. The first
-table D is zero; Q must increase strictly. The parser bounds (50000 pairs,
+discharge. Flag 1 requests a + c * max(Q - b, 0)**d, with a and b in m³/s,
+c in compatible units, and d dimensionless. Formula parameters a,c,d are
+nonnegative and b finite. Below or at the threshold the positive-exponent
+formula returns a; the observed d=0 convention requests a+c even at zero.
+Type 0 withdrawal is limited to available discharge; diagnostics report the
+actual transfer. Flag 3 requests zero below the first knot and linear
+interpolation within the table; native routing terminates above the maximum.
+The first table D is zero; Q must increase strictly. The parser bounds (50000 pairs,
 one million increments) are not a claim of general native capacity. The
 retained native evidence covers the small wet inputs, not arbitrary limits,
 signed/singular formulae, or extrapolation above the final table knot.
@@ -23,14 +29,19 @@ signed/singular formulae, or extrapolation above the final table knot.
 Zero reach count is concentrated; -1 is all remaining in computational
 order, and a positive count is capped at remaining reaches. Explicit
 reach_ids must equal that effective population, even for a capped count.
-Overlapping populations are refused. Code 19 exposes downstream and actual
+Overlapping populations are refused. The solver weights each reach by its
+length divided by total affected length, applying half that share at either
+end; formula/table requests use the flow at the respective end. The author
+only records the explicit population and does not evaluate these rules.
+Code 19 exposes downstream and actual
 transfer sites in encounter order; code 9 has none. The preview retains
 physical node, stable transfer ID and effective reach IDs separately from
 ordinary code-7 output ordinals.
 
 Flag 0 requires CatgPrescribedAsset(filename, sha256, series_ordinal, label,
 start_increment, finish_increment). This references an explicitly supplied
-complete STM. The asset identity and inclusive zero-based clock are caller
+complete STM. The supplied discharge series uses m³/s; the inclusive zero-based clock is
+in calculation increments on the STM timestep grid. The asset identity and clock are caller
 declarations, not a computed hydrograph or a substitute for semantic STM
 readback. All flag-0 controls consume that asset in exact sequential order.
 stage_prescribed_asset verifies original bytes and copies into a caller-selected
@@ -86,5 +97,7 @@ concentrated flag-0 code 9, then route and print. Additional prescribed
 inlets may initialise other explicitly saved branches. The characterised compact header is C RORB_GE 002 followed by
 C END RORB_GE (no counted graphical sections). The vector ends at code 0; no area or impervious tables and no synthetic rainfall.
 The external STM remains explicit, with a rainfall-free DESIGN grid
-provided by the caller. Evidence #351/#376; the reservoir/storage
-composition uses E's storage contracts rather than a second storage writer.
+provided by the caller. Evidence #351/#376; in the mixed composition,
+reservoir-only and channel/storage branches use E's directed storage edge
+contract rather than a second storage writer. Distinct print IDs at one node
+use D's explicit output_id. See catg-mixed-topology.md for witness export.

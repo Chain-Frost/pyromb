@@ -19,6 +19,7 @@ from pyromb import (
     CatgProfile, CatgReach, CatgStoredHydrograph, CatgSubarea, CatgTransfer,
     CatgTransferFormula, CatgTransferTable,
 )
+from pyromb.core.attributes.reach import ReachType
 from pyromb.models.storage import CatgStorage, ParametricDischarge
 
 PYRORB_SHA = "32f97b36962e9e739c6bbe3f1013079b7d8448da"
@@ -29,6 +30,8 @@ DONOR_BLOBS = {
     "cmd-channel-io-distributed.json": "c42c0b65781dfecd5ae3914784bde3fc2f5f41e4",
     "cmd-channel-io-diversion.json": "057985b6cb033363deb318182bd402e19fc575f7",
     "cmd-area-free-network.json": "3753da82fd22486698e4adfe56ffe59c3c409320",
+    "cmd-interstation-controls.json": "0b35fe360632da69997ac0d60dd07834f5c520f9",
+    "cmd-prescribed-storage.json": "68ce483dea8c801e969688fbdd9862196538b93f",
 }
 WET_TITLE = "PYR4-F authored wet discriminator"
 
@@ -151,6 +154,46 @@ def branches_model(stm: bytes) -> CatgModel:
     )
 
 
+def cross_isa_model(stm: bytes) -> CatgModel:
+    lateral = CatgTransfer("external", 1, "External",
+                          asset(stm, "event.stm", 1, "External", 2, 5), 2, ("r2", "r3"))
+    return CatgModel(
+        "PYR4 H synthetic chain", CatgProfile.GE_002,
+        nodes=tuple(CatgNode(n, n, outlet=n == "out") for n in ("a", "b", "c", "d", "out")),
+        reaches=(
+            CatgReach("r1", "R1", "a", "b", D(2), D(0)),
+            CatgReach("r2", "R2", "b", "c", D(3), D("0.0015"), reach_type=ReachType.UNLINED),
+            CatgReach("r3", "R3", "c", "d", D(6), D(0)),
+            CatgReach("r4", "R4", "d", "out", D(4), D("0.002"), reach_type=ReachType.LINED),
+        ),
+        subareas=(CatgSubarea("s1", "a", D(3), D(0)), CatgSubarea("s2", "b", D(5), D(0)),
+                  CatgSubarea("s3", "c", D(7), D(0))),
+        operations=(CatgOperation(1, "a", "r1", "s1"),
+                    CatgOperation(19, "b", transfer=lateral),
+                    CatgOperation(2, "b", "r2", "s2"),
+                    CatgOperation("7.2", "c", physical_print="Dummy Gauge"),
+                    CatgOperation(2, "c", "r3", "s3"),
+                    CatgOperation(5, "d", "r4"),
+                    CatgOperation(7, "out", physical_print="Outlet")),
+        reach_header=0,
+    )
+
+
+def prescribed_reservoir(stm: bytes) -> CatgModel:
+    inlet = CatgTransfer("inlet", 1, "Prescribed inlet",
+                        asset(stm, "storm.stm", 1, "Prescribed inlet", 0, 11))
+    return CatgModel(
+        "Prescribed storage precision nonlinear", CatgProfile.GE_002,
+        nodes=(CatgNode("in", "Inlet"), CatgNode("out", "Outlet", outlet=True)),
+        operations=(CatgOperation(9, "in", transfer=inlet),
+                    CatgOperation(7, "in", physical_print="Upstream witness"),
+                    CatgOperation(16, "in",
+                                  storage=CatgStorage("basin", "Storage witness", ParametricDischarge(D(4), D("0.8"))),
+                                  storage_outlet_id="out"),
+                    CatgOperation(7, "out", physical_print="Downstream witness")),
+    )
+
+
 def prepare(fixture_dir: Path) -> dict[str, Witness]:
     donors = load_donors(fixture_dir)
     witnesses = {}
@@ -195,6 +238,23 @@ def prepare(fixture_dir: Path) -> dict[str, Witness]:
         witnesses[case_id] = Witness(filename, case_id, factory(stm), par, stm,
                                      case["catchment"].encode("ascii"), case["report_sha256"],
                                      "channel.catg", "flow.stm")
+    filename = "cmd-interstation-controls.json"
+    case_id = "isa-cross-boundary-inflow"
+    case = donors[filename][case_id]
+    stm = case["storm"].encode("ascii")
+    witnesses[case_id] = Witness(filename, case_id, cross_isa_model(stm),
+                                 case["parameters"].encode("ascii"), stm, case["catchment"].encode("ascii"),
+                                 case["report_sha256"], "model.catg", "event.stm")
+    filename = "cmd-prescribed-storage.json"
+    case_id = "nonlinear"
+    case = donors[filename][case_id]
+    stm = case["storm"].encode("ascii")
+    # Exact parameter template used by pinned test_cmd_prescribed_storage.py.
+    par = (b"# BEGIN\nCat file :catchment.catg\nStm file :storm.stm\nLumped kc:T\n"
+           b"Verbosity:3\nLossmodel:1\nNum ISA  :1\nISA 1    :0.5,1\n"
+           b"Num burst:1\nISA 1    :0,0\n# END\n")
+    witnesses["area-free-reservoir"] = Witness(filename, case_id, prescribed_reservoir(stm), par,
+                                               stm, case["catchment"].encode("ascii"), case["report_sha256"])
     return witnesses
 
 

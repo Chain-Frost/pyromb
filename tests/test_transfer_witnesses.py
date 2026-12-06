@@ -27,7 +27,11 @@ def test_native_witness_inputs_and_semantics(tmp_path: Path) -> None:
         pytest.skip("Explicit pinned public donor directory not supplied")
     directory = Path(raw_directory)
     witnesses = prepare(directory)
-    assert len(witnesses) == 11
+    assert len(witnesses) == 13
+    cross = witnesses["isa-cross-boundary-inflow"].model.preview()
+    assert cross.transfers[0].transfer.reach_ids == ("r2", "r3")
+    assert [area.source_ids for area in cross.interstation_areas] == [("s1", "s2"), ("s3",)]
+    assert [area.reach_ids for area in cross.interstation_areas] == [("r1", "r2"), ("r3", "r4")]
     for name, witness in witnesses.items():
         authored_bytes = witness.model.render().encode("ascii")
         actual = parse_run_bytes(witness.parameter_bytes, authored_bytes, witness.storm_bytes)
