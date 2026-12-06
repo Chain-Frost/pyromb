@@ -10,7 +10,7 @@ ordered writer is seven ahead and zero behind. #25 incorporates B/C/D/E/F;
 G #20 at `8f08bf5cfe192ff4114063b5906fe03c353428bc` diverges; H #17
 not integrated. Final incremental review checkpoints not yet available.
 
-## Independent findings (source inspection, not execution)
+## Independent findings (source inspection and reproduced execution)
 
 - **I-01 HIGH, acceptance blocker:** [catg.py lines 798–821](https://github.com/Chain-Frost/pyromb/blob/87d584aa1c50a36c2b636dedf62c4f076fda90bc/src/pyromb/models/catg.py#L798-L821).
   Storage codes 6/16 append only storage and continue before the transfer
@@ -24,13 +24,45 @@ not integrated. Final incremental review checkpoints not yet available.
   payload families before dispatch. Owners F/E/B to correct.
 - Tests in `tests/test_romb1_independent_acceptance.py` encode both
   regressions and an independent positive composite + edit and consumer
-  field checks. They are **not executed**; the two negative probes are
-  expected to fail on the reviewed head by static inspection. Do not xfail,
+  field checks. Both defects reproduced in source and installed-wheel execution (see below). Do not xfail,
   weaken or merge this review branch as a replacement for the integration
   candidate. Reuse the test content in the corrected integrated series,
   run it explicitly in source and isolated installed environments, including
   the pinned consumer. The composite probe is a proposed synthetic witness,
   not evidence of native admission.
+
+- **I-03 interoperability boundary:** mixed header 0 plus actual gauge 7.1
+  exports but the pinned consumer refuses it. Its documented parser gate is
+  [rorb_codec.py lines 1283–1286](https://github.com/Chain-Frost/pyrorb/blob/32f97b36962e9e739c6bbe3f1013079b7d8448da/src/pyrorb/rorb_codec.py#L1283-L1286).
+  Mixed dummy 7.2 field checks pass. D/F/A must make the cross-product
+  boundary explicit; no inference of native invalidity or consumer repin.
+  If authoring is not independently qualified, reject that combination.
+
+## Independent execution
+
+Review-only draft #28, no production edits. Initial run
+[47686428641](https://github.com/Chain-Frost/pyromb/actions/runs/47686428641)
+at `1e9657b395a0a799ba9540921a6df45c131aef85` reproduced the four negative
+failures in source and wheel; the consumer failed at the first (actual)
+gauge case. Split the actual and dummy readbacks in
+`15a9e3ff993d22b4b9c5dda3f65bc779945e2be2` without changing expectations.
+The [repeat run 47686651119](https://github.com/Chain-Frost/pyromb/actions/runs/47686651119),
+job 146199582112, has been inspected:
+
+| Stage | Passed | Failed | Deselected |
+| --- | ---: | ---: | ---: |
+| Source | 1 | 4 | 2 |
+| Isolated wheel | 1 | 4 | 2 |
+| Installed pinned consumer | 1 | 1 | 5 |
+
+Both source and wheel: storage codes 6/16 silently accept the transfer;
+ordered codes 9/19 fail to reject storage. Composite edit, preview, identities,
+deterministic serialization and no-clobber pass. Installed consumer: mixed
+actual fails with Uncharacterised numerical control code 7.1; mixed dummy
+passes asserted effective fields. Wheel built and SHA-256 matches the #25
+wheel below. Red CI is intentional adverse evidence, not an infrastructure
+failure; do not merge as-is. Temporary review workflow is not an upstream
+deliverable. Reuse regression tests on the corrected integrated checkpoint.
 
 ## Verified existing evidence
 
@@ -47,6 +79,22 @@ Consumer `32f97b36962e9e739c6bbe3f1013079b7d8448da` and original optional
 writer pin unchanged. Test log is retained CI evidence, not an independent
 new run. WBNM inherited defect remains separate.
 
+## Reusable owner-local evidence (not independently rerun)
+
+- [G #20 receipt](https://github.com/Chain-Frost/pyromb/pull/20#issuecomment-7458729381):
+  exact divergent G revision above, 69 source and 69 isolated-wheel tests,
+  105 QGIS/OGR tests; inherited WBNM failure separated. Reuse only for
+  unchanged behavior and identical inputs; integration-specific checks remain.
+- [E #22 receipt](https://github.com/Chain-Frost/pyromb/pull/22#issuecomment-7462625404):
+  `994608b1d8d3e4159258f533f358d5ff83429134`, nine deterministic authored
+  GE 002 exports and semantic readbacks; three selected CMD 6.44 wet cases
+  (parametric/tabulated, free weir, combined pipe/weir) with 847/847
+  ordinates within printed precision. Other six native cases not run;
+  no editor acceptance established. Match effective inputs and hashes before
+  reusing these receipts; do not rerun identical solver cohorts.
+- H #27 `c74efa4110846dd3b63b9e05d326a8447cb647bd` is GIS fixture
+  preparation, not a delivered advanced adapter.
+
 ## Remaining gate
 
 Use the maintained #7 coverage checklist and PyRORB CMD_FEATURE_MATRIX,
@@ -54,11 +102,12 @@ not another numerical matrix. Native acceptance unverified for new authoring;
 reuse matched retained donor observations rather than repeat solver campaigns.
 Explicit outstanding authoring: annotated GE 6.45 F F / GE 6.52 T F/T T,
 counted comments, nonempty graphical storage/I/O, reach translation/diagnostic
-flags, raw-excess CSV selection, unsupported design-storage declarations,
-other uncharacterised modes, GIS adapter. Separate true PAR/STM-only settings
+flags, raw-excess CSV selection, other uncharacterised modes, GIS adapter.
+Owner decision [#26](https://github.com/Chain-Frost/pyromb/issues/26) defers
+pipe-only storage and fractional design 6.1/16.1; these are not current gates. Separate true PAR/STM-only settings
 (losses, observed data, active fitting/design, rainfall, timing) from CATG fields.
 Finish manual/source-register audit, all-family code review and final incremental
 review only on coordinator-frozen candidate; confirm existing authoring
 refusals, full semantic field checks, exact wheel and sdist, and one bounded
 native Windows editor/open/save/reopen + wet execution/GIS campaign.
-No upstream modification, native execution, release or repin performed.
+No upstream modification, native execution by I, release or repin performed.
