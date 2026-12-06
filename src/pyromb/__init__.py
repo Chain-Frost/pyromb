@@ -22,7 +22,8 @@ from .models.catg import (
 )
 
 from .models.catg_transfers import (
-    CatgPrescribedAsset, CatgTransfer, CatgTransferBinding, CatgTransferFormula,
+    CatgDiversionPaths, CatgPrescribedAsset, CatgStoredHydrograph,
+    CatgTransfer, CatgTransferBinding, CatgTransferFormula,
     CatgTransferTable, stage_prescribed_asset,
 )
 
@@ -45,6 +46,8 @@ __all__ = [
     "CatgSubarea",
     "CatgUnits",
     "CatgValidationError",
+    "CatgDiversionPaths",
+    "CatgStoredHydrograph",
     "CatgPrescribedAsset",
     "CatgTransfer",
     "CatgTransferBinding",

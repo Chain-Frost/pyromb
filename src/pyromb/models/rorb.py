@@ -13,7 +13,7 @@ from ..core.attributes.confluence import Confluence
 from ..core.attributes.reach import ReachType
 from ..core.traveller import Traveller
 from ..core.model import Model
-from .catg_transfers import CatgTransfer, transfer_records
+from .catg_transfers import CatgPrescribedAsset, CatgTransfer, transfer_records
 
 
 
@@ -137,8 +137,18 @@ class VectorBlock():
         explicit_reach_types: bool,
     ) -> str:
         """Render ordered records without reconstructing their order from drawing XY."""
-        if not areas_km2 or len(areas_km2) != len(impervious_fractions):
+        if len(areas_km2) != len(impervious_fractions):
             raise ValueError("One impervious fraction is required for each ordered source area")
+        area_free = not areas_km2
+        if area_free and (
+            explicit_reach_types or not controls or controls[0].code != 9
+            or any(record.code not in (3, 4, 5, 7, 9) for record in controls)
+            or any(record.transfer is None or record.transfer.direction != 1
+                   or record.transfer.reach_count or record.transfer.store_id
+                   or not isinstance(record.transfer.definition, CatgPrescribedAsset)
+                   for record in controls if record.code == 9)
+        ):
+            raise ValueError("Area-free ordered controls require the prescribed-only headless profile")
         lines = ["0" if explicit_reach_types else "1"]
         sources = 0
         reaches = 0
@@ -196,6 +206,8 @@ class VectorBlock():
             or (explicit_reach_types and prints != 1)
         ):
             raise ValueError("Ordered control/source/print counts are inconsistent")
+        if area_free:
+            return "\n".join((*lines, "0")) + "\n"
         lines.extend(("0", resources.rorb.AREA_TABLE_HEADER.rstrip("\n")))
         area_tokens = [*(_ordered_number(a, "Source area") for a in areas_km2), "-99"]
         lines.append(self._makeTable(area_tokens, "area_table"))
@@ -664,6 +676,8 @@ def render_ordered_catg(
     title = _ordered_label(title, "Catchment title")
     if not title:
         raise ValueError("Catchment title cannot be empty")
+    if (nodes or reaches) and any(control.transfer is not None for control in controls):
+        raise ValueError("Nonempty graphical transfer records are not characterised")
     vector = VectorBlock().build_ordered(controls, areas_km2, impervious_fractions,
                                          explicit_reach_types=explicit_reach_types)
     if not nodes and not reaches and not explicit_reach_types:

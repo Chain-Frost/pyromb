@@ -51,7 +51,40 @@ or RORBwin editor acceptance.
 
 **Refusals and dependencies:** nonempty graphical I/O is rejected by the
 pinned canonical reader and native graphical row layout has not been
-characterised. No guessed graphics. Flag 2, split/rejoin and area-free
-networks belong to the separate #14 review increment; cross-ISA and storage
+characterised. No guessed graphics. Flag 2, split/rejoin and area-free channel
+networks are described below as the separate #14 increment; cross-ISA and storage
 composition consume D/E's contracts. No general flow-limit controls or
 unqualified GE profile claimed. The legacy Traveller writer is unchanged.
+
+## Explicit stored-hydrograph reuse and diversion (#14)
+
+Use store_id on a concentrated flag-0/1/3 transfer and
+CatgStoredHydrograph(native_id) on the flag-2 retrieval. Each positive native
+ID has exactly one definition and one retrieval in the bounded authoring
+contract. Lateral retrieval uses an explicit ordered reach population;
+distributed definitions cannot store series. Flag 2 consumes no STM series.
+For a diversion, additionally specify CatgDiversionPaths(main_reach_ids,
+effluent_reach_ids, rejoin_node_id). Direction 0 continues on main and stores
+actual withdrawal; -1 continues on effluent and stores main. Both physical
+paths must be continuous, disjoint until the rejoin, and exhaust the two
+outgoing edges at the split. All edges must reach the sole outlet, with no
+cycles. This admits one explicit split, not arbitrary parallel topology.
+
+Native order: define the split, route the continuing branch, print it at
+the rejoin, save/clear (3), recover the other branch via concentrated
+flag-2 inflow, route and print that branch, add at the rejoin (4), then
+continue to the outlet. Branch outputs have distinct labels. The recovered
+branch introduces no rainfall source membership; the original source
+remains on the first branch. Code 3/4 alone does not create a diversion.
+The preview exposes both roles through the explicit paths, transfer ID,
+control order and source membership. Reference #345 provides the two
+bounded CMD main-first and effluent-first wet witnesses. Wider schedules
+or multiple/nested splits remain refused.
+
+For a headless area-free channel use no subareas, begin with explicit
+concentrated flag-0 code 9, then route and print. Additional prescribed
+inlets may initialise other explicitly saved branches. The vector ends
+at code 0; no area or impervious tables and no synthetic rainfall.
+The external STM remains explicit, with a rainfall-free DESIGN grid
+provided by the caller. Evidence #351/#376; the reservoir/storage
+composition uses E's storage contracts rather than a second storage writer.
