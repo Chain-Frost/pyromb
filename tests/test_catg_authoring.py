@@ -331,3 +331,33 @@ def test_bounded_graphical_multiple_prints() -> None:
     with pytest.raises(CatgValidationError, match="matching labels"):
         model.derive(operations=(*model.operations[:4], replace(model.operations[4], physical_print="Interior"),
                                 *model.operations[5:])).preview()
+
+
+def test_explicit_impervious_tables_and_area_provenance() -> None:
+    from pyromb import CatgAreaProvenance, CatgImperviousTable
+
+    model = branched().replace_element(replace(
+        branched().subareas[0], area_provenance=CatgAreaProvenance("geometry-derived", "survey layer: basin B"),
+    ))
+    preview = model.preview()
+    assert preview.impervious_table == "per-source"
+    assert preview.sources[1].area_provenance == CatgAreaProvenance("geometry-derived", "survey layer: basin B")
+    assert model.render() == branched().render()  # provenance is not a native field
+    with pytest.raises(CatgValidationError, match="cannot discard nonzero"):
+        model.derive(impervious_table=CatgImperviousTable.NONE).preview()
+    pervious = model.derive(subareas=tuple(replace(a, impervious_fraction=D(0)) for a in model.subareas))
+    omitted = pervious.derive(impervious_table=CatgImperviousTable.NONE)
+    assert omitted.preview().impervious_table == "none"
+    assert omitted.render().endswith("0, -99\n")
+    assert pervious.derive(impervious_table=CatgImperviousTable.PER_SOURCE).render() == pervious.render()
+    assert model.derive(impervious_table=CatgImperviousTable.PER_SOURCE).render() == model.render()
+    headless = pervious.derive(profile=CatgProfile.GE_002, impervious_table=CatgImperviousTable.PER_SOURCE)
+    assert headless.validate()[0].kind == "unsupported"
+    with pytest.raises(CatgValidationError, match="geometry reference"):
+        model.replace_element(replace(model.subareas[0], area_provenance=CatgAreaProvenance(
+            "geometry-derived",
+        ))).preview()
+    with pytest.raises(CatgValidationError, match="annotated GE 6.52"):
+        model.replace_element(replace(model.subareas[0], raw_excess=True)).preview()
+    with pytest.raises(CatgValidationError, match="boolean"):
+        model.replace_element(replace(model.subareas[0], raw_excess=cast(bool, 1))).preview()

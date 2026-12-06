@@ -3,9 +3,10 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Literal
 
 from .. import resources
@@ -18,6 +19,7 @@ from ..core.model import Model
 
 
 OrderedCode = int | Literal["7.1", "7.2"]
+ImperviousTableMode = Literal["none", "per-source"]
 
 
 @dataclass(frozen=True)
@@ -81,11 +83,7 @@ def _ordered_print_location(value: str, *, dummy: bool = False) -> str:
     if dummy:
         if not label or len(label) > 28 or not label.isascii() or not label.isprintable():
             raise ValueError("Code 7.2 requires a printable ASCII dummy station name of 1–28 characters")
-        try:
-            Decimal(label.split()[0])
-        except InvalidOperation:
-            pass
-        else:
+        if re.fullmatch(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?", label.split()[0]):
             raise ValueError("Code 7.2 station name cannot begin with a numeric token")
     return label
 
@@ -155,6 +153,7 @@ class VectorBlock():
         impervious_fractions: Sequence[Decimal],
         *,
         explicit_reach_types: bool,
+        impervious_table: ImperviousTableMode | None = None,
     ) -> str:
         """Render ordered records without reconstructing their order from drawing XY."""
         if not areas_km2 or len(areas_km2) != len(impervious_fractions):
@@ -220,12 +219,17 @@ class VectorBlock():
             _ordered_number(fraction, "Impervious fraction")
             if fraction > 1:
                 raise ValueError("Impervious fractions must be in [0, 1]")
-        if explicit_reach_types:
+        table = ("per-source" if explicit_reach_types else "none") if impervious_table is None else impervious_table
+        if table not in ("none", "per-source"):
+            raise ValueError("Unknown impervious table mode")
+        if table == "per-source":
+            if not explicit_reach_types:
+                raise ValueError("Per-source impervious tables require the characterised explicit reach profile")
             fraction_tokens = [*(str(f) for f in impervious_fractions), "-99"]
             lines.extend(("1", self._makeTable(fraction_tokens, "fi_table")))
         else:
             if any(f != 0 for f in impervious_fractions):
-                raise ValueError("RORB_GE 002 cannot encode per-source impervious fractions")
+                raise ValueError("Zero impervious table flag cannot discard nonzero per-source fractions")
             lines.append("0, -99")
         return "\n".join(lines) + "\n"
 
@@ -726,6 +730,7 @@ def render_ordered_catg(
     explicit_reach_types: bool,
     nodes: Sequence[OrderedNode] = (),
     reaches: Sequence[OrderedReach] = (),
+    impervious_table: ImperviousTableMode | None = None,
 ) -> str:
     """Public ordered RORB_GE writer, independent of GIS traversal.
 
@@ -737,7 +742,8 @@ def render_ordered_catg(
     if not title:
         raise ValueError("Catchment title cannot be empty")
     vector = VectorBlock().build_ordered(controls, areas_km2, impervious_fractions,
-                                         explicit_reach_types=explicit_reach_types)
+                                         explicit_reach_types=explicit_reach_types,
+                                         impervious_table=impervious_table)
     if not nodes and not reaches and not explicit_reach_types:
         return (
             f"{title}\nC RORB_GE 002\nC #NODES\nC 0\nC #REACHES\nC 0\n"

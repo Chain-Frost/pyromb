@@ -91,3 +91,13 @@ def test_graphical_multiple_print_readback() -> None:
     parsed = parse_catg(model.render().encode("ascii"))
     assert [p.label for p in parsed.model.print_locations] == ["J", "O"]
     assert len([span for span in parsed.spans if span.field.endswith("_graphical_node_id")]) == 2
+
+
+def test_explicit_zero_fi_table_consumer_readback() -> None:
+    from pyromb import CatgImperviousTable
+
+    model = branched().derive(subareas=tuple(replace(a, impervious_fraction=Decimal(0)) for a in branched().subareas))
+    absent = model.derive(impervious_table=CatgImperviousTable.NONE)
+    explicit = model.derive(impervious_table=CatgImperviousTable.PER_SOURCE)
+    assert absent.render() != explicit.render()
+    assert parse_catg(absent.render().encode("ascii")).model == parse_catg(explicit.render().encode("ascii")).model

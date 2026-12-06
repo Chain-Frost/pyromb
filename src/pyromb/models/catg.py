@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Literal, NoReturn, TypeVar, cast
 
 from ..core.attributes.reach import ReachType
-from .rorb import OrderedCode, OrderedControl, OrderedNode, OrderedReach, render_ordered_catg
+from .rorb import ImperviousTableMode, OrderedCode, OrderedControl, OrderedNode, OrderedReach, render_ordered_catg
 
 
 class CatgProfile(StrEnum):
@@ -60,6 +60,22 @@ class CatgReach:
     reach_type: ReachType = ReachType.NATURAL
 
 
+class CatgImperviousTable(StrEnum):
+    """Explicit native FI table choice; default retains legacy profile bytes."""
+
+    PROFILE_DEFAULT = "profile-default"
+    NONE = "none"
+    PER_SOURCE = "per-source"
+
+
+@dataclass(frozen=True, slots=True)
+class CatgAreaProvenance:
+    """Authoring metadata, not a new CATG record or hydrological calculation."""
+
+    origin: Literal["caller-supplied", "geometry-derived"]
+    reference: str = ""
+
+
 @dataclass(frozen=True, slots=True)
 class CatgSubarea:
     """Stable source identity and membership at a physical node."""
@@ -68,6 +84,8 @@ class CatgSubarea:
     node_id: str
     area_km2: Decimal
     impervious_fraction: Decimal
+    area_provenance: CatgAreaProvenance | None = None
+    raw_excess: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,7 +163,8 @@ class CatgDiagnosticTap:
 
     control_ordinal: int
     code: int
-    role: str
+    role: Literal["source_upstream", "source_excess", "reach_downstream", "reach_upstream",
+                  "confluence_running", "confluence_stored"]
     node_id: str
     source_ids: tuple[str, ...]
     reach_ids: tuple[str, ...]
@@ -170,6 +189,7 @@ class CatgPreview:
     reaches: tuple[OrderedReach, ...]
     interstation_areas: tuple[CatgInterstationArea, ...] = ()
     diagnostic_taps: tuple[CatgDiagnosticTap, ...] = ()
+    impervious_table: ImperviousTableMode = "none"
 
 
 CatgElement = CatgNode | CatgReach | CatgSubarea
@@ -262,6 +282,7 @@ class CatgModel:
     subareas: tuple[CatgSubarea, ...] = ()
     operations: tuple[CatgOperation, ...] = ()
     units: CatgUnits = CatgUnits()
+    impervious_table: CatgImperviousTable = CatgImperviousTable.PROFILE_DEFAULT
 
     def __post_init__(self) -> None:
         """Snapshot element sequences so derived drafts do not share mutable lists."""
@@ -280,6 +301,7 @@ class CatgModel:
         subareas: tuple[CatgSubarea, ...] | None = None,
         operations: tuple[CatgOperation, ...] | None = None,
         units: CatgUnits | None = None,
+        impervious_table: CatgImperviousTable | None = None,
     ) -> CatgModel:
         """Return a new draft, preserving every unspecified field and identity."""
         return replace(
@@ -291,6 +313,7 @@ class CatgModel:
             subareas=self.subareas if subareas is None else subareas,
             operations=self.operations if operations is None else operations,
             units=self.units if units is None else units,
+            impervious_table=self.impervious_table if impervious_table is None else impervious_table,
         )
 
     def add_element(self, element: CatgElement) -> CatgModel:
@@ -441,6 +464,11 @@ def _graph(
         _fail("profile", f"Unsupported native profile {model.profile!r}; use GE_002 or GE_645", unsupported=True)
     if model.units != CatgUnits():
         _fail("units", "Use km, km2, m/m and impervious fraction; convert other units explicitly")
+    if not isinstance(model.impervious_table, CatgImperviousTable):
+        _fail("impervious_table", "Expected a CatgImperviousTable choice")
+    if model.profile is CatgProfile.GE_002 and model.impervious_table is CatgImperviousTable.PER_SOURCE:
+        _fail("impervious_table", "This headless implicit-natural profile cannot encode a per-source FI table",
+              unsupported=True)
     _label(model.title, "title", required=True)
     nodes = _index(model.nodes, CatgNode, "nodes")
     reaches = _index(model.reaches, CatgReach, "reaches")
@@ -494,6 +522,21 @@ def _graph(
         _number(area.impervious_fraction, f"{location}.impervious_fraction")
         if area.impervious_fraction > 1:
             _fail(location, "Impervious fraction must be in [0, 1]")
+        provenance = area.area_provenance
+        if provenance is not None and (
+            not isinstance(provenance, CatgAreaProvenance)
+            or provenance.origin not in ("caller-supplied", "geometry-derived")
+            or not isinstance(provenance.reference, str)
+            or not provenance.reference.strip() and provenance.origin == "geometry-derived"
+        ):
+            _fail(location, "Area provenance requires a recognised origin and a nonempty geometry reference")
+        if type(area.raw_excess) is not bool:
+            _fail(location, "Raw excess selection must be boolean")
+        if area.raw_excess:
+            _fail(location, "Raw rainfall-excess CSV selection requires an annotated GE 6.52 profile (#16)",
+                  unsupported=True)
+        if model.impervious_table is CatgImperviousTable.NONE and area.impervious_fraction != 0:
+            _fail(location, "Zero impervious table flag cannot discard nonzero per-source fractions")
         if area.node_id not in nodes or area.node_id == outlet or area.node_id in source_nodes:
             _fail(location, "Expected a unique non-outlet physical source node")
         source_nodes.add(area.node_id)
@@ -715,12 +758,16 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                 if not math.isfinite(normalized) or len(format(normalized, ".3f")) > 15:
                     _fail("drawing", "Normalized schematic coordinate exceeds native field width",
                           unsupported=True)
+    table: ImperviousTableMode = (
+        "per-source" if model.impervious_table is CatgImperviousTable.PER_SOURCE
+        or (model.impervious_table is CatgImperviousTable.PROFILE_DEFAULT and modern) else "none"
+    )
     preview = CatgPreview(
         model.profile, tuple(controls), tuple(ordered_sources),
         tuple((area.identifier, i) for i, area in enumerate(ordered_sources, 1)),
         tuple((reach.identifier, i) for i, reach in enumerate(ordered_reaches, 1)),
         node_ordinals, tuple(outputs), node_records, reach_records,
-        tuple(interstation_areas), tuple(diagnostic_taps),
+        tuple(interstation_areas), tuple(diagnostic_taps), table,
     )
     try:
         # The widest existing graphical field is 33 columns. Isolate
@@ -731,6 +778,7 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                 tuple(area.area_km2 for area in preview.sources),
                 tuple(area.impervious_fraction for area in preview.sources),
                 explicit_reach_types=modern, nodes=preview.nodes, reaches=preview.reaches,
+                impervious_table=preview.impervious_table,
             )
     except (ValueError, DecimalException, OverflowError) as exc:
         raise CatgValidationError(CatgDiagnostic("unsupported", "native encoding", str(exc))) from exc
