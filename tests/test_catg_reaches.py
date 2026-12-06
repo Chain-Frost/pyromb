@@ -249,7 +249,7 @@ def test_graphical_translation_replaces_routing(code: int, shift: int) -> None:
     assert [int(row[-7]), int(row[-6]), int(row[-5])] == [shift, 2, int(code == 18)]
     assert (D(row[-4]), D(row[-3])) == (D("2.1"), D("0.15"))
     assert vector(model)[:7] == [
-        "0", "1,1,1.700,-99", f"{code},{shift},-99", "5,3,2.400,-99",
+        "0", "1,1,1.700,-99", f"{code},{shift},-99", "5,3,2.400,0.1,-99",
         "5,4,4.200,-99", "7", "Outlet",
     ]
     assert model.derive(nodes=model.nodes[::-1], reaches=model.reaches[::-1]).render() == model.render()
@@ -305,3 +305,18 @@ def test_native_frozen_input_bytes_unchanged() -> None:
     assert sha256(mixed(CatgProfile.GE_645, translation=False).render().encode("ascii")).hexdigest() == (
         "1a2d391bd5e1e62e59442dc2385ba1f0f431d91580b9362e8baf9ccf9b310624"
     )
+
+
+def test_graphical_translation_rejects_wrong_directed_link_order() -> None:
+    model = graphical_translation()
+    preview = model.preview()
+    links = (preview.reaches[0], replace(preview.reaches[1], upstream=3), *preview.reaches[2:])
+    with pytest.raises(ValueError, match="consistent directed serial link order"):
+        render_ordered_catg(model.title, preview.controls, (D(2),), (D(0),),
+                            explicit_reach_types=True, nodes=preview.nodes, reaches=links)
+
+
+def test_graphical_translation_invalid_later_operation_has_structured_failure() -> None:
+    model = graphical_translation()
+    bad = model.derive(operations=(*model.operations[:-1], cast(CatgOperation, None)))
+    assert bad.validate()[0].kind == "invalid"

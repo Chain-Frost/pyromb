@@ -591,7 +591,8 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                         _fail(location, "Graphical translation requires an explicit replaced link",
                               unsupported=True)
                     if (mode != 0 or len(areas) != 1 or translation_ordinal != 1
-                            or any(op.code in (2, 3, 4) for op in model.operations)):
+                            or any(isinstance(op, CatgOperation) and op.code in (2, 3, 4)
+                                   for op in model.operations)):
                         _fail(location, "Graphical translation is bounded to one link in a mixed single-source serial tree",
                               unsupported=True)
                     if operation.label:
