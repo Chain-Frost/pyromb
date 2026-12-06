@@ -28,7 +28,7 @@ def test_existing_header_and_title() -> None:
     assert "\nC REACH\n" not in data
 
 
-@pytest.mark.parametrize("value", ["", "#NODES", "C #NODES", "C RORB_GE 002", "C END RORB_GE", "A\nB", "A\tB", "é", " A"])
+@pytest.mark.parametrize("value", ["", "#NODES", "C #NODES", "C RORB_GE 002", "C END RORB_GE", "RORB_GE 6.52", "END RORB_GE", "A\nB", "A\tB", "é", " A"])
 def test_unsafe_title(value: str) -> None:
     with pytest.raises(ValueError, match="Catchment title"):
         validate_title(value)
@@ -191,7 +191,7 @@ def test_single_public_profile_enum() -> None:
     assert CatgProfile.GE_645_FF.requires_annotated_controls
 
 
-@pytest.mark.parametrize("label", ["", "1", "2.5 Station", "#NODES", "C File", "Station\nNew", "x" * 29])
+@pytest.mark.parametrize("label", ["", "1", "2.5 Station", "#NODES", "C File", "END RORB_GE", "RORB_GE 6.52", "Station\nNew", "x" * 29])
 def test_invalid_attached_print_record(label: str) -> None:
     with pytest.raises(ValueError, match="Physical print label"):
         attached_print_record(label)

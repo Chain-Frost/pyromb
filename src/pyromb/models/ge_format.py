@@ -70,7 +70,7 @@ def validate_text(value: str, what: str, *, maximum: int | None = None) -> str:
 def validate_title(title: str) -> str:
     """Reject empty titles and text that could impersonate a graphical section."""
     validate_text(title, "Catchment title")
-    if not title or title.startswith(("#", "C #", "C RORB_GE", "C END RORB_GE")):
+    if not title or title.startswith(("#", "C #", "RORB_GE", "END RORB_GE", "C RORB_GE", "C END RORB_GE")):
         raise ValueError("Catchment title is empty or resembles a reserved graphical record")
     return title
 
@@ -110,7 +110,8 @@ def validate_decimal_places(value: Decimal, places: int, what: str) -> None:
 def attached_print_record(label: str) -> str:
     """Render an evidenced node attachment, distinct from generic comments."""
     validate_text(label, "Physical print label", maximum=28)
-    if not label or "," in label or label.startswith("#") or label in ("C", "0") or label.startswith("C "):
+    if (not label or "," in label or label in ("C", "0")
+            or label.startswith(("#", "C ", "RORB_GE", "END RORB_GE"))):
         raise ValueError("Physical print label is empty or resembles a reserved record")
     first = label.split()[0]
     if re.fullmatch(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[EeDd][+-]?\d+)?", first):
