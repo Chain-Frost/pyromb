@@ -13,6 +13,7 @@ from ..core.attributes.confluence import Confluence
 from ..core.attributes.reach import ReachType
 from ..core.traveller import Traveller
 from ..core.model import Model
+from .catg_transfers import CatgPrescribedAsset, CatgTransfer, transfer_records
 
 
 
@@ -24,6 +25,7 @@ class OrderedControl:
     length_km: Decimal | None = None
     label: str = ""
     physical_print: str = ""
+    transfer: CatgTransfer | None = None
 
 
 @dataclass(frozen=True)
@@ -135,17 +137,38 @@ class VectorBlock():
         explicit_reach_types: bool,
     ) -> str:
         """Render ordered records without reconstructing their order from drawing XY."""
-        if not areas_km2 or len(areas_km2) != len(impervious_fractions):
+        if len(areas_km2) != len(impervious_fractions):
             raise ValueError("One impervious fraction is required for each ordered source area")
+        area_free = not areas_km2
+        if area_free and (
+            explicit_reach_types or not controls or controls[0].code != 9
+            or any(record.code not in (3, 4, 5, 7, 9) for record in controls)
+            or any(record.transfer is None or record.transfer.direction != 1
+                   or record.transfer.reach_count or record.transfer.store_id
+                   or not isinstance(record.transfer.definition, CatgPrescribedAsset)
+                   for record in controls if record.code == 9)
+        ):
+            raise ValueError("Area-free ordered controls require the prescribed-only headless profile")
         lines = ["0" if explicit_reach_types else "1"]
         sources = 0
         reaches = 0
         prints = 0
         for record in controls:
             code = record.code
-            if type(code) is not int or code not in (1, 2, 3, 4, 5, 7):
+            if type(code) is not int or code not in (1, 2, 3, 4, 5, 7, 9, 19):
                 raise ValueError(f"Unsupported ordered RORB control code {code!r}")
             label = _ordered_label(record.label, f"Control {code} label")
+            if (code in (9, 19)) != (record.transfer is not None):
+                raise ValueError("Code 9/19 requires exactly one typed transfer operand")
+            if code in (9, 19):
+                if explicit_reach_types:
+                    raise ValueError("Graphical transfer records are not characterised")
+                if record.length_km is not None or record.physical_print or label:
+                    raise ValueError("Transfer controls cannot carry ordinary reach or print operands")
+                if record.transfer is None:
+                    raise ValueError("Missing transfer operand")
+                lines.extend(transfer_records(code, record.transfer))
+                continue
             if code in (1, 2, 5):
                 if record.length_km is None or record.length_km <= 0:
                     raise ValueError(f"Control {code} requires a positive physical length in kilometres")
@@ -183,6 +206,8 @@ class VectorBlock():
             or (explicit_reach_types and prints != 1)
         ):
             raise ValueError("Ordered control/source/print counts are inconsistent")
+        if area_free:
+            return "\n".join((*lines, "0")) + "\n"
         lines.extend(("0", resources.rorb.AREA_TABLE_HEADER.rstrip("\n")))
         area_tokens = [*(_ordered_number(a, "Source area") for a in areas_km2), "-99"]
         lines.append(self._makeTable(area_tokens, "area_table"))
@@ -651,8 +676,13 @@ def render_ordered_catg(
     title = _ordered_label(title, "Catchment title")
     if not title:
         raise ValueError("Catchment title cannot be empty")
+    if (nodes or reaches) and any(control.transfer is not None for control in controls):
+        raise ValueError("Nonempty graphical transfer records are not characterised")
     vector = VectorBlock().build_ordered(controls, areas_km2, impervious_fractions,
                                          explicit_reach_types=explicit_reach_types)
+    if not areas_km2 and not nodes and not reaches and not explicit_reach_types:
+        # The characterised prescribed-only source has the compact empty header.
+        return f"{title}\nC RORB_GE 002\nC END RORB_GE\n" + vector
     if not nodes and not reaches and not explicit_reach_types:
         return (
             f"{title}\nC RORB_GE 002\nC #NODES\nC 0\nC #REACHES\nC 0\n"
