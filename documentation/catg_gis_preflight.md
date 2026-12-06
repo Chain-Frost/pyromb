@@ -1,7 +1,7 @@
 # Advanced GIS authoring: pre-implementation boundary and witnesses (#17)
 
-Status: **preparation only; no advanced Builder API is introduced by this
-increment.** The coordinator must pin the accepted combined typed contracts
+Status: **preparation and internal boundary validation only; no advanced
+Builder API is introduced by these increments.** The coordinator must pin the accepted combined typed contracts
 before production implementation. This document records proposed boundary
 semantics and the fixture contract, not a new public CATG schema.
 
@@ -135,3 +135,41 @@ record exact revision and installed-wheel results. Do not claim native editor
 or routed scientific acceptance from GIS equivalence. ROMB1-I owns combined
 native acceptance. Provide the final agent-readable worked example and
 optional schema only after the signatures are fixed.
+
+## Dependency-independent internal validation increment
+
+The private core/gis/_authoring_preflight.py module implements the checks
+that do not require provisional CATG feature signatures. It is deliberately
+not yet called by Builder and is not a new public API or schema.
+
+- Exact named record indexing and complete one-to-one joins; no silent
+  coercion, trimming, case-folding, row loss or duplicate identities.
+- Finite two-dimensional geometry and explicit named endpoint checks
+  against *all* supplied node locations within the caller's metre tolerance.
+  The derived upstream-to-downstream coordinate sequence can be reversed
+  without moving the original vertices. No nearest-node fallback.
+- Explicit projected metre CRS declarations (EPSG or WKT) for all participating
+  layers, validated with the existing optional OSR boundary. VectorLayer
+  cannot expose source metadata itself; the provider/caller must establish
+  the declared CRS and geometry type/ring/part counts before flattening.
+- A conservative geometric split: one interior position, exact partition of
+  the original vertices with at most the inserted point, rejection of
+  ambiguous crossings, retracing at the split, gaps and changed vertices.
+  Collinearity is exact on the represented binary coordinates (standard
+  library Fraction in this edit-only predicate, not a hydraulic calculation).
+  No geometric tolerance-based insertion, re-digitisation or repair.
+  This check is not a general line-simplicity validator: preserve original
+  geometry safeguards and validate provider geometry in the actual adapter.
+  The typed edit path still owns physical operands, length conservation,
+  stable IDs and operation re-binding.
+
+The combined isolated module/fixture test run on Python 3.13.5 passed 56
+checks with 11 skips (seven new OSR tests and four existing OGR fixture tests;
+Python GDAL bindings unavailable). Locally exercised the exact module and
+test blobs outside a full repository checkout; this is not a full source or
+wheel receipt. Add both GIS test files to the existing integrated CI
+selection once the dependency checkpoint is frozen. Run focused native GIS
+checks only for the new paths. No legacy Builder, Catchment, VectorLayer or
+CATG compiler code changed. The final public mapping, validation of actual
+provider metadata, engineering split/edit and semantic equivalence remain
+dependent on the accepted B–G composite and are still open under #17.
