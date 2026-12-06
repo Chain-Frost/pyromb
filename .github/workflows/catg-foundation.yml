@@ -24,7 +24,7 @@ jobs:
           python -m pip install .
           git rev-parse HEAD
           python -m compileall -q src
-          PYTHONPATH=src python -m pytest -q tests/test_ordered_rorb.py tests/test_catg_authoring.py tests/test_topology_preflight.py tests/test_model_validation.py
+          PYTHONPATH=src python -m pytest -q tests/test_ordered_rorb.py tests/test_catg_authoring.py tests/test_catg_transfers.py tests/test_topology_preflight.py tests/test_model_validation.py
           python -m build
           sha256sum dist/*
           python -m pip install --force-reinstall --no-deps dist/*.whl
@@ -34,7 +34,7 @@ jobs:
           root="$PWD"
           cd "$(mktemp -d)"
           python -c "import importlib.util, pyromb; print(pyromb.__file__); assert importlib.util.find_spec('osgeo') is None; assert importlib.util.find_spec('qgis') is None; assert importlib.util.find_spec('pyrorb') is None"
-          python -m pytest -q "$root/tests/test_ordered_rorb.py" "$root/tests/test_catg_authoring.py" "$root/tests/test_topology_preflight.py" "$root/tests/test_model_validation.py"
+          python -m pytest -q "$root/tests/test_ordered_rorb.py" "$root/tests/test_catg_authoring.py" "$root/tests/test_catg_transfers.py" "$root/tests/test_topology_preflight.py" "$root/tests/test_model_validation.py"
       - uses: actions/checkout@v4
         with:
           ref: ecd5caa45e5c9204233d9a793e4cae9656bbe778
@@ -63,4 +63,4 @@ jobs:
           python -m pip install ./consumer
           root="$PWD"
           cd "$(mktemp -d)"
-          python -m pytest -q "$root/tests/test_catg_consumer.py" "$root/consumer/tests/test_rorb_ge_authoring.py"
+          python -m pytest -q "$root/tests/test_catg_consumer.py" "$root/tests/test_catg_transfers.py" "$root/consumer/tests/test_rorb_ge_authoring.py"

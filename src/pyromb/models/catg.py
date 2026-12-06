@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Literal, NoReturn, TypeVar, cast
 
 from ..core.attributes.reach import ReachType
+from .catg_transfers import CatgPrescribedAsset, CatgTransfer, CatgTransferBinding
 from .rorb import OrderedControl, OrderedNode, OrderedReach, render_ordered_catg
 
 
@@ -85,6 +86,7 @@ class CatgOperation:
     subarea_id: str | None = None
     label: str = ""
     physical_print: str = ""
+    transfer: CatgTransfer | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -133,6 +135,7 @@ class CatgPreview:
     outputs: tuple[CatgOutput, ...]
     nodes: tuple[OrderedNode, ...]
     reaches: tuple[OrderedReach, ...]
+    transfers: tuple[CatgTransferBinding, ...] = ()
 
 
 CatgElement = CatgNode | CatgReach | CatgSubarea
@@ -455,12 +458,16 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
     outputs: list[CatgOutput] = []
     current: str | None = None
     stack: list[str] = []
+    transfer_bindings: list[CatgTransferBinding] = []
+    transfer_ids: set[str] = set()
+    distributed_reaches: set[str] = set()
+    prescribed_assets: list[CatgPrescribedAsset] = []
     for ordinal, operation in enumerate(model.operations, 1):
         location = f"operation {ordinal}"
         if not isinstance(operation, CatgOperation):
             _fail(location, "Expected CatgOperation")
         code = operation.code
-        if type(code) is not int or code not in (1, 2, 3, 4, 5, 7):
+        if type(code) is not int or code not in (1, 2, 3, 4, 5, 7, 9, 19):
             _fail(location, f"Unsupported native code {code!r}; advanced families require explicit encoding",
                   unsupported=True)
         _identifier(operation.node_id, f"{location}.node_id")
@@ -474,6 +481,45 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
         _label(operation.physical_print, f"{location}.physical_print", required=code == 7)
         if code != 7 and operation.physical_print:
             _fail(location, "Only code 7 carries a physical print label")
+        if (code in (9, 19)) != (operation.transfer is not None):
+            _fail(location, "Code 9/19 requires exactly one typed transfer operand")
+        if code in (9, 19):
+            if modern:
+                _fail(location, "Nonempty graphical I/O records are not characterised", unsupported=True)
+            transfer = operation.transfer
+            if not isinstance(transfer, CatgTransfer):
+                _fail(location, "Expected a typed CatgTransfer")
+            if operation.reach_id is not None or operation.subarea_id is not None or operation.label:
+                _fail(location, "Transfer location and reach scope belong to its typed operand")
+            if current != operation.node_id:
+                _fail(location, "Transfer requires the running hydrograph at the declared physical node")
+            if transfer.identifier in transfer_ids:
+                _fail(location, "Duplicate transfer identifier")
+            transfer_ids.add(transfer.identifier)
+            if transfer.reach_count:
+                remaining = tuple(op.reach_id for op in model.operations[ordinal:]
+                                  if op.code in (1, 2, 5))
+                population = remaining if transfer.reach_count == -1 else remaining[:transfer.reach_count]
+                if not population or population != transfer.reach_ids:
+                    _fail(location, "Distributed reach membership must equal the effective ordered reach population")
+                if distributed_reaches.intersection(transfer.reach_ids):
+                    _fail(location, "Distributed transfer reach populations overlap")
+                distributed_reaches.update(transfer.reach_ids)
+            definition = transfer.definition
+            if isinstance(definition, CatgPrescribedAsset):
+                if definition.series_ordinal != len(prescribed_assets) + 1:
+                    _fail(location, "Prescribed STM series must be consumed exactly once in native order")
+                if prescribed_assets and (definition.filename, definition.sha256) != (
+                    prescribed_assets[0].filename, prescribed_assets[0].sha256
+                ):
+                    _fail(location, "All prescribed series must bind the same explicit STM asset")
+                prescribed_assets.append(definition)
+            sites = transfer.reach_ids or (operation.node_id,)
+            diagnostics = tuple((site, role) for site in sites
+                                for role in ("downstream", "transfer")) if code == 19 else ()
+            transfer_bindings.append(CatgTransferBinding(ordinal, operation.node_id, transfer, diagnostics))
+            controls.append(OrderedControl(code, transfer=transfer))
+            continue
         if code in (1, 2, 5):
             reach = reaches.get(operation.reach_id or "")
             if reach is None or reach.identifier in seen_reaches or reach.upstream != operation.node_id:
@@ -577,7 +623,7 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
         model.profile, tuple(controls), tuple(ordered_sources),
         tuple((area.identifier, i) for i, area in enumerate(ordered_sources, 1)),
         tuple((reach.identifier, i) for i, reach in enumerate(ordered_reaches, 1)),
-        node_ordinals, tuple(outputs), node_records, reach_records,
+        node_ordinals, tuple(outputs), node_records, reach_records, tuple(transfer_bindings),
     )
     try:
         # The widest existing graphical field is 33 columns. Isolate

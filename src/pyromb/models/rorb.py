@@ -13,6 +13,7 @@ from ..core.attributes.confluence import Confluence
 from ..core.attributes.reach import ReachType
 from ..core.traveller import Traveller
 from ..core.model import Model
+from .catg_transfers import CatgTransfer, transfer_records
 
 
 
@@ -24,6 +25,7 @@ class OrderedControl:
     length_km: Decimal | None = None
     label: str = ""
     physical_print: str = ""
+    transfer: CatgTransfer | None = None
 
 
 @dataclass(frozen=True)
@@ -143,9 +145,20 @@ class VectorBlock():
         prints = 0
         for record in controls:
             code = record.code
-            if type(code) is not int or code not in (1, 2, 3, 4, 5, 7):
+            if type(code) is not int or code not in (1, 2, 3, 4, 5, 7, 9, 19):
                 raise ValueError(f"Unsupported ordered RORB control code {code!r}")
             label = _ordered_label(record.label, f"Control {code} label")
+            if (code in (9, 19)) != (record.transfer is not None):
+                raise ValueError("Code 9/19 requires exactly one typed transfer operand")
+            if code in (9, 19):
+                if explicit_reach_types:
+                    raise ValueError("Graphical transfer records are not characterised")
+                if record.length_km is not None or record.physical_print or label:
+                    raise ValueError("Transfer controls cannot carry ordinary reach or print operands")
+                if record.transfer is None:
+                    raise ValueError("Missing transfer operand")
+                lines.extend(transfer_records(code, record.transfer))
+                continue
             if code in (1, 2, 5):
                 if record.length_km is None or record.length_km <= 0:
                     raise ValueError(f"Control {code} requires a positive physical length in kilometres")
