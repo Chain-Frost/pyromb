@@ -17,6 +17,11 @@ from pathlib import PureWindowsPath
 
 from ..resources import rorb
 from .output_selection import validate_station_name
+from .transfer_graphics import (
+    GRAPHICAL_TRANSFER_COORDINATE_SPEC,
+    GRAPHICAL_TRANSFER_SCHEMA,
+    GraphicalTransferFields,
+)
 
 Point = tuple[float, float]
 Field = str | int | float | Decimal
@@ -188,10 +193,75 @@ def coordinate_records(points: Sequence[Point], profile: CatgProfile, x_spec: st
     """Write one X-vector and one Y-vector matching the declared midpoint count."""
     if not 1 <= len(points) <= profile.max_midpoints:
         raise ValueError(f"{profile.value} permits 1–{profile.max_midpoints} evidenced midpoint records")
+    return "\n".join(_axis_records(points, x_spec, y_spec, section="reach")) + "\n"
+
+
+def _axis_records(
+    points: Sequence[Point], x_spec: str, y_spec: str, *, section: str, prefix: str = "C"
+) -> tuple[str, str]:
+    """Format X/Y vectors using the evidenced width and leading record separator."""
     return (
-        "C" + "".join(checked_field(x, x_spec, "reach.x") for x, _ in points) + "\n"
-        "C" + "".join(checked_field(y, y_spec, "reach.y") for _, y in points) + "\n"
+        prefix + "".join(checked_field(x, x_spec, f"{section}.x") for x, _ in points),
+        prefix + "".join(checked_field(y, y_spec, f"{section}.y") for _, y in points),
     )
+
+
+def graphical_transfer_section(
+    fields: Sequence[GraphicalTransferFields],
+    *,
+    profile: CatgProfile,
+    node_positions: Mapping[int, Point],
+) -> str:
+    """Format the bounded native transfer section from F's validated field payloads.
+
+    This is shared record serialization, not public CATG admission: the
+    computational transfer order, source spans, asset contract and physical
+    binding must still be validated by the family owner and canonical reader.
+    All coordinates must already be normalized together by the drawing owner.
+    The one- or two-record bound and explicit three-point axes reflect the
+    captured editor witnesses, not a native maximum.
+    """
+    if profile is not CatgProfile.GE_652_TF:
+        raise ValueError("Graphical transfer records are evidenced only for GE 6.52 T F")
+    if len(fields) not in (1, 2) or any(not isinstance(item, GraphicalTransferFields) for item in fields):
+        raise ValueError("Expected one or two evidenced typed graphical transfer records")
+    if sorted(item.graphical_ordinal for item in fields) != list(range(1, len(fields) + 1)):
+        raise ValueError("Graphical transfer ordinals must be unique and consecutive")
+    if len({item.transfer_id for item in fields}) != len(fields) or len({
+        item.control_ordinal for item in fields
+    }) != len(fields):
+        raise ValueError("Duplicate physical transfer ID or computational control ordinal")
+    schema = dict(GRAPHICAL_TRANSFER_SCHEMA)
+    parts = ["C #INFLOW/OUTFLOW", "C" + checked_field(len(fields), ">7", "transfer count")]
+    for item in sorted(fields, key=lambda record: record.graphical_ordinal):
+        values: dict[str, Field] = dict(item.header)
+        if len(values) != len(item.header) or values.keys() != schema.keys():
+            raise ValueError("Graphical transfer header disagrees with its evidenced field schema")
+        if values["id"] != item.graphical_ordinal:
+            raise ValueError("Graphical transfer header ordinal disagrees with its binding")
+        upstream, downstream = values["upstream"], values["downstream"]
+        direction = values["direction"]
+        if (type(upstream) is not int or type(downstream) is not int
+                or type(direction) is not int or direction not in (0, 1)):
+            raise ValueError("Invalid graphical transfer direction or endpoint ordinal")
+        internal = downstream if direction == 1 else upstream
+        external = upstream if direction == 1 else downstream
+        if external != 0 or internal <= 0 or internal not in node_positions:
+            raise ValueError("Graphical transfer requires one external end and an existing physical node")
+        if (len(item.points) != 3
+                or item.points[2 if direction == 1 else 0] != node_positions[internal]):
+            raise ValueError("Graphical transfer axis endpoint does not match its physical node coordinates")
+        name = values["name"]
+        if not isinstance(name, str):
+            raise ValueError("Graphical transfer location label must be text")
+        validate_station_name(name)
+        values["name"] = " " + name
+        parts.append(fixed_record(values, schema, section="transfer"))
+        parts.extend(_axis_records(
+            item.points, GRAPHICAL_TRANSFER_COORDINATE_SPEC, GRAPHICAL_TRANSFER_COORDINATE_SPEC,
+            section="transfer", prefix="C ",
+        ))
+    return "\n".join(parts) + "\n"
 
 
 def _reserved_windows_component(part: str) -> bool:
