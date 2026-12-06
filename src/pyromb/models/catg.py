@@ -435,7 +435,7 @@ def _graph(
         if not isinstance(reach.reach_type, ReachType):
             _fail(location, "Unknown ordinary reach type; use ReachType")
         if reach.reach_type in (ReachType.NATURAL, ReachType.DROWNED) and reach.slope_m_per_m != 0:
-            _fail(location, "Only slope-bearing types have a native slope operand; natural reaches and drowned reaches require zero",
+            _fail(location, "Native natural reaches and drowned reaches have no slope operand; supply zero",
                   unsupported=True)
         if reach.upstream not in nodes or reach.downstream not in nodes:
             _fail(location, "Unknown physical endpoint ID")
@@ -538,10 +538,13 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                 _fail(location, "GE 6.45 route labels cannot be encoded independently", unsupported=True)
             ordered_reaches.append(reach)
             seen_reaches.add(reach.identifier)
-            slope_percent = (
-                native_slope_percent(reach.slope_m_per_m)
-                if reach.reach_type in (ReachType.UNLINED, ReachType.LINED) else None
-            )
+            try:
+                slope_percent = (
+                    native_slope_percent(reach.slope_m_per_m)
+                    if reach.reach_type in (ReachType.UNLINED, ReachType.LINED) else None
+                )
+            except ValueError as exc:
+                _fail(location, str(exc))
             controls.append(OrderedControl(code, reach.length_km, operation.label,
                                            reach_type=reach.reach_type, slope_percent=slope_percent))
             current = reach.downstream
@@ -609,12 +612,12 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
             )
             for node_id in node_ids
         )
+        route_controls = (control for control in controls if control.code in (1, 2, 5))
         reach_records = tuple(
             OrderedReach(i, reach.display_name, numbers[reach.upstream], numbers[reach.downstream],
                          cast(float, reach.x), cast(float, reach.y), reach.length_km,
-                         reach.reach_type, native_slope_percent(reach.slope_m_per_m)
-                         if reach.reach_type in (ReachType.UNLINED, ReachType.LINED) else None)
-            for i, reach in enumerate(ordered_reaches, 1)
+                         control.reach_type, control.slope_percent)
+            for i, (reach, control) in enumerate(zip(ordered_reaches, route_controls, strict=True), 1)
         )
         # Transitional guards for the existing fixed-width writer; #16 owns
         # moving these to the common checked graphical formatting path.

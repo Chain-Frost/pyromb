@@ -17,6 +17,7 @@ from .models.catg import (
     CatgProfile,
     CatgReach,
     CatgSubarea,
+    CatgTranslationOutput,
     CatgUnits,
     CatgValidationError,
 )
@@ -38,6 +39,7 @@ __all__ = [
     "CatgProfile",
     "CatgReach",
     "CatgSubarea",
+    "CatgTranslationOutput",
     "CatgUnits",
     "CatgValidationError",
 ]

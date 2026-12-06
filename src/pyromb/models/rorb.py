@@ -5,7 +5,7 @@ import math
 import os
 from collections.abc import Sequence
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, DecimalException
 
 from .. import resources
 from ..core.attributes.basin import Basin
@@ -69,7 +69,10 @@ def native_slope_percent(slope_m_per_m: Decimal) -> Decimal:
         raise ValueError("Reach slope must be a finite nonnegative Decimal in m/m")
     sign, digits, exponent = slope_m_per_m.as_tuple()
     assert isinstance(exponent, int)
-    return Decimal((sign, digits, exponent + 2))
+    try:
+        return Decimal((sign, digits, exponent + 2))
+    except DecimalException as exc:
+        raise ValueError("Reach slope cannot be represented in native percent") from exc
 
 
 def _reach_header(explicit_reach_types: bool, reach_header: int | None) -> int:
@@ -94,15 +97,15 @@ def _reach_operands(
 ) -> tuple[str, ...]:
     if not isinstance(reach_type, ReachType):
         raise ValueError("Unknown ordinary reach type; use ReachType")
-    if length_km is None:
-        raise ValueError("Route control requires a positive physical length in kilometres")
+    if not isinstance(length_km, Decimal) or not length_km.is_finite() or length_km <= 0:
+        raise ValueError("Route control requires a positive finite Decimal physical length in kilometres")
+    if graphical and length_km.adjusted() > 10:
+        raise ValueError("Reach length exceeds the native graphical field width")
     length = _ordered_number(length_km, "Physical reach length", places=3 if graphical else None)
-    if length_km <= 0:
-        raise ValueError("Route control requires a positive physical length in kilometres")
     if reach_type in (ReachType.UNLINED, ReachType.LINED):
-        if slope_percent is None:
-            raise ValueError("Unlined/lined reaches require a native slope in percent")
-        if graphical and slope_percent.is_finite() and slope_percent.adjusted() > 10:
+        if not isinstance(slope_percent, Decimal) or not slope_percent.is_finite() or slope_percent < 0:
+            raise ValueError("Unlined/lined reaches require a finite nonnegative Decimal native slope in percent")
+        if graphical and slope_percent.adjusted() > 10:
             raise ValueError("Reach slope exceeds the native graphical field width")
         slope = _ordered_number(slope_percent, "Native reach slope percent", places=3 if graphical else None)
         return length, slope
@@ -146,8 +149,14 @@ def _legacy_reach_operands(reach: Reach) -> tuple[str, ...]:
 def _ordered_number(value: Decimal, what: str, *, places: int | None = None) -> str:
     if not isinstance(value, Decimal) or not value.is_finite() or value < 0:
         raise ValueError(f"{what} must be a finite nonnegative Decimal")
-    if places is not None and value != value.quantize(Decimal(1).scaleb(-places)):
-        raise ValueError(f"{what} cannot fit the RORB_GE graphical {places}-decimal field")
+    if places is not None:
+        # Exact precision check without ambient Decimal-context rounding,
+        # including tiny values with large negative exponents.
+        _, digits, exponent = value.as_tuple()
+        assert isinstance(exponent, int)
+        excess = max(0, -exponent - places)
+        if excess and any(digits[-excess:]):
+            raise ValueError(f"{what} cannot fit the RORB_GE graphical {places}-decimal field")
     return str(value)
 
 
@@ -763,6 +772,8 @@ def render_ordered_catg(
     title = _ordered_label(title, "Catchment title")
     if not title:
         raise ValueError("Catchment title cannot be empty")
+    if (nodes or reaches) and any(control.code in (8, 18) for control in controls):
+        raise ValueError("Graphical translation bindings are not yet native-qualified")
     vector = VectorBlock().build_ordered(controls, areas_km2, impervious_fractions,
                                          explicit_reach_types=explicit_reach_types, reach_header=reach_header)
     if not nodes and not reaches and not explicit_reach_types:
