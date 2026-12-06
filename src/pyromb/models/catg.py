@@ -795,8 +795,10 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                 _fail(location, "Only station/ordinary print operations carry an output ID")
         if code not in (8, 18) and operation.translation_increments is not None:
             _fail(location, "Only codes 8/18 carry translation increments")
-        if code not in (6, 16) and operation.storage is not None:
-            _fail(location, "Only code 6/16 may carry a storage payload")
+        if (code in (9, 19)) != (operation.transfer is not None):
+            _fail(location, "Code 9/19 requires exactly one typed transfer operand")
+        if (code in (6, 16)) != (operation.storage is not None):
+            _fail(location, "Only code 6/16 may carry a storage payload; these codes require one")
         if code in (6, 16):
             storage = operation.storage
             if not isinstance(storage, CatgStorage):
@@ -817,8 +819,6 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
             if operation.storage_outlet_id is not None:
                 current = operation.storage_outlet_id
             continue
-        if (code in (9, 19)) != (operation.transfer is not None):
-            _fail(location, "Code 9/19 requires exactly one typed transfer operand")
         if code in (9, 19):
             if modern:
                 _fail(location, "Nonempty graphical I/O records are not characterised", unsupported=True)
