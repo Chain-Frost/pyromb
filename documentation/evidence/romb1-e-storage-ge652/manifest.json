@@ -1,0 +1,2904 @@
+{
+  "native_profile": "RORB GE 6.52",
+  "windows_build": "19045",
+  "rorbwin_sha256": "0ca65bcef548f26a5f9bceda6c99ed4f545a9498b61c93aa59a00400732d1aea",
+  "pyrorb_reader": "32f97b36962e9e739c6bbe3f1013079b7d8448da",
+  "pyromb_operand_source": "75058dd4f3a4b2dbb53e27816c6c549776ae4e2b",
+  "seed_sha256": {
+    "seed.catg": "06ce61a79f3873cf02a826f819b37204242ab6a333765c7e2af74dedee85abbc",
+    "branched-seed.catg": "f03365ece728ca89103ca2dfaf5bffd9a6cef26cc92178970a8e5e656a704b47"
+  },
+  "cases": {
+    "parametric": {
+      "sha256": "7ffa2bc66c6e08cb9d41df8f2de5df8d778df79851c0676ad94ce755b1b7efc8",
+      "resave_byte_equal": true,
+      "storage_bindings": [
+        {
+          "ordinal": 1,
+          "inlet_node_ordinal": 2,
+          "outlet_node_ordinal": 3,
+          "control_code": 16,
+          "control_index": 2,
+          "computational_operands_checked": 7,
+          "graphical_weir_rows": 0,
+          "graphical_pipe_rows": 0,
+          "graphical_sq_pairs": 0,
+          "graphical_hs_pairs": 0
+        }
+      ],
+      "graphical_reaches": {
+        "R1": [
+          1,
+          1,
+          2
+        ],
+        "R3": [
+          2,
+          3,
+          4
+        ]
+      },
+      "row_widths": [
+        125,
+        53,
+        86,
+        8
+      ],
+      "requested_names": [
+        "Parametric deficit"
+      ],
+      "observed_names": [
+        "Parametric deficit"
+      ],
+      "whole_reader_refusal": "Graphical #STORAGES feature is not characterised",
+      "header_only_derivative_refusal": null,
+      "annotation_trimmed_derivative_refusal": null,
+      "active_operands_difference": null,
+      "row_token_spans": [
+        [
+          [
+            1,
+            1
+          ],
+          [
+            8,
+            8
+          ],
+          [
+            10,
+            19
+          ],
+          [
+            21,
+            27
+          ],
+          [
+            35,
+            35
+          ],
+          [
+            41,
+            41
+          ],
+          [
+            51,
+            56
+          ],
+          [
+            66,
+            71
+          ],
+          [
+            82,
+            86
+          ],
+          [
+            89,
+            89
+          ],
+          [
+            98,
+            104
+          ],
+          [
+            110,
+            110
+          ],
+          [
+            113,
+            113
+          ],
+          [
+            116,
+            116
+          ],
+          [
+            119,
+            119
+          ],
+          [
+            122,
+            122
+          ],
+          [
+            125,
+            125
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            13,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            43,
+            47
+          ],
+          [
+            53,
+            53
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            13,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            35,
+            35
+          ],
+          [
+            46,
+            50
+          ],
+          [
+            61,
+            65
+          ],
+          [
+            76,
+            80
+          ],
+          [
+            86,
+            86
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            8,
+            8
+          ]
+        ]
+      ],
+      "source_file": "parametric-native.catg"
+    },
+    "tabulated": {
+      "sha256": "a10375840faed1952da455991bb0684756a5acbe2eef681c46bfb94951977e1d",
+      "resave_byte_equal": true,
+      "storage_bindings": [
+        {
+          "ordinal": 1,
+          "inlet_node_ordinal": 2,
+          "outlet_node_ordinal": 3,
+          "control_code": 16,
+          "control_index": 2,
+          "computational_operands_checked": 12,
+          "graphical_weir_rows": 0,
+          "graphical_pipe_rows": 0,
+          "graphical_sq_pairs": 3,
+          "graphical_hs_pairs": 0
+        }
+      ],
+      "graphical_reaches": {
+        "R1": [
+          1,
+          1,
+          2
+        ],
+        "R3": [
+          2,
+          3,
+          4
+        ]
+      },
+      "row_widths": [
+        125,
+        53,
+        86,
+        62,
+        62,
+        8
+      ],
+      "requested_names": [
+        "Tabulated"
+      ],
+      "observed_names": [
+        "Tabulated"
+      ],
+      "whole_reader_refusal": "Graphical #STORAGES feature is not characterised",
+      "header_only_derivative_refusal": "Storage needs drawdown and its flag-specific relationship definition",
+      "annotation_trimmed_derivative_refusal": null,
+      "active_operands_difference": null,
+      "row_token_spans": [
+        [
+          [
+            1,
+            1
+          ],
+          [
+            8,
+            8
+          ],
+          [
+            10,
+            18
+          ],
+          [
+            35,
+            35
+          ],
+          [
+            41,
+            41
+          ],
+          [
+            51,
+            56
+          ],
+          [
+            66,
+            71
+          ],
+          [
+            82,
+            86
+          ],
+          [
+            89,
+            89
+          ],
+          [
+            100,
+            104
+          ],
+          [
+            110,
+            110
+          ],
+          [
+            113,
+            113
+          ],
+          [
+            116,
+            116
+          ],
+          [
+            119,
+            119
+          ],
+          [
+            122,
+            122
+          ],
+          [
+            125,
+            125
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            13,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            43,
+            47
+          ],
+          [
+            53,
+            53
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            13,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            35,
+            35
+          ],
+          [
+            46,
+            50
+          ],
+          [
+            61,
+            65
+          ],
+          [
+            76,
+            80
+          ],
+          [
+            86,
+            86
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            19,
+            22
+          ],
+          [
+            35,
+            42
+          ],
+          [
+            54,
+            62
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            19,
+            22
+          ],
+          [
+            38,
+            42
+          ],
+          [
+            57,
+            62
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            8,
+            8
+          ]
+        ]
+      ],
+      "source_file": "tabulated-native.catg"
+    },
+    "combined-formula": {
+      "sha256": "fac96736e7f2871d73ee33cc16a9f235326d8dcb849dd49a73ba452ea20c9ac8",
+      "resave_byte_equal": true,
+      "storage_bindings": [
+        {
+          "ordinal": 1,
+          "inlet_node_ordinal": 2,
+          "outlet_node_ordinal": 3,
+          "control_code": 16,
+          "control_index": 2,
+          "computational_operands_checked": 20,
+          "graphical_weir_rows": 1,
+          "graphical_pipe_rows": 1,
+          "graphical_sq_pairs": 3,
+          "graphical_hs_pairs": 0
+        }
+      ],
+      "graphical_reaches": {
+        "R1": [
+          1,
+          1,
+          2
+        ],
+        "R3": [
+          2,
+          3,
+          4
+        ]
+      },
+      "row_widths": [
+        125,
+        32,
+        53,
+        77,
+        86,
+        62,
+        62,
+        8
+      ],
+      "requested_names": [
+        "Formula outlets"
+      ],
+      "observed_names": [
+        "Formula outlets"
+      ],
+      "whole_reader_refusal": "Graphical #STORAGES feature is not characterised",
+      "header_only_derivative_refusal": "Storage needs drawdown and its flag-specific relationship definition",
+      "annotation_trimmed_derivative_refusal": "Combined storage needs weir dimensions, coefficient, pipe losses and a group count",
+      "active_operands_difference": null,
+      "row_token_spans": [
+        [
+          [
+            1,
+            1
+          ],
+          [
+            8,
+            8
+          ],
+          [
+            10,
+            16
+          ],
+          [
+            18,
+            24
+          ],
+          [
+            35,
+            35
+          ],
+          [
+            41,
+            41
+          ],
+          [
+            51,
+            56
+          ],
+          [
+            66,
+            71
+          ],
+          [
+            82,
+            86
+          ],
+          [
+            89,
+            89
+          ],
+          [
+            99,
+            104
+          ],
+          [
+            110,
+            110
+          ],
+          [
+            113,
+            113
+          ],
+          [
+            116,
+            116
+          ],
+          [
+            119,
+            119
+          ],
+          [
+            122,
+            122
+          ],
+          [
+            125,
+            125
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            11,
+            17
+          ],
+          [
+            28,
+            32
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            13,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            43,
+            47
+          ],
+          [
+            53,
+            53
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            12,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            41,
+            47
+          ],
+          [
+            58,
+            62
+          ],
+          [
+            73,
+            77
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            13,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            35,
+            35
+          ],
+          [
+            43,
+            50
+          ],
+          [
+            61,
+            65
+          ],
+          [
+            75,
+            80
+          ],
+          [
+            86,
+            86
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            19,
+            22
+          ],
+          [
+            35,
+            42
+          ],
+          [
+            54,
+            62
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            19,
+            22
+          ],
+          [
+            38,
+            42
+          ],
+          [
+            57,
+            62
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            8,
+            8
+          ]
+        ]
+      ],
+      "source_file": "combined-formula-native.catg"
+    },
+    "combined-table": {
+      "sha256": "fc46c8391e573026eca87da7ead99ff14c0be043514ac6f430325ff587448ebd",
+      "resave_byte_equal": true,
+      "storage_bindings": [
+        {
+          "ordinal": 1,
+          "inlet_node_ordinal": 2,
+          "outlet_node_ordinal": 3,
+          "control_code": 16,
+          "control_index": 2,
+          "computational_operands_checked": 31,
+          "graphical_weir_rows": 2,
+          "graphical_pipe_rows": 2,
+          "graphical_sq_pairs": 3,
+          "graphical_hs_pairs": 3
+        }
+      ],
+      "graphical_reaches": {
+        "R1": [
+          1,
+          1,
+          2
+        ],
+        "R3": [
+          2,
+          3,
+          4
+        ]
+      },
+      "row_widths": [
+        125,
+        32,
+        32,
+        53,
+        77,
+        77,
+        86,
+        62,
+        62,
+        8,
+        62,
+        62
+      ],
+      "requested_names": [
+        "Multiple outlets"
+      ],
+      "observed_names": [
+        "Multiple outlets"
+      ],
+      "whole_reader_refusal": "Graphical #STORAGES feature is not characterised",
+      "header_only_derivative_refusal": "Storage needs drawdown and its flag-specific relationship definition",
+      "annotation_trimmed_derivative_refusal": "Combined storage needs weir dimensions, coefficient, pipe losses and a group count",
+      "active_operands_difference": null,
+      "row_token_spans": [
+        [
+          [
+            1,
+            1
+          ],
+          [
+            8,
+            8
+          ],
+          [
+            10,
+            17
+          ],
+          [
+            19,
+            25
+          ],
+          [
+            35,
+            35
+          ],
+          [
+            41,
+            41
+          ],
+          [
+            51,
+            56
+          ],
+          [
+            66,
+            71
+          ],
+          [
+            82,
+            86
+          ],
+          [
+            89,
+            89
+          ],
+          [
+            99,
+            104
+          ],
+          [
+            110,
+            110
+          ],
+          [
+            113,
+            113
+          ],
+          [
+            116,
+            116
+          ],
+          [
+            119,
+            119
+          ],
+          [
+            122,
+            122
+          ],
+          [
+            125,
+            125
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            11,
+            17
+          ],
+          [
+            28,
+            32
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            11,
+            17
+          ],
+          [
+            28,
+            32
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            13,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            43,
+            47
+          ],
+          [
+            53,
+            53
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            12,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            41,
+            47
+          ],
+          [
+            58,
+            62
+          ],
+          [
+            73,
+            77
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            12,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            41,
+            47
+          ],
+          [
+            58,
+            62
+          ],
+          [
+            73,
+            77
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            13,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            35,
+            35
+          ],
+          [
+            43,
+            50
+          ],
+          [
+            61,
+            65
+          ],
+          [
+            75,
+            80
+          ],
+          [
+            86,
+            86
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            19,
+            22
+          ],
+          [
+            35,
+            42
+          ],
+          [
+            54,
+            62
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            19,
+            22
+          ],
+          [
+            38,
+            42
+          ],
+          [
+            57,
+            62
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            8,
+            8
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            18,
+            22
+          ],
+          [
+            37,
+            42
+          ],
+          [
+            57,
+            62
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            19,
+            22
+          ],
+          [
+            36,
+            42
+          ],
+          [
+            55,
+            62
+          ]
+        ]
+      ],
+      "source_file": "combined-table-native.catg"
+    },
+    "branched": {
+      "sha256": "b759cfa6094c3d0a66a07f538fdfe78fba225a7f789957af95edb7f59f2bf39d",
+      "resave_byte_equal": true,
+      "storage_bindings": [
+        {
+          "ordinal": 1,
+          "inlet_node_ordinal": 2,
+          "outlet_node_ordinal": 3,
+          "control_code": 16,
+          "control_index": 2,
+          "computational_operands_checked": 7,
+          "graphical_weir_rows": 0,
+          "graphical_pipe_rows": 0,
+          "graphical_sq_pairs": 0,
+          "graphical_hs_pairs": 0
+        },
+        {
+          "ordinal": 2,
+          "inlet_node_ordinal": 3,
+          "outlet_node_ordinal": 4,
+          "control_code": 6,
+          "control_index": 6,
+          "computational_operands_checked": 12,
+          "graphical_weir_rows": 0,
+          "graphical_pipe_rows": 0,
+          "graphical_sq_pairs": 3,
+          "graphical_hs_pairs": 0
+        }
+      ],
+      "graphical_reaches": {
+        "R1": [
+          1,
+          1,
+          2
+        ],
+        "R2": [
+          2,
+          6,
+          3
+        ],
+        "R3": [
+          3,
+          4,
+          5
+        ]
+      },
+      "row_widths": [
+        125,
+        53,
+        86,
+        8,
+        125,
+        53,
+        86,
+        62,
+        62,
+        8
+      ],
+      "requested_names": [
+        "First basin",
+        "Second basin"
+      ],
+      "observed_names": [
+        "First basin",
+        "Second basin"
+      ],
+      "whole_reader_refusal": "Graphical #STORAGES feature is not characterised",
+      "header_only_derivative_refusal": "Storage needs drawdown and its flag-specific relationship definition",
+      "annotation_trimmed_derivative_refusal": null,
+      "active_operands_difference": null,
+      "row_token_spans": [
+        [
+          [
+            1,
+            1
+          ],
+          [
+            8,
+            8
+          ],
+          [
+            10,
+            14
+          ],
+          [
+            16,
+            20
+          ],
+          [
+            35,
+            35
+          ],
+          [
+            41,
+            41
+          ],
+          [
+            51,
+            56
+          ],
+          [
+            66,
+            71
+          ],
+          [
+            82,
+            86
+          ],
+          [
+            89,
+            89
+          ],
+          [
+            100,
+            104
+          ],
+          [
+            110,
+            110
+          ],
+          [
+            113,
+            113
+          ],
+          [
+            116,
+            116
+          ],
+          [
+            119,
+            119
+          ],
+          [
+            122,
+            122
+          ],
+          [
+            125,
+            125
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            13,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            43,
+            47
+          ],
+          [
+            53,
+            53
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            13,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            35,
+            35
+          ],
+          [
+            46,
+            50
+          ],
+          [
+            61,
+            65
+          ],
+          [
+            76,
+            80
+          ],
+          [
+            86,
+            86
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            8,
+            8
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            8,
+            8
+          ],
+          [
+            10,
+            15
+          ],
+          [
+            17,
+            21
+          ],
+          [
+            35,
+            35
+          ],
+          [
+            41,
+            41
+          ],
+          [
+            51,
+            56
+          ],
+          [
+            66,
+            71
+          ],
+          [
+            82,
+            86
+          ],
+          [
+            89,
+            89
+          ],
+          [
+            100,
+            104
+          ],
+          [
+            110,
+            110
+          ],
+          [
+            113,
+            113
+          ],
+          [
+            116,
+            116
+          ],
+          [
+            119,
+            119
+          ],
+          [
+            122,
+            122
+          ],
+          [
+            125,
+            125
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            13,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            43,
+            47
+          ],
+          [
+            53,
+            53
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            13,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            35,
+            35
+          ],
+          [
+            46,
+            50
+          ],
+          [
+            61,
+            65
+          ],
+          [
+            76,
+            80
+          ],
+          [
+            86,
+            86
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            19,
+            22
+          ],
+          [
+            35,
+            42
+          ],
+          [
+            54,
+            62
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            19,
+            22
+          ],
+          [
+            38,
+            42
+          ],
+          [
+            57,
+            62
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            8,
+            8
+          ]
+        ]
+      ],
+      "source_file": "branched-native.catg"
+    },
+    "parametric-hs-table": {
+      "sha256": "a3b33560cd1fe960ffda054e539e8e0945a796c478f29a48b8039cf7f7a84a34",
+      "resave_byte_equal": true,
+      "storage_bindings": [
+        {
+          "ordinal": 1,
+          "inlet_node_ordinal": 2,
+          "outlet_node_ordinal": 3,
+          "control_code": 16,
+          "control_index": 2,
+          "computational_operands_checked": 14,
+          "graphical_weir_rows": 0,
+          "graphical_pipe_rows": 0,
+          "graphical_sq_pairs": 0,
+          "graphical_hs_pairs": 3
+        }
+      ],
+      "graphical_reaches": {
+        "R1": [
+          1,
+          1,
+          2
+        ],
+        "R3": [
+          2,
+          3,
+          4
+        ]
+      },
+      "row_widths": [
+        125,
+        53,
+        86,
+        8,
+        62,
+        62
+      ],
+      "requested_names": [
+        "Parametric H-S table"
+      ],
+      "observed_names": [
+        "Parametric H-S table"
+      ],
+      "whole_reader_refusal": "Graphical #STORAGES feature is not characterised",
+      "header_only_derivative_refusal": "Malformed elevation-storage definition",
+      "annotation_trimmed_derivative_refusal": null,
+      "active_operands_difference": null,
+      "row_token_spans": [
+        [
+          [
+            1,
+            1
+          ],
+          [
+            8,
+            8
+          ],
+          [
+            10,
+            19
+          ],
+          [
+            21,
+            23
+          ],
+          [
+            25,
+            29
+          ],
+          [
+            35,
+            35
+          ],
+          [
+            41,
+            41
+          ],
+          [
+            51,
+            56
+          ],
+          [
+            66,
+            71
+          ],
+          [
+            82,
+            86
+          ],
+          [
+            89,
+            89
+          ],
+          [
+            95,
+            104
+          ],
+          [
+            110,
+            110
+          ],
+          [
+            113,
+            113
+          ],
+          [
+            116,
+            116
+          ],
+          [
+            119,
+            119
+          ],
+          [
+            122,
+            122
+          ],
+          [
+            125,
+            125
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            13,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            43,
+            47
+          ],
+          [
+            53,
+            53
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            13,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            35,
+            35
+          ],
+          [
+            46,
+            50
+          ],
+          [
+            61,
+            65
+          ],
+          [
+            76,
+            80
+          ],
+          [
+            86,
+            86
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            8,
+            8
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            18,
+            22
+          ],
+          [
+            38,
+            42
+          ],
+          [
+            58,
+            62
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            14,
+            22
+          ],
+          [
+            39,
+            42
+          ],
+          [
+            53,
+            62
+          ]
+        ]
+      ],
+      "source_file": "parametric-hs-table-native.catg"
+    },
+    "parametric-hs-formula": {
+      "sha256": "93733ebf89f6ffde46e70f27de1df02185d84b83a5f06980b4bb788b47712651",
+      "resave_byte_equal": true,
+      "storage_bindings": [
+        {
+          "ordinal": 1,
+          "inlet_node_ordinal": 2,
+          "outlet_node_ordinal": 3,
+          "control_code": 16,
+          "control_index": 2,
+          "computational_operands_checked": 10,
+          "graphical_weir_rows": 0,
+          "graphical_pipe_rows": 0,
+          "graphical_sq_pairs": 0,
+          "graphical_hs_pairs": 0
+        }
+      ],
+      "graphical_reaches": {
+        "R1": [
+          1,
+          1,
+          2
+        ],
+        "R3": [
+          2,
+          3,
+          4
+        ]
+      },
+      "row_widths": [
+        125,
+        53,
+        86,
+        8
+      ],
+      "requested_names": [
+        "Power elevation"
+      ],
+      "observed_names": [
+        "Power elevation"
+      ],
+      "whole_reader_refusal": "Graphical #STORAGES feature is not characterised",
+      "header_only_derivative_refusal": null,
+      "annotation_trimmed_derivative_refusal": null,
+      "active_operands_difference": null,
+      "row_token_spans": [
+        [
+          [
+            1,
+            1
+          ],
+          [
+            8,
+            8
+          ],
+          [
+            10,
+            14
+          ],
+          [
+            16,
+            24
+          ],
+          [
+            35,
+            35
+          ],
+          [
+            41,
+            41
+          ],
+          [
+            51,
+            56
+          ],
+          [
+            66,
+            71
+          ],
+          [
+            82,
+            86
+          ],
+          [
+            89,
+            89
+          ],
+          [
+            100,
+            104
+          ],
+          [
+            110,
+            110
+          ],
+          [
+            113,
+            113
+          ],
+          [
+            116,
+            116
+          ],
+          [
+            119,
+            119
+          ],
+          [
+            122,
+            122
+          ],
+          [
+            125,
+            125
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            13,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            43,
+            47
+          ],
+          [
+            53,
+            53
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            13,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            35,
+            35
+          ],
+          [
+            43,
+            50
+          ],
+          [
+            61,
+            65
+          ],
+          [
+            75,
+            80
+          ],
+          [
+            86,
+            86
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            8,
+            8
+          ]
+        ]
+      ],
+      "source_file": "parametric-hs-formula-native.catg"
+    },
+    "tabulated-hs-table": {
+      "sha256": "89296bb86a5fa565d19937bb36fe843380ba355dc078f7e52ba3deb654ad99cf",
+      "resave_byte_equal": true,
+      "storage_bindings": [
+        {
+          "ordinal": 1,
+          "inlet_node_ordinal": 2,
+          "outlet_node_ordinal": 3,
+          "control_code": 16,
+          "control_index": 2,
+          "computational_operands_checked": 19,
+          "graphical_weir_rows": 0,
+          "graphical_pipe_rows": 0,
+          "graphical_sq_pairs": 3,
+          "graphical_hs_pairs": 3
+        }
+      ],
+      "graphical_reaches": {
+        "R1": [
+          1,
+          1,
+          2
+        ],
+        "R3": [
+          2,
+          3,
+          4
+        ]
+      },
+      "row_widths": [
+        125,
+        53,
+        86,
+        62,
+        62,
+        8,
+        62,
+        62
+      ],
+      "requested_names": [
+        "Tabulated level"
+      ],
+      "observed_names": [
+        "Tabulated level"
+      ],
+      "whole_reader_refusal": "Graphical #STORAGES feature is not characterised",
+      "header_only_derivative_refusal": "Storage needs drawdown and its flag-specific relationship definition",
+      "annotation_trimmed_derivative_refusal": null,
+      "active_operands_difference": null,
+      "row_token_spans": [
+        [
+          [
+            1,
+            1
+          ],
+          [
+            8,
+            8
+          ],
+          [
+            10,
+            18
+          ],
+          [
+            20,
+            24
+          ],
+          [
+            35,
+            35
+          ],
+          [
+            41,
+            41
+          ],
+          [
+            51,
+            56
+          ],
+          [
+            66,
+            71
+          ],
+          [
+            82,
+            86
+          ],
+          [
+            89,
+            89
+          ],
+          [
+            99,
+            104
+          ],
+          [
+            110,
+            110
+          ],
+          [
+            113,
+            113
+          ],
+          [
+            116,
+            116
+          ],
+          [
+            119,
+            119
+          ],
+          [
+            122,
+            122
+          ],
+          [
+            125,
+            125
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            13,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            43,
+            47
+          ],
+          [
+            53,
+            53
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            13,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            35,
+            35
+          ],
+          [
+            46,
+            50
+          ],
+          [
+            61,
+            65
+          ],
+          [
+            76,
+            80
+          ],
+          [
+            86,
+            86
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            19,
+            22
+          ],
+          [
+            35,
+            42
+          ],
+          [
+            54,
+            62
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            19,
+            22
+          ],
+          [
+            38,
+            42
+          ],
+          [
+            57,
+            62
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            8,
+            8
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            18,
+            22
+          ],
+          [
+            38,
+            42
+          ],
+          [
+            58,
+            62
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            14,
+            22
+          ],
+          [
+            39,
+            42
+          ],
+          [
+            53,
+            62
+          ]
+        ]
+      ],
+      "source_file": "tabulated-hs-table-native.catg"
+    },
+    "tabulated-hs-formula": {
+      "sha256": "b3020b3181a1f50d19356d549dcbb22c372186b2a01bbe8ee3f8777b3605ca9c",
+      "resave_byte_equal": true,
+      "storage_bindings": [
+        {
+          "ordinal": 1,
+          "inlet_node_ordinal": 2,
+          "outlet_node_ordinal": 3,
+          "control_code": 16,
+          "control_index": 2,
+          "computational_operands_checked": 15,
+          "graphical_weir_rows": 0,
+          "graphical_pipe_rows": 0,
+          "graphical_sq_pairs": 3,
+          "graphical_hs_pairs": 0
+        }
+      ],
+      "graphical_reaches": {
+        "R1": [
+          1,
+          1,
+          2
+        ],
+        "R3": [
+          2,
+          3,
+          4
+        ]
+      },
+      "row_widths": [
+        125,
+        53,
+        86,
+        62,
+        62,
+        8
+      ],
+      "requested_names": [
+        "Table power elevation"
+      ],
+      "observed_names": [
+        "Table power elevatio"
+      ],
+      "whole_reader_refusal": "Graphical #STORAGES feature is not characterised",
+      "header_only_derivative_refusal": "Storage needs drawdown and its flag-specific relationship definition",
+      "annotation_trimmed_derivative_refusal": null,
+      "active_operands_difference": null,
+      "row_token_spans": [
+        [
+          [
+            1,
+            1
+          ],
+          [
+            8,
+            8
+          ],
+          [
+            10,
+            14
+          ],
+          [
+            16,
+            20
+          ],
+          [
+            22,
+            29
+          ],
+          [
+            35,
+            35
+          ],
+          [
+            41,
+            41
+          ],
+          [
+            51,
+            56
+          ],
+          [
+            66,
+            71
+          ],
+          [
+            82,
+            86
+          ],
+          [
+            89,
+            89
+          ],
+          [
+            100,
+            104
+          ],
+          [
+            110,
+            110
+          ],
+          [
+            113,
+            113
+          ],
+          [
+            116,
+            116
+          ],
+          [
+            119,
+            119
+          ],
+          [
+            122,
+            122
+          ],
+          [
+            125,
+            125
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            13,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            43,
+            47
+          ],
+          [
+            53,
+            53
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            13,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            35,
+            35
+          ],
+          [
+            43,
+            50
+          ],
+          [
+            61,
+            65
+          ],
+          [
+            75,
+            80
+          ],
+          [
+            86,
+            86
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            19,
+            22
+          ],
+          [
+            35,
+            42
+          ],
+          [
+            54,
+            62
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            19,
+            22
+          ],
+          [
+            39,
+            42
+          ],
+          [
+            58,
+            62
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            8,
+            8
+          ]
+        ]
+      ],
+      "source_file": "tabulated-hs-formula-native.catg"
+    },
+    "free-weir-hs-table": {
+      "sha256": "15785e7767ae79d451bdea009d157ce6a49aa4a3e12b811c8adaf3710dd19f17",
+      "resave_byte_equal": true,
+      "storage_bindings": [
+        {
+          "ordinal": 1,
+          "inlet_node_ordinal": 2,
+          "outlet_node_ordinal": 3,
+          "control_code": 6,
+          "control_index": 2,
+          "computational_operands_checked": 16,
+          "graphical_weir_rows": 1,
+          "graphical_pipe_rows": 2,
+          "graphical_sq_pairs": 3,
+          "graphical_hs_pairs": 3
+        }
+      ],
+      "graphical_reaches": {
+        "R1": [
+          1,
+          1,
+          2
+        ],
+        "R3": [
+          2,
+          3,
+          4
+        ]
+      },
+      "row_widths": [
+        125,
+        32,
+        53,
+        77,
+        77,
+        86,
+        62,
+        62,
+        8,
+        62,
+        62
+      ],
+      "requested_names": [
+        "Free weir"
+      ],
+      "observed_names": [
+        "Free weir"
+      ],
+      "whole_reader_refusal": "Graphical #STORAGES feature is not characterised",
+      "header_only_derivative_refusal": "Storage needs drawdown and its flag-specific relationship definition",
+      "annotation_trimmed_derivative_refusal": null,
+      "active_operands_difference": null,
+      "row_token_spans": [
+        [
+          [
+            1,
+            1
+          ],
+          [
+            8,
+            8
+          ],
+          [
+            10,
+            13
+          ],
+          [
+            15,
+            18
+          ],
+          [
+            35,
+            35
+          ],
+          [
+            41,
+            41
+          ],
+          [
+            51,
+            56
+          ],
+          [
+            66,
+            71
+          ],
+          [
+            82,
+            86
+          ],
+          [
+            89,
+            89
+          ],
+          [
+            100,
+            104
+          ],
+          [
+            110,
+            110
+          ],
+          [
+            113,
+            113
+          ],
+          [
+            116,
+            116
+          ],
+          [
+            119,
+            119
+          ],
+          [
+            122,
+            122
+          ],
+          [
+            125,
+            125
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            11,
+            17
+          ],
+          [
+            28,
+            32
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            13,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            43,
+            47
+          ],
+          [
+            53,
+            53
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            12,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            41,
+            47
+          ],
+          [
+            58,
+            62
+          ],
+          [
+            73,
+            77
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            12,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            41,
+            47
+          ],
+          [
+            58,
+            62
+          ],
+          [
+            73,
+            77
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            13,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            35,
+            35
+          ],
+          [
+            43,
+            50
+          ],
+          [
+            61,
+            65
+          ],
+          [
+            75,
+            80
+          ],
+          [
+            86,
+            86
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            19,
+            22
+          ],
+          [
+            35,
+            42
+          ],
+          [
+            54,
+            62
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            19,
+            22
+          ],
+          [
+            38,
+            42
+          ],
+          [
+            57,
+            62
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            8,
+            8
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            18,
+            22
+          ],
+          [
+            37,
+            42
+          ],
+          [
+            57,
+            62
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            19,
+            22
+          ],
+          [
+            36,
+            42
+          ],
+          [
+            55,
+            62
+          ]
+        ]
+      ],
+      "source_file": "free-weir-hs-table-native.catg"
+    },
+    "free-weir-hs-formula": {
+      "sha256": "0464103861ed7d4e8eed1d10b28f9736f701e2ea61756966f8c30ea1071e6a6d",
+      "resave_byte_equal": true,
+      "storage_bindings": [
+        {
+          "ordinal": 1,
+          "inlet_node_ordinal": 2,
+          "outlet_node_ordinal": 3,
+          "control_code": 16,
+          "control_index": 2,
+          "computational_operands_checked": 12,
+          "graphical_weir_rows": 1,
+          "graphical_pipe_rows": 1,
+          "graphical_sq_pairs": 3,
+          "graphical_hs_pairs": 0
+        }
+      ],
+      "graphical_reaches": {
+        "R1": [
+          1,
+          1,
+          2
+        ],
+        "R3": [
+          2,
+          3,
+          4
+        ]
+      },
+      "row_widths": [
+        125,
+        32,
+        53,
+        77,
+        86,
+        62,
+        62,
+        8
+      ],
+      "requested_names": [
+        "Weir formula"
+      ],
+      "observed_names": [
+        "Weir formula"
+      ],
+      "whole_reader_refusal": "Graphical #STORAGES feature is not characterised",
+      "header_only_derivative_refusal": "Storage needs drawdown and its flag-specific relationship definition",
+      "annotation_trimmed_derivative_refusal": null,
+      "active_operands_difference": null,
+      "row_token_spans": [
+        [
+          [
+            1,
+            1
+          ],
+          [
+            8,
+            8
+          ],
+          [
+            10,
+            13
+          ],
+          [
+            15,
+            21
+          ],
+          [
+            35,
+            35
+          ],
+          [
+            41,
+            41
+          ],
+          [
+            51,
+            56
+          ],
+          [
+            66,
+            71
+          ],
+          [
+            82,
+            86
+          ],
+          [
+            89,
+            89
+          ],
+          [
+            99,
+            104
+          ],
+          [
+            110,
+            110
+          ],
+          [
+            113,
+            113
+          ],
+          [
+            116,
+            116
+          ],
+          [
+            119,
+            119
+          ],
+          [
+            122,
+            122
+          ],
+          [
+            125,
+            125
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            11,
+            17
+          ],
+          [
+            28,
+            32
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            13,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            43,
+            47
+          ],
+          [
+            53,
+            53
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            12,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            41,
+            47
+          ],
+          [
+            58,
+            62
+          ],
+          [
+            73,
+            77
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            13,
+            17
+          ],
+          [
+            28,
+            32
+          ],
+          [
+            35,
+            35
+          ],
+          [
+            43,
+            50
+          ],
+          [
+            61,
+            65
+          ],
+          [
+            75,
+            80
+          ],
+          [
+            86,
+            86
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            19,
+            22
+          ],
+          [
+            35,
+            42
+          ],
+          [
+            54,
+            62
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            19,
+            22
+          ],
+          [
+            38,
+            42
+          ],
+          [
+            57,
+            62
+          ]
+        ],
+        [
+          [
+            1,
+            1
+          ],
+          [
+            8,
+            8
+          ]
+        ]
+      ],
+      "source_file": "free-weir-hs-formula-native.catg"
+    }
+  }
+}
