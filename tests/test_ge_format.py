@@ -116,3 +116,61 @@ def test_background_explicit_profiles() -> None:
         background_record(GeProfile.GE_652_TT)
     with pytest.raises(ValueError, match="requires"):
         background_record(GeProfile.GE_645_TF, ref)
+
+
+def test_ordered_renderer_integration() -> None:
+    from dataclasses import replace
+
+    from pyromb.models.rorb import OrderedControl, OrderedNode, OrderedReach, render_ordered_catg
+
+    controls = (OrderedControl(1, Decimal("1.250")), OrderedControl(7, physical_print="Outlet"))
+    nodes = (
+        OrderedNode(1, "A", 10.0, 10.0, 2, True, False, Decimal("2.5")),
+        OrderedNode(2, "B", 10.0, 10.0, 0, False, True),
+    )
+    reaches = (OrderedReach(1, "R", 1, 2, 10.0, 10.0, Decimal("1.250")),)
+
+    def render(current_nodes=nodes, *, profile=GeProfile.GE_645_TF):
+        return render_ordered_catg(
+            "Coincident", controls, (Decimal("2.5"),), (Decimal(0),),
+            explicit_reach_types=True, nodes=current_nodes, reaches=reaches, profile=profile,
+        )
+
+    output = render()
+    assert output == render()
+    assert output.startswith("Coincident\nC RORB_GE 6.45\n")
+    assert "\nC Coincident\n" in output
+    assert "1,1,1.250,-99" in output
+    assert "2.500000" in output
+    assert "nan" not in output.lower()
+    with pytest.raises(ValueError, match="Duplicate node"):
+        render((nodes[0], replace(nodes[1], name="a")))
+    with pytest.raises(ValueError, match="annotated"):
+        render(profile=GeProfile.GE_652_TF)
+
+
+def test_repeated_graphics_build_does_not_normalize_input_twice() -> None:
+    from pyromb.models.rorb import GraphicsBlock
+
+    drawing = GraphicsBlock()
+    drawing._nodeVector = [
+        dict(id=1, x=0.0, y=0.0, icon=1.0, basin=1, end=0, ds=2, name=" A",
+             area=Decimal("1.5"), fi=Decimal(0), print=0, excess=0, comment=0),
+        dict(id=2, x=2.0, y=0.0, icon=1.0, basin=0, end=1, ds=0, name=" B",
+             area=Decimal(0), fi=Decimal(0), print=70, excess=0, comment=0),
+    ]
+    drawing._reachVector = [
+        dict(id=1, name=" ", us=1, ds=2, translation=0, type=1, print=0, length=Decimal("9.125"),
+             slope=Decimal("0.1"), npoints=2, comment=0, x=0.5, y=4.0, additional_midpoints=((1.5, 2.0),)),
+    ]
+    first = drawing.build(profile=GeProfile.GE_645_FF, preserve_aspect=True)
+    assert first == drawing.build(profile=GeProfile.GE_645_FF, preserve_aspect=True)
+    assert drawing._nodeVector[1]["x"] == 2.0
+    assert drawing._reachVector[0]["additional_midpoints"] == ((1.5, 2.0),)
+    assert drawing._reachVector[0]["length"] == Decimal("9.125")
+    assert drawing._reachVector[0]["slope"] == Decimal("0.1")
+    lines = first.splitlines()
+    reach_line = lines.index("C #REACHES") + 2
+    assert lines[reach_line].split()[-4:] == ["9.125", "0.100", "2", "0"]
+    assert lines[reach_line + 1].split()[1:] == ["13.750", "36.250"]
+    assert lines[reach_line + 2].split()[1:] == ["92.500", "47.500"]
