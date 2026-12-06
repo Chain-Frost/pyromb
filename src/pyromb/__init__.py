@@ -7,6 +7,19 @@ from .core.gis.builder import Builder
 from .core.gis.vector_layer import VectorLayer
 from .core.traveller import Traveller
 from .models import RORB, URBS, WBNM
+from .models.catg import (
+    CatgDiagnostic,
+    CatgModel,
+    CatgNode,
+    CatgOperation,
+    CatgOutput,
+    CatgPreview,
+    CatgProfile,
+    CatgReach,
+    CatgSubarea,
+    CatgUnits,
+    CatgValidationError,
+)
 
 __all__ = [
     "Catchment",
@@ -16,4 +29,15 @@ __all__ = [
     "RORB",
     "WBNM",
     "URBS",
+    "CatgDiagnostic",
+    "CatgModel",
+    "CatgNode",
+    "CatgOperation",
+    "CatgOutput",
+    "CatgPreview",
+    "CatgProfile",
+    "CatgReach",
+    "CatgSubarea",
+    "CatgUnits",
+    "CatgValidationError",
 ]
