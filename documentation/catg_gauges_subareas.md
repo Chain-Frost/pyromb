@@ -9,7 +9,7 @@ not generate PAR/STM, select FIT/TEST/DESIGN, generate rainfall, or run routing.
 
 | Profile | Gauging and ordinary outputs | Diagnostics | Areas and FI |
 | --- | --- | --- | --- |
-| GE 002, implicit natural, headless | Intermediate/terminal 7; interior 7.1/7.2; terminal 7.1 | 11 first source with one ordinary print; 12 added source, 14 join, 15 reach | Ordered code 1/2/11/12 sources; flag 0, all fractions zero |
+| GE 002, headless | Intermediate/terminal 7; interior 7.2; interior/terminal 7.1 with natural reaches | 11 first source with one ordinary print; 12 added source, 14 join, 15 reach | Ordered code 1/2/11/12 sources; flag 0, all fractions zero |
 | GE 6.45, non-annotated, explicit natural | Ordinary 7, including multiple named non-source graphical nodes and distinct reach lengths | Not admitted | Ordered code 1/2, graphical areas/FI; flag 1 table or explicit flag 0 with all-zero fractions |
 | GE 6.45 F F / GE 6.52 T F or T T | Pending #16 annotated node/control/print bindings, actual/dummy graphical flags and unprinted-outlet profiles | Separate annotated-profile work | Raw rainfall-excess flag 1 requires GE 6.52; not silently ignored |
 
@@ -146,3 +146,19 @@ tests graphical and computational correspondence separately; it does not
 claim a new native wet result. For local native qualification, use these
 public synthetic authoring functions and the existing `#18` custody/run
 protocol. Do not run native executables on hosted CI.
+
+### Actual gauges and reach types
+
+GE 002 authoring supports actual stations (7.1) with natural reaches under
+header 1 or header 0. The [retained CMD 6.44 TEST witness](https://github.com/Chain-Frost/pyrorb/tree/73728dbc2ec96e5c7d5437018b44ceff8c787142/tests/fixtures/rorb/cmd644-gauging/translated-branch-observed)
+has header 0, five explicitly typed natural reaches and three actual stations.
+The pinned PyRORB reader at
+[32f97b3](https://github.com/Chain-Frost/pyrorb/blob/32f97b36962e9e739c6bbe3f1013079b7d8448da/src/pyrorb/rorb_codec.py#L1283-L1286)
+admits 7.1 only under header 1 in GE 002. Reading the evidenced header 0 form
+requires a separate consumer extension.
+
+The typed and ordered writers reject 7.1 with non-natural reaches pending
+evidence for that GE 002 combination. Mixed reaches with a deliberately chosen
+interior dummy station (7.2) remain supported. The station code is preserved,
+and the order and identities of sources, reaches and ISA boundaries are
+independent of this validation.

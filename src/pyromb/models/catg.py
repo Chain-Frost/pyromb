@@ -735,6 +735,7 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
         _fail("reach_header", "Homogeneous reach header disagrees with a physical reach type")
     if mode != 0 and any(area.impervious_fraction != 0 for area in areas.values()):
         _fail("reach_header", "Homogeneous headers do not yet admit per-source FI tables", unsupported=True)
+    natural_reaches = all(reach.reach_type is ReachType.NATURAL for reach in reaches.values())
     area_free = not areas
     recovery_ordinal = _diversion_recovery(model)
     if area_free and (not model.operations or not isinstance(model.operations[0], CatgOperation) or model.operations[0].code != 9):
@@ -773,6 +774,9 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                   unsupported=True)
         if modern and code in (11, 12, 14, 15, "7.1", "7.2"):
             _fail(location, f"Unsupported native code {code!r} for this graphical profile", unsupported=True)
+        if code == "7.1" and not natural_reaches:
+            _fail(location, "Actual station code 7.1 requires natural reaches in GE 002; "
+                  "authoring with non-natural reaches lacks native evidence", unsupported=True)
         if code == 11 and ordinal != 1:
             _fail(location, "Code 11 is characterised only as the first source", unsupported=True)
         is_output = code in (7, "7.1", "7.2")

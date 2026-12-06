@@ -272,6 +272,7 @@ class VectorBlock():
         ):
             raise ValueError("Area-free ordered controls require the prescribed-only headless profile")
         mode = _reach_header(explicit_reach_types, reach_header)
+        natural_reaches = all(record.reach_type is ReachType.NATURAL for record in controls)
         lines = [str(mode)]
         running = False
         sources = 0
@@ -284,6 +285,9 @@ class VectorBlock():
                 raise ValueError(f"Unsupported ordered RORB control code {code!r}")
             if explicit_reach_types and code in (11, 12, 14, 15, "7.1", "7.2"):
                 raise ValueError(f"Control {code} requires an evidenced implicit natural graphical profile")
+            if code == "7.1" and not natural_reaches:
+                raise ValueError("Actual station code 7.1 requires natural reaches in GE 002; "
+                                 "authoring with non-natural reaches lacks native evidence")
             if code == 11 and index != 0:
                 raise ValueError("Code 11 is characterised only as the first source")
             label = _ordered_label(record.label, f"Control {code} label")
@@ -372,6 +376,8 @@ class VectorBlock():
         ):
             raise ValueError("Ordered control/source/print counts are inconsistent")
         if area_free:
+            if impervious_table not in (None, "none"):
+                raise ValueError("Area-free ordered controls cannot carry a per-source impervious table")
             return "\n".join((*lines, "0")) + "\n"
         lines.extend(("0", resources.rorb.AREA_TABLE_HEADER.rstrip("\n")))
         area_tokens = [*(_ordered_number(a, "Source area") for a in areas_km2), "-99"]
