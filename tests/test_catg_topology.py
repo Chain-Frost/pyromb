@@ -100,6 +100,7 @@ def area_free() -> CatgModel:
 def test_area_free_channel():
     model = area_free()
     assert model.preview().source_ordinals == ()
+    assert model.render().startswith("Prescribed channel\nC RORB_GE 002\nC END RORB_GE\n1\n")
     assert model.render().endswith("7\nDownstream\n0\n")
     assert "Sub Area Data" not in model.render() and "Impervious" not in model.render()
     with pytest.raises(CatgValidationError, match="prescribed code-9"):

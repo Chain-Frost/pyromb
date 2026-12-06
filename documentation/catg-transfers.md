@@ -83,8 +83,8 @@ or multiple/nested splits remain refused.
 
 For a headless area-free channel use no subareas, begin with explicit
 concentrated flag-0 code 9, then route and print. Additional prescribed
-inlets may initialise other explicitly saved branches. The vector ends
-at code 0; no area or impervious tables and no synthetic rainfall.
+inlets may initialise other explicitly saved branches. The characterised compact header is C RORB_GE 002 followed by
+C END RORB_GE (no counted graphical sections). The vector ends at code 0; no area or impervious tables and no synthetic rainfall.
 The external STM remains explicit, with a rainfall-free DESIGN grid
 provided by the caller. Evidence #351/#376; the reservoir/storage
 composition uses E's storage contracts rather than a second storage writer.

@@ -680,6 +680,9 @@ def render_ordered_catg(
         raise ValueError("Nonempty graphical transfer records are not characterised")
     vector = VectorBlock().build_ordered(controls, areas_km2, impervious_fractions,
                                          explicit_reach_types=explicit_reach_types)
+    if not areas_km2 and not nodes and not reaches and not explicit_reach_types:
+        # The characterised prescribed-only source has the compact empty header.
+        return f"{title}\nC RORB_GE 002\nC END RORB_GE\n" + vector
     if not nodes and not reaches and not explicit_reach_types:
         return (
             f"{title}\nC RORB_GE 002\nC #NODES\nC 0\nC #REACHES\nC 0\n"

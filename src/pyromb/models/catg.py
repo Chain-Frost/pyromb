@@ -15,7 +15,7 @@ from typing import Literal, NoReturn, TypeVar, cast
 
 from ..core.attributes.reach import ReachType
 from .catg_transfers import (
-    CatgDiversionPaths, CatgPrescribedAsset, CatgStoredHydrograph, CatgTransfer, CatgTransferBinding,
+    CatgPrescribedAsset, CatgStoredHydrograph, CatgTransfer, CatgTransferBinding,
 )
 from .rorb import OrderedControl, OrderedNode, OrderedReach, render_ordered_catg
 
