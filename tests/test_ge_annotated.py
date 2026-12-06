@@ -211,3 +211,64 @@ def test_terminal_actual_graphical_source_binding(drawing_label: str | None) -> 
         with pytest.raises(codec.RorbFormatError, match="Uncharacterised numerical control code 7.1"):
             codec.parse_catg(data.encode("ascii"))
     assert codec.parse_catg(converted.render().encode("ascii")).model.print_locations[0].label == "Design Outlet"
+
+
+@pytest.mark.parametrize("profile", [CatgProfile.GE_652_TF, CatgProfile.GE_652_TT])
+def test_authored_unprinted_outlet_preserves_wet_routing(profile: CatgProfile, tmp_path: Path) -> None:
+    import os
+
+    codec = pytest.importorskip("pyrorb.rorb_codec")
+    from pyrorb.engine_execution import run_engine_project
+    from pyrorb.engine_types import EngineSelection
+    from pyrorb.project_json import EmbeddedRun, Project, write_project
+    from pyrorb.rorb_model import RunModel, from_json
+
+    donor = os.environ.get("PYROMB_NATIVE_DONOR_DIR")
+    if donor is None:
+        pytest.skip("Pinned PyRORB consumer checkout is required for the synthetic storm")
+    example = Path(donor).parents[1] / "examples" / "synthetic-run.json"
+    template = from_json(example.read_text(encoding="utf-8"))
+    assert isinstance(template, RunModel)
+    base = model_for(profile)
+    base = replace(base, subareas=tuple(replace(a, raw_excess=False) for a in base.subareas),
+                   terminal_excess=7 if profile is CatgProfile.GE_652_TF else 0)
+    omitted = replace(base, operations=base.operations[:-1], unprinted_outlet=True)
+    results = []
+    for label, authored in (("full", base), ("omitted", omitted)):
+        catchment = codec.parse_catg(authored.render().encode("ascii")).model
+        storm = replace(template.storm, timestep_hours=D("0.1"), calculation_increments=120,
+                        subarea_ids=tuple(a.identifier for a in catchment.subareas),
+                        depths_mm=(D(20), D(37)))
+        project = tmp_path / f"{label}.json"
+        write_project(project, Project(label, "explicit", EmbeddedRun(RunModel(template.parameters, catchment, storm))))
+        result = run_engine_project(project, selection=EngineSelection.for_engine("python-cmd"))
+        assert result.status == "computed_unvalidated", result.diagnostics
+        assert result.native_parity_status == "not_assessed"
+        assert len(result.physical_time_hours) == 121
+        results.append(result)
+    printed, unprinted = results
+    assert unprinted.requested_print_ids == ("print_1",)
+    assert unprinted.hydrographs == printed.hydrographs[:1]
+    assert max(unprinted.hydrographs[0].discharge_m3_s) > 0
+    assert printed.hydrographs[0].discharge_m3_s != printed.hydrographs[1].discharge_m3_s
+    assert unprinted.physical_time_hours == printed.physical_time_hours
+    assert unprinted.python_diagnostics is not None
+    assert unprinted.python_diagnostics["unprinted_outlet_m3_s"] == printed.hydrographs[1].discharge_m3_s
+    assert unprinted.python_diagnostics["unprinted_outlet_node"] == 4
+
+
+def test_authored_raw_excess_selection_follows_computational_source_order() -> None:
+    codec = pytest.importorskip("pyrorb.rorb_codec")
+    base = model_for(CatgProfile.GE_652_TF)
+    selected = replace(base, subareas=tuple(replace(a, raw_excess=True) for a in reversed(base.subareas)))
+    parsed = codec.parse_catg(selected.render().encode("ascii"))
+    assert parsed.model.raw_excess_subarea_ids == ("area_1", "area_2")
+    assert [s.field for s in parsed.source_map if s.field.endswith("_raw_excess_flag")] == [
+        "area_1_raw_excess_flag", "area_2_raw_excess_flag",
+    ]
+    ordinary = replace(base, subareas=tuple(replace(a, raw_excess=False) for a in base.subareas),
+                       terminal_excess=7)
+    plain = codec.parse_catg(ordinary.render().encode("ascii")).model
+    assert parsed.model.controls == plain.controls
+    assert parsed.model.print_locations == plain.print_locations
+    assert not plain.raw_excess_subarea_ids

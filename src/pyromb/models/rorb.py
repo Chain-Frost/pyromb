@@ -317,7 +317,7 @@ class VectorBlock():
             raise ValueError("An unprinted outlet requires explicit annotated graph binding")
         if annotated and (explicit_reach_types or mode != 1 or len(_annotated_routes) != sum(
             record.code in (1, 2, 5) for record in controls
-        ) or any(record.code not in (1, 2, 3, 4, 5, 7) for record in controls)):
+        ) or any(record.code not in (1, 2, 3, 4, 5, 7, "7.1") for record in controls)):
             raise ValueError("Annotated routes require the bounded implicit-natural ordinary control sequence")
         lines = [str(mode)]
         running = False
@@ -427,6 +427,8 @@ class VectorBlock():
         ):
             raise ValueError("Ordered control/source/print counts are inconsistent")
         if area_free:
+            if impervious_table not in (None, "none"):
+                raise ValueError("Area-free ordered controls cannot carry a per-source impervious table")
             return "\n".join((*lines, "0")) + "\n"
         lines.extend(("0", resources.rorb.AREA_TABLE_HEADER.rstrip("\n")))
         area_tokens = [*(
