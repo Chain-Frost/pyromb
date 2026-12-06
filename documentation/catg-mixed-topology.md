@@ -9,3 +9,11 @@ This candidate combines the independently qualified B, C, D, E and F topic heads
 - F: `99c5000a6c317c69e68403e1891ab2003d4134f6`
 
 It retains one ordered writer, uses the directed storage edge contract, retains station/branch source and reach IDs and extends distributed transfer membership to diagnostic reach controls. Area-free networks have no synthetic subareas or rainfall and use the compact headless GE002 profile. The tests exercise directed storage with prescribed transfer, a distributed transfer across an interstation boundary, and a prescribed-only reservoir. These are authoring/semantic witnesses, not new native observations. Nonempty graphical I/O remains explicitly unsupported pending characterisation. Do not merge or publish this candidate independently of coordinator review.
+
+## Native witness preparation (no execution)
+
+Use an explicit directory containing the six public fixture JSON files from the pinned PyRORB checkout:
+
+`python scripts/export_transfer_witnesses.py NEW_DIRECTORY --fixture-dir PYRORB_CHECKOUT/tests/fixtures`
+
+The script verifies all donor Git blob identities, wet original input SHA-256s, prescribed STM identity, and authors eleven complete bounded native input triplets into a fresh directory without overwriting. It retains wet original PAR/STM bytes; area-free parameter bytes follow the pinned test contract. The installed-reader acceptance compares full authored and original semantic run models, prescribed-series identities and inclusive clocks, and verifies deterministic file/hash manifests. Historical report hashes are links to retained evidence, not fresh results. Native Windows qualification remains separate; no executable is redistributed or executed.

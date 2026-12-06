@@ -63,4 +63,5 @@ jobs:
           python -m pip install ./consumer
           root="$PWD"
           cd "$(mktemp -d)"
-          python -m pytest -q "$root/tests/test_catg_consumer.py" "$root/tests/test_catg_transfers.py" "$root/tests/test_catg_topology.py" "$root/consumer/tests/test_rorb_ge_authoring.py" "$root/tests/test_catg_reach_consumer.py" "$root/tests/test_storage_consumer.py" "$root/tests/test_catg_mixed_topology.py"
+          export PYROMB_NATIVE_DONOR_DIR="$root/consumer/tests/fixtures"
+          python -m pytest -q "$root/tests/test_transfer_witnesses.py" "$root/tests/test_catg_consumer.py" "$root/tests/test_catg_transfers.py" "$root/tests/test_catg_topology.py" "$root/consumer/tests/test_rorb_ge_authoring.py" "$root/tests/test_catg_reach_consumer.py" "$root/tests/test_storage_consumer.py" "$root/tests/test_catg_mixed_topology.py"
