@@ -69,7 +69,7 @@ def test_mixed_storages_and_elevation_records():
         ("basin-a", "join", 5), ("basin-b", "outlet", 7)]
     rendered = model.render()
     assert "2,3780,2.3,65,-99\n" in rendered
-    assert "1,50.5,4\n0,0\n100,2\n100,3\n10000,40\n-99\n1,3\n50,-100\n51,0\n60,10000\n-99\n" in rendered
+    assert "1,50.5,4\n0,0\n100,2\n100,3\n10000,40,-99\n1,3\n50,-100\n51,0\n60,10000,-99\n" in rendered
     assert rendered == model.render()
 
 

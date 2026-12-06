@@ -188,7 +188,7 @@ class CatgStorage:
         elif isinstance(discharge, TabulatedDischarge):
             lines.append(f"1,{initial},{len(discharge.pairs)}")
             lines.extend(f"{s},{q}" for s, q in discharge.pairs)
-            lines.append("-99")
+            lines[-1] += ",-99"
         else:
             raise UnsupportedStorageError("Unsupported fixed-storage discharge relationship")
         relation = self.elevation_storage
@@ -199,5 +199,5 @@ class CatgStorage:
         elif isinstance(relation, ElevationStorageTable):
             lines.append(f"1,{len(relation.pairs)}")
             lines.extend(f"{h},{s}" for h, s in relation.pairs)
-            lines.append("-99")
+            lines[-1] += ",-99"
         return tuple(lines)
