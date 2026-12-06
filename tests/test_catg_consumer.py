@@ -181,3 +181,22 @@ def test_batch_actual_to_design_reader_preserves_source_and_site_order() -> None
     assert [p.label for p in actual_reader.print_locations] == ["", "", ""]
     assert [p.label for p in design_reader.print_locations] == ["Dummy Gauge", "Second Gauge", "Outlet"]
     assert tuple(step.print_id for step in actual_reader.controls) == tuple(step.print_id for step in design_reader.controls)
+
+
+def test_gauge_editor_seeds_match_pinned_reader() -> None:
+    import runpy
+
+    module = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/export_gauge_witnesses.py"))
+    for model in module["editor_seed_models"]().values():
+        preview = model.preview()
+        parsed = parse_catg(model.render().encode("ascii"))
+        assert tuple(step.code for step in parsed.model.controls) == tuple(op.code for op in model.operations)
+        assert [(area.area_km2, area.impervious_fraction) for area in parsed.model.subareas] == [
+            (area.area_km2, area.impervious_fraction) for area in preview.sources
+        ]
+        assert [p.label for p in parsed.model.print_locations] == [output.physical_label for output in preview.outputs]
+        node_ids = dict(preview.node_ordinals)
+        assert [span.source_text for span in parsed.source_map
+                if span.field.startswith("print_") and span.field.endswith("_graphical_node_id")] == [
+            str(node_ids[output.node_id]) for output in preview.outputs
+        ]

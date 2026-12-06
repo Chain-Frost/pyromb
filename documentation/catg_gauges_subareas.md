@@ -210,3 +210,33 @@ actual-gauge authoring while retaining the natural header-0 case and
 mixed dummy 7.2; the independent review and current consumer pin remain
 unchanged. Do not duplicate F's dispatch guard or generalise the native
 evidence to non-natural reaches.
+
+
+### Bounded graphical editor seed manifest
+
+Run from the fork checkout (with PyRomb installed, Python >=3.11):
+
+```sh
+python scripts/export_gauge_witnesses.py NEW_DIRECTORY
+```
+
+This uses the existing admitted ordinary GE6.45 writer and creates three
+deterministic synthetic seeds plus an exclusive-create `editor_manifest.json`.
+It records the SHA-256 of each seed, native source/reach/node ordinals,
+source areas/FI, computational codes, outputs and pending-branch membership.
+The five finite editor-only plans cover three actual stations, deliberate
+actual-to-design transition, mixed-FI stations, two selected raw-excess
+sources, and an intermediate-only output with an unprinted physical outlet.
+The seed with two ordinary outputs is pervious; mixed FI is isolated so that
+an uncharacterised combination is not silently treated as valid.
+
+For ROMB1-I/#18, use these only for unresolved graphical records and final
+integrated qualification; reuse existing #353/#415 evidence where it already
+answers the question. Freeze exact code revision and seed/manifest hashes;
+use a legitimate separate local Windows profile and fresh scratch copies.
+Record actual executable hash/version, open status, first accepted save,
+reopen/resave, any native refusal or title/label/order rewrite, actual
+node/reach/source/print bindings and before/after hashes. Do not regenerate
+or overwrite a retained original. These plans are not native runs, and the
+seed ordinary readback does not establish the advanced editor feature.
+No private project or native binary is included.

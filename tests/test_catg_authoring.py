@@ -496,3 +496,34 @@ def test_graphical_raw_excess_and_unprinted_terminal_fields() -> None:
         graphical_output_fields(7, source=True, outlet=False, raw_excess=True)
     with pytest.raises(ValueError, match="Terminal dummy"):
         graphical_output_fields("7.2", source=False, outlet=True)
+
+
+def test_gauge_editor_seeds_are_deterministic_and_exclusive(tmp_path: Path) -> None:
+    import hashlib
+    import json
+    import runpy
+
+    module = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/export_gauge_witnesses.py"))
+    exporter = module["export_editor_seeds"]
+    first = exporter(tmp_path / "first")
+    second = exporter(tmp_path / "second")
+    assert first.read_bytes() == second.read_bytes()
+    manifest = json.loads(first.read_text(encoding="utf-8"))
+    assert manifest["native_execution"] == "not_run"
+    assert len(manifest["seeds"]) == 3
+    assert len(manifest["cases"]) == 5
+    for seed in manifest["seeds"]:
+        data = (first.parent / seed["file"]).read_bytes()
+        assert data == (second.parent / seed["file"]).read_bytes()
+        assert hashlib.sha256(data).hexdigest() == seed["sha256"]
+        assert [s["id"] for s in seed["sources"]] == ["alpha", "beta", "gamma", "delta"]
+        assert [s["area_km2"] for s in seed["sources"]] == ["3", "5", "7", "11"]
+    pervious, mixed, raw = manifest["seeds"]
+    assert [s["fi"] for s in mixed["sources"]] == ["0", "0.25", "0.1", "0"]
+    assert [o["output_id"] for o in pervious["outputs"]] == ["upper-gauge", "lower-gauge", "outlet"]
+    assert pervious["outputs"][1]["source_ids"] == ["beta", "gamma"]
+    assert [o["output_id"] for o in raw["outputs"]] == ["upper-gauge", "outlet"]
+    before = first.read_bytes()
+    with pytest.raises(FileExistsError):
+        exporter(first.parent)
+    assert first.read_bytes() == before
