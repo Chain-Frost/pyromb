@@ -33,7 +33,7 @@ def parametric() -> CatgStorage:
 
 def tabulated() -> CatgStorage:
     return CatgStorage("basin-b", "Detention B", TabulatedDischarge(
-        ((D(0), D(0)), (D(100), D(2)), (D(100), D(3)), (D(10000), D(40))))
+        ((D(0), D(0)), (D(100), D(2)), (D(100), D(3)), (D(10000), D(40)))))
 
 
 @pytest.mark.parametrize("code", [6, 16])
