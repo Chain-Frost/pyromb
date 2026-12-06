@@ -122,7 +122,8 @@ def test_composite_edit_identity_and_export(tmp_path: Path) -> None:
     assert model.render().encode("ascii") == before
 
 
-def test_composite_effective_fields_with_canonical_reader() -> None:
+@pytest.mark.parametrize("use_dummy", [False, True], ids=["mixed-actual", "mixed-dummy"])
+def test_composite_effective_fields_with_canonical_reader(use_dummy: bool) -> None:
     pytest.importorskip("pyrorb.rorb_codec")
     from pyrorb.rorb_codec import original_bytes, parse_catg
 
@@ -130,36 +131,38 @@ def test_composite_effective_fields_with_canonical_reader() -> None:
     edited = model.convert_actual_to_dummy("gauge", "Gauge").replace_element(
         replace(model.subareas[1], area_km2=D("1.75")),
     )
-    for draft, gauge_code, gauge_label, second_area in (
-        (model, "7.1", "", D("1.5")),
-        (edited, "7.2", "Gauge", D("1.75")),
-    ):
-        data = draft.render().encode("ascii")
-        document = parse_catg(data)
-        assert original_bytes(document) == data
-        actual = document.model
-        assert [c.code for c in actual.controls] == [1, 19, 16, 18, 5, gauge_code, 2, 7]
-        assert [(a.area_km2, a.impervious_fraction) for a in actual.subareas] == [
-            (D("2.75"), D(0)), (second_area, D(0)),
-        ]
-        assert [(r.length_km, int(r.reach_type), r.slope_percent) for r in actual.reaches] == [
-            (D("0.65"), 1, None), (D("0.7"), 2, D("0.15")), (D("1.4"), 4, None),
-        ]
-        assert [p.label for p in actual.print_locations] == [gauge_label, "Outlet"]
-        assert actual.controls[0].subarea_id == "area_1"
-        assert actual.controls[6].subarea_id == "area_2"
-        assert [actual.controls[i].reach_id for i in (0, 4, 6)] == [
-            "reach_1", "reach_2", "reach_3",
-        ]
-        transfer = actual.controls[1]
-        assert transfer.channel_io_type == 1 and transfer.channel_io_reaches == 0
-        assert transfer.channel_io_id == 0 and not transfer.reuse_channel_io
-        assert not transfer.requires_prescribed_hydrograph
-        assert tuple(getattr(transfer.channel_io_formula, n) for n in ("a", "b", "c", "d")) == (
-            D("0.1"), D(2), D("0.7"), D("1.3"),
-        )
-        storage, = actual.storages
-        assert storage.label == "Basin"
-        assert (storage.ks, storage.ms) == (D("2.25"), D("0.8"))
-        assert actual.controls[2].storage_id == storage.identifier
-        assert actual.controls[3].translation_increments == -2
+    # Keep the mixed actual-gauge reader refusal visible, while independently
+    # checking every effective operand in the edited dummy-gauge case.
+    draft, gauge_code, gauge_label, second_area = (
+        (edited, "7.2", "Gauge", D("1.75")) if use_dummy
+        else (model, "7.1", "", D("1.5"))
+    )
+    data = draft.render().encode("ascii")
+    document = parse_catg(data)
+    assert original_bytes(document) == data
+    actual = document.model
+    assert [c.code for c in actual.controls] == [1, 19, 16, 18, 5, gauge_code, 2, 7]
+    assert [(a.area_km2, a.impervious_fraction) for a in actual.subareas] == [
+        (D("2.75"), D(0)), (second_area, D(0)),
+    ]
+    assert [(r.length_km, int(r.reach_type), r.slope_percent) for r in actual.reaches] == [
+        (D("0.65"), 1, None), (D("0.7"), 2, D("0.15")), (D("1.4"), 4, None),
+    ]
+    assert [p.label for p in actual.print_locations] == [gauge_label, "Outlet"]
+    assert actual.controls[0].subarea_id == "area_1"
+    assert actual.controls[6].subarea_id == "area_2"
+    assert [actual.controls[i].reach_id for i in (0, 4, 6)] == [
+        "reach_1", "reach_2", "reach_3",
+    ]
+    transfer = actual.controls[1]
+    assert transfer.channel_io_type == 1 and transfer.channel_io_reaches == 0
+    assert transfer.channel_io_id == 0 and not transfer.reuse_channel_io
+    assert not transfer.requires_prescribed_hydrograph
+    assert tuple(getattr(transfer.channel_io_formula, n) for n in ("a", "b", "c", "d")) == (
+        D("0.1"), D(2), D("0.7"), D("1.3"),
+    )
+    storage, = actual.storages
+    assert storage.label == "Basin"
+    assert (storage.ks, storage.ms) == (D("2.25"), D("0.8"))
+    assert actual.controls[2].storage_id == storage.identifier
+    assert actual.controls[3].translation_increments == -2
