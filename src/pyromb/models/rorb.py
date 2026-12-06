@@ -10,7 +10,7 @@ from decimal import Decimal
 from .. import resources
 from ..core.attributes.basin import Basin
 from ..core.attributes.confluence import Confluence
-from ..core.attributes.reach import ReachType
+from ..core.attributes.reach import Reach, ReachType
 from ..core.traveller import Traveller
 from ..core.model import Model
 
@@ -24,6 +24,9 @@ class OrderedControl:
     length_km: Decimal | None = None
     label: str = ""
     physical_print: str = ""
+    reach_type: ReachType = ReachType.NATURAL
+    slope_percent: Decimal | None = None
+    translation_increments: int | None = None
 
 
 @dataclass(frozen=True)
@@ -52,6 +55,92 @@ class OrderedReach:
     x: float
     y: float
     length_km: Decimal
+    reach_type: ReachType = ReachType.NATURAL
+    slope_percent: Decimal | None = None
+
+
+# CMD 6.44 reads a signed integer number of calculation increments.
+MAX_TRANSLATION_INCREMENTS = 16_777_216
+
+
+def native_slope_percent(slope_m_per_m: Decimal) -> Decimal:
+    """Convert an explicit m/m slope to native percent without context rounding."""
+    if not isinstance(slope_m_per_m, Decimal) or not slope_m_per_m.is_finite() or slope_m_per_m < 0:
+        raise ValueError("Reach slope must be a finite nonnegative Decimal in m/m")
+    sign, digits, exponent = slope_m_per_m.as_tuple()
+    assert isinstance(exponent, int)
+    return Decimal((sign, digits, exponent + 2))
+
+
+def _reach_header(explicit_reach_types: bool, reach_header: int | None) -> int:
+    mode = (0 if explicit_reach_types else 1) if reach_header is None else reach_header
+    if type(mode) is not int or mode not in (0, 1, 2, 3, 4):
+        raise ValueError("Reach header must be 0 (mixed) or a homogeneous type 1–4")
+    return mode
+
+
+def validate_translation_increments(value: int | None) -> int:
+    """Refuse fractional, out-of-range and native-unqualified zero shifts."""
+    if type(value) is not int or abs(value) > MAX_TRANSLATION_INCREMENTS:
+        raise ValueError("Translation requires a signed integer increment count within ±16777216")
+    if value == 0:
+        raise ValueError("Zero translation is not native-qualified; omit the control instead")
+    return value
+
+
+def _reach_operands(
+    reach_type: ReachType, length_km: Decimal | None, slope_percent: Decimal | None,
+    *, graphical: bool,
+) -> tuple[str, ...]:
+    if not isinstance(reach_type, ReachType):
+        raise ValueError("Unknown ordinary reach type; use ReachType")
+    if length_km is None:
+        raise ValueError("Route control requires a positive physical length in kilometres")
+    length = _ordered_number(length_km, "Physical reach length", places=3 if graphical else None)
+    if length_km <= 0:
+        raise ValueError("Route control requires a positive physical length in kilometres")
+    if reach_type in (ReachType.UNLINED, ReachType.LINED):
+        if slope_percent is None:
+            raise ValueError("Unlined/lined reaches require a native slope in percent")
+        if graphical and slope_percent.is_finite() and slope_percent.adjusted() > 10:
+            raise ValueError("Reach slope exceeds the native graphical field width")
+        slope = _ordered_number(slope_percent, "Native reach slope percent", places=3 if graphical else None)
+        return length, slope
+    if slope_percent is not None:
+        raise ValueError("Natural/drowned reaches do not take a native slope operand")
+    return (length,)
+
+
+def _legacy_reach(traveller: Traveller, pos: int) -> Reach | None:
+    """Only the actual outlet of the connected catchment can terminate traversal."""
+    node = traveller.getNode(pos)
+    downstream = traveller.down(pos)
+    outlet = isinstance(node, Confluence) and node.isOut and pos == traveller._catchment._out
+    if outlet:
+        if downstream != traveller._endSentinel:
+            raise ValueError(f"Outlet {node.name!r} unexpectedly has a downstream link")
+        return None
+    if downstream == traveller._endSentinel:
+        raise ValueError(f"Non-outlet node {node.name!r} has no downstream reach")
+    return traveller.getReach(pos)
+
+
+def _legacy_reach_operands(reach: Reach) -> tuple[str, ...]:
+    """Use physical GIS metres and explicit m/m slopes, not drawing coordinates."""
+    if not isinstance(reach.type, ReachType):
+        raise ValueError(f"Reach {reach.name!r} has an unknown ordinary reach type")
+    length = reach.length() / 1000
+    if not math.isfinite(length) or length <= 0 or Decimal(f"{length:.3f}") <= 0:
+        raise ValueError(f"Reach {reach.name!r} requires a positive representable length in km")
+    if not math.isfinite(reach.slope) or reach.slope < 0:
+        raise ValueError(f"Reach {reach.name!r} requires a finite nonnegative slope in m/m")
+    operands = (f"{length:.3f}",)
+    if reach.type in (ReachType.UNLINED, ReachType.LINED):
+        slope = native_slope_percent(Decimal(str(reach.slope)))
+        if slope.adjusted() > 10:
+            raise ValueError(f"Reach {reach.name!r} slope exceeds graphical field width")
+        operands += (_ordered_number(slope, "Native reach slope percent", places=3),)
+    return operands
 
 
 def _ordered_number(value: Decimal, what: str, *, places: int | None = None) -> str:
@@ -133,39 +222,65 @@ class VectorBlock():
         impervious_fractions: Sequence[Decimal],
         *,
         explicit_reach_types: bool,
+        reach_header: int | None = None,
     ) -> str:
         """Render ordered records without reconstructing their order from drawing XY."""
         if not areas_km2 or len(areas_km2) != len(impervious_fractions):
             raise ValueError("One impervious fraction is required for each ordered source area")
-        lines = ["0" if explicit_reach_types else "1"]
+        mode = _reach_header(explicit_reach_types, reach_header)
+        lines = [str(mode)]
+        running = False
         sources = 0
         reaches = 0
         prints = 0
         for record in controls:
             code = record.code
-            if type(code) is not int or code not in (1, 2, 3, 4, 5, 7):
+            if type(code) is not int or code not in (1, 2, 3, 4, 5, 7, 8, 18):
                 raise ValueError(f"Unsupported ordered RORB control code {code!r}")
             label = _ordered_label(record.label, f"Control {code} label")
+            if code not in (8, 18) and record.translation_increments is not None:
+                raise ValueError("Only controls 8/18 carry a translation increment count")
+            if code not in (1, 2, 5) and (
+                record.length_km is not None or record.slope_percent is not None
+                or record.reach_type is not ReachType.NATURAL
+            ):
+                raise ValueError(f"Control {code} cannot carry reach operands")
             if code in (1, 2, 5):
-                if record.length_km is None or record.length_km <= 0:
-                    raise ValueError(f"Control {code} requires a positive physical length in kilometres")
-                length = _ordered_number(
-                    record.length_km, "Physical reach length", places=3 if explicit_reach_types else None
+                if record.physical_print:
+                    raise ValueError(f"Control {code} cannot carry a physical print label")
+                operands = _reach_operands(
+                    record.reach_type, record.length_km, record.slope_percent,
+                    graphical=explicit_reach_types,
                 )
+                if mode and mode != record.reach_type.value:
+                    raise ValueError("Homogeneous reach header disagrees with the physical reach type")
+                if mode == 1 and code == 2 and (explicit_reach_types or reach_header is None):
+                    raise ValueError("Code 2 needs the characterised explicit-reach encoding")
+                tokens = (str(code), *((str(record.reach_type.value),) if mode == 0 else ()),
+                          *operands, "-99")
                 if explicit_reach_types:
                     if label:
                         raise ValueError(f"RORB_GE 6.45 cannot encode an independent code-{code} label")
-                    lines.append(f"{code},1,{length},-99")
+                    lines.append(",".join(tokens))
                 else:
-                    if code == 2:
-                        raise ValueError("Code 2 needs RORB_GE 6.45 explicit-reach encoding")
-                    lines.append(f"{code}, {length}, -99, {label}")
+                    lines.append(", ".join((*tokens, label)))
                 reaches += 1
                 if code in (1, 2):
                     sources += 1
+                if code == 1:
+                    running = True
+            elif code in (8, 18):
+                if explicit_reach_types:
+                    raise ValueError("Graphical translation bindings are not yet native-qualified")
+                if record.physical_print or not running:
+                    raise ValueError("Translation requires a running hydrograph and no physical print operand")
+                shift = validate_translation_increments(record.translation_increments)
+                lines.append(f"{code},{shift},-99" + (f", {label}" if label else ""))
             elif code in (3, 4):
-                if record.length_km is not None or record.physical_print:
-                    raise ValueError(f"Control {code} cannot carry reach or print operands")
+                if record.physical_print:
+                    raise ValueError(f"Control {code} cannot carry print operands")
+                if code == 3:
+                    running = False
                 lines.append(f"{code}, {label}" if label else str(code))
             else:
                 if record.length_km is not None:
@@ -191,12 +306,12 @@ class VectorBlock():
             _ordered_number(fraction, "Impervious fraction")
             if fraction > 1:
                 raise ValueError("Impervious fractions must be in [0, 1]")
-        if explicit_reach_types:
+        if explicit_reach_types and mode == 0:
             fraction_tokens = [*(str(f) for f in impervious_fractions), "-99"]
             lines.extend(("1", self._makeTable(fraction_tokens, "fi_table")))
         else:
             if any(f != 0 for f in impervious_fractions):
-                raise ValueError("RORB_GE 002 cannot encode per-source impervious fractions")
+                raise ValueError("This graphical profile/reach header cannot encode per-source impervious fractions")
             lines.append("0, -99")
         return "\n".join(lines) + "\n"
 
@@ -258,20 +373,16 @@ class VectorBlock():
             The traveller traversing this catchment.
         """
         if code[0] in (1, 2, 5):
-            try:
-                r = traveller.getReach(code[1])
-                if (r.type == ReachType.NATURAL) or (r.type == ReachType.DROWNED):
-                    ret = f"{code[0]},{r.type.value},{r.length() / 1000:.3f},-99"
-                else:
-                    ret = f"{code[0]},{r.type.value},{r.length() / 1000:.3f},{r.getSlope()},-99"
-            except:
-                ret = f"{7}\n\n{0}"
-
-        if (code[0] == 3) or (code[0] == 4):
-            ret = f"{code[0]}"
-
-        if (code[0] == 0):
-            ret = f"{7}\n\n'{0}"
+            reach = _legacy_reach(traveller, code[1])
+            if reach is None:
+                ret = "7\n\n0"
+            else:
+                operands = _legacy_reach_operands(reach)
+                ret = ",".join((str(code[0]), str(reach.type.value), *operands, "-99"))
+        elif code[0] in (3, 4):
+            ret = str(code[0])
+        else:
+            raise ValueError(f"Unexpected legacy control {code[0]!r}; terminate only at the actual outlet")
 
         self._controlVector.append(ret)
 
@@ -575,35 +686,35 @@ class GraphicsBlock():
         """
         pos = code[1]
         if code[0] in (1, 2, 5):
-            try:
-                reach = traveller.getReach(pos)
-                ep = reach.getEnd().coordinates()
-                sp = reach.getStart().coordinates()
-                x = (ep[0] - sp[0]) / 2 + sp[0]
-                y = (ep[1] - sp[1]) / 2 + sp[1]
+            reach = _legacy_reach(traveller, pos)
+            if reach is None:
+                return
+            operands = _legacy_reach_operands(reach)
+            ep = reach.getEnd().coordinates()
+            sp = reach.getStart().coordinates()
+            x = (ep[0] - sp[0]) / 2 + sp[0]
+            y = (ep[1] - sp[1]) / 2 + sp[1]
 
-                # Order according to the column order in the control vector.
-                data = {
-                    'id': f"<{reach.name}>",
-                    'name': f" {reach.name}",
-                    'us': f"<{traveller.getNode(pos).name}>",
-                    'ds': f"<{traveller.getNode(traveller.down(pos)).name}>",
-                    'translation': 0,
-                    'type': reach.type.value,
-                    'print': 0,
-                    'length': reach.length() / 1000,
-                    'slope': reach.slope,
-                    'npoints': 1,
-                    'comment': 0,
-                    'x': x,
-                    'y': y,
-                }
+            # Order according to the column order in the control vector.
+            data = {
+                'id': f"<{reach.name}>",
+                'name': f" {reach.name}",
+                'us': f"<{traveller.getNode(pos).name}>",
+                'ds': f"<{traveller.getNode(traveller.down(pos)).name}>",
+                'translation': 0,
+                'type': reach.type.value,
+                'print': 0,
+                'length': reach.length() / 1000,
+                'slope': Decimal(operands[1]) if len(operands) == 2 else reach.slope,
+                'npoints': 1,
+                'comment': 0,
+                'x': x,
+                'y': y,
+            }
 
-                self._idMap[data['id']] = next(self._reachID)
-                self._reachVector.append(data)
+            self._idMap[data['id']] = next(self._reachID)
+            self._reachVector.append(data)
 
-            except KeyError:
-                pass
 
     @staticmethod
     def _idGenerator():
@@ -641,6 +752,7 @@ def render_ordered_catg(
     explicit_reach_types: bool,
     nodes: Sequence[OrderedNode] = (),
     reaches: Sequence[OrderedReach] = (),
+    reach_header: int | None = None,
 ) -> str:
     """Public ordered RORB_GE writer, independent of GIS traversal.
 
@@ -652,7 +764,7 @@ def render_ordered_catg(
     if not title:
         raise ValueError("Catchment title cannot be empty")
     vector = VectorBlock().build_ordered(controls, areas_km2, impervious_fractions,
-                                         explicit_reach_types=explicit_reach_types)
+                                         explicit_reach_types=explicit_reach_types, reach_header=reach_header)
     if not nodes and not reaches and not explicit_reach_types:
         return (
             f"{title}\nC RORB_GE 002\nC #NODES\nC 0\nC #REACHES\nC 0\n"
@@ -673,12 +785,16 @@ def render_ordered_catg(
         )
     ):
         raise ValueError("Graphical source order, area or FI disagrees with ordered computational sources")
-    control_lengths = [control.length_km for control in controls if control.code in (1, 2, 5)]
+    route_controls = [control for control in controls if control.code in (1, 2, 5)]
     if (
-        len(control_lengths) != len(reaches)
-        or any(reach.length_km != physical for reach, physical in zip(reaches, control_lengths, strict=True))
+        len(route_controls) != len(reaches)
+        or any(
+            (reach.length_km, reach.reach_type, reach.slope_percent)
+            != (control.length_km, control.reach_type, control.slope_percent)
+            for reach, control in zip(reaches, route_controls, strict=True)
+        )
     ):
-        raise ValueError("Graphical reach order or physical length disagrees with ordered controls")
+        raise ValueError("Graphical reach order, physical length, type or slope disagrees with ordered controls")
     if sum(n.outlet for n in nodes) != 1:
         raise ValueError("Exactly one graphical outlet print 70 is supported")
     ids = {n.identifier for n in nodes}
@@ -694,9 +810,7 @@ def render_ordered_catg(
         if (reach.upstream not in ids or reach.downstream not in ids
                 or not math.isfinite(reach.x) or not math.isfinite(reach.y)):
             raise ValueError(f"Graphical reach {reach.identifier} has invalid endpoints or XY")
-        if reach.length_km <= 0:
-            raise ValueError("Graphical reach length must be positive")
-        _ordered_number(reach.length_km, "Graphical reach length", places=3)
+        _reach_operands(reach.reach_type, reach.length_km, reach.slope_percent, graphical=True)
         _ordered_graphical_name(reach.name, "Graphical reach name", 9)
     graphics = GraphicsBlock()
     graphics._nodeVector = [{
@@ -707,8 +821,9 @@ def render_ordered_catg(
     } for n in nodes]
     graphics._reachVector = [{
         "id": r.identifier, "name": _ordered_graphical_name(r.name, "Graphical reach name", 9), "us": r.upstream,
-        "ds": r.downstream, "translation": 0, "type": 1, "print": 0,
-        "length": r.length_km, "slope": 0.0, "npoints": 1, "comment": 0,
+        "ds": r.downstream, "translation": 0, "type": r.reach_type.value, "print": 0,
+        "length": r.length_km, "slope": r.slope_percent if r.slope_percent is not None else 0.0,
+        "npoints": 1, "comment": 0,
         "x": r.x, "y": r.y,
     } for r in reaches]
     return graphics.build(title=title, version="6.45" if explicit_reach_types else "002",
