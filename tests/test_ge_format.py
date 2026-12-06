@@ -5,7 +5,7 @@ from decimal import Decimal
 import pytest
 
 from pyromb.models.ge_format import (
-    GeProfile,
+    CatgProfile,
     background_record,
     checked_field,
     coordinate_records,
@@ -20,14 +20,14 @@ from pyromb.resources.rorb import GRAPHICAL_HEADER
 
 
 def test_existing_header_and_title() -> None:
-    assert graphical_header("REACH", GeProfile.GE_645_TF) == GRAPHICAL_HEADER
-    data = graphical_header("New model", GeProfile.GE_645_TF)
+    assert graphical_header("REACH", CatgProfile.GE_645) == GRAPHICAL_HEADER
+    data = graphical_header("New model", CatgProfile.GE_645)
     assert data.startswith("New model\nC RORB_GE 6.45\n")
     assert "\nC New model\n" in data
     assert "\nC REACH\n" not in data
 
 
-@pytest.mark.parametrize("value", ["", "#NODES", "C RORB_GE 002", "C END RORB_GE", "A\nB", "A\tB", "é", " A"])
+@pytest.mark.parametrize("value", ["", "#NODES", "C #NODES", "C RORB_GE 002", "C END RORB_GE", "A\nB", "A\tB", "é", " A"])
 def test_unsafe_title(value: str) -> None:
     with pytest.raises(ValueError, match="Catchment title"):
         validate_title(value)
@@ -42,6 +42,8 @@ def test_field_boundaries() -> None:
         checked_field(1000000, ">7", "id")
     with pytest.raises(ValueError, match="separator"):
         checked_field(100, ">3d", "print")
+    with pytest.raises(ValueError, match="field width"):
+        checked_field(Decimal("1e100000"), ">15.3f", "length")
     with pytest.raises(ValueError, match="finite"):
         checked_field(Decimal("NaN"), ">15.3f", "length")
 
@@ -87,15 +89,15 @@ def test_nonfinite_drawing_refused() -> None:
 
 def test_evidenced_coordinate_vectors() -> None:
     points = ((1.0, 2.0), (3.0, 4.0))
-    assert coordinate_records(points, GeProfile.GE_645_FF, ">16.3f", ">16.3f").splitlines() == [
+    assert coordinate_records(points, CatgProfile.GE_645_FF, ">16.3f", ">16.3f").splitlines() == [
         "C           1.000           3.000",
         "C           2.000           4.000",
     ]
     with pytest.raises(ValueError, match="midpoint"):
-        coordinate_records(points, GeProfile.GE_645_TF, ">16.3f", ">16.3f")
-    assert len(coordinate_records(points * 2, GeProfile.GE_652_TT, ">16.3f", ">16.3f").splitlines()) == 2
+        coordinate_records(points, CatgProfile.GE_645, ">16.3f", ">16.3f")
+    assert len(coordinate_records(points * 2, CatgProfile.GE_652_TT, ">16.3f", ">16.3f").splitlines()) == 2
     with pytest.raises(ValueError, match="midpoint"):
-        coordinate_records(points * 3, GeProfile.GE_652_TT, ">16.3f", ">16.3f")
+        coordinate_records(points * 3, CatgProfile.GE_652_TT, ">16.3f", ">16.3f")
 
 
 @pytest.mark.parametrize(
@@ -104,18 +106,18 @@ def test_evidenced_coordinate_vectors() -> None:
 )
 def test_background_paths_fail_closed(value: str) -> None:
     with pytest.raises(ValueError, match="[Bb]ackground"):
-        background_record(GeProfile.GE_652_TT, value)
+        background_record(CatgProfile.GE_652_TT, value)
 
 
 def test_background_explicit_profiles() -> None:
     ref = r"Z:\Authored test\map.wmf"
-    assert background_record(GeProfile.GE_652_TT, ref) == f"C  T  T {ref}\n"
-    assert background_record(GeProfile.GE_645_FF) == "C  F  F\n"
-    assert graphical_header("Model", GeProfile.GE_652_TT, reference=ref).count(ref) == 1
+    assert background_record(CatgProfile.GE_652_TT, ref) == f"C  T  T {ref}\n"
+    assert background_record(CatgProfile.GE_645_FF) == "C  F  F\n"
+    assert graphical_header("Model", CatgProfile.GE_652_TT, reference=ref).count(ref) == 1
     with pytest.raises(ValueError, match="requires"):
-        background_record(GeProfile.GE_652_TT)
+        background_record(CatgProfile.GE_652_TT)
     with pytest.raises(ValueError, match="requires"):
-        background_record(GeProfile.GE_645_TF, ref)
+        background_record(CatgProfile.GE_645, ref)
 
 
 def test_ordered_renderer_integration() -> None:
@@ -130,7 +132,7 @@ def test_ordered_renderer_integration() -> None:
     )
     reaches = (OrderedReach(1, "R", 1, 2, 10.0, 10.0, Decimal("1.250")),)
 
-    def render(current_nodes=nodes, *, profile=GeProfile.GE_645_TF):
+    def render(current_nodes=nodes, *, profile=CatgProfile.GE_645):
         return render_ordered_catg(
             "Coincident", controls, (Decimal("2.5"),), (Decimal(0),),
             explicit_reach_types=True, nodes=current_nodes, reaches=reaches, profile=profile,
@@ -146,7 +148,7 @@ def test_ordered_renderer_integration() -> None:
     with pytest.raises(ValueError, match="Duplicate node"):
         render((nodes[0], replace(nodes[1], name="a")))
     with pytest.raises(ValueError, match="annotated"):
-        render(profile=GeProfile.GE_652_TF)
+        render(profile=CatgProfile.GE_652_TF)
 
 
 def test_repeated_graphics_build_does_not_normalize_input_twice() -> None:
@@ -163,8 +165,8 @@ def test_repeated_graphics_build_does_not_normalize_input_twice() -> None:
         dict(id=1, name=" ", us=1, ds=2, translation=0, type=1, print=0, length=Decimal("9.125"),
              slope=Decimal("0.1"), npoints=2, comment=0, x=0.5, y=4.0, additional_midpoints=((1.5, 2.0),)),
     ]
-    first = drawing.build(profile=GeProfile.GE_645_FF, preserve_aspect=True)
-    assert first == drawing.build(profile=GeProfile.GE_645_FF, preserve_aspect=True)
+    first = drawing.build(profile=CatgProfile.GE_645_FF, preserve_aspect=True)
+    assert first == drawing.build(profile=CatgProfile.GE_645_FF, preserve_aspect=True)
     assert drawing._nodeVector[1]["x"] == 2.0
     assert drawing._reachVector[0]["additional_midpoints"] == ((1.5, 2.0),)
     assert drawing._reachVector[0]["length"] == Decimal("9.125")
@@ -174,3 +176,12 @@ def test_repeated_graphics_build_does_not_normalize_input_twice() -> None:
     assert lines[reach_line].split()[-4:] == ["9.125", "0.100", "2", "0"]
     assert lines[reach_line + 1].split()[1:] == ["13.750", "36.250"]
     assert lines[reach_line + 2].split()[1:] == ["92.500", "47.500"]
+
+
+def test_single_public_profile_enum() -> None:
+    from pyromb.models.catg import CatgProfile as AuthoringProfile
+
+    assert AuthoringProfile is CatgProfile
+    assert CatgProfile.GE_645.value == "6.45"
+    assert CatgProfile.GE_002.value == "002"
+    assert CatgProfile.GE_645_FF.requires_annotated_controls

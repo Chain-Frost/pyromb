@@ -15,7 +15,7 @@ from ..core.attributes.reach import ReachType
 from ..core.traveller import Traveller
 from ..core.model import Model
 from .ge_format import (
-    GeProfile,
+    CatgProfile,
     checked_field,
     coordinate_records,
     fixed_record,
@@ -70,8 +70,12 @@ class OrderedReach:
 def _ordered_number(value: Decimal, what: str, *, places: int | None = None) -> str:
     if not isinstance(value, Decimal) or not value.is_finite() or value < 0:
         raise ValueError(f"{what} must be a finite nonnegative Decimal")
-    if places is not None and value != value.quantize(Decimal(1).scaleb(-places)):
-        raise ValueError(f"{what} cannot fit the RORB_GE graphical {places}-decimal field")
+    if places is not None and value:
+        _, digits, exponent = value.as_tuple()
+        if isinstance(exponent, int) and exponent < -places:
+            extra = -places - exponent
+            if extra > len(digits) or any(digits[-extra:]):
+                raise ValueError(f"{what} cannot fit the RORB_GE graphical {places}-decimal field")
     return str(value)
 
 
@@ -160,6 +164,8 @@ class VectorBlock():
             if code in (1, 2, 5):
                 if record.length_km is None or record.length_km <= 0:
                     raise ValueError(f"Control {code} requires a positive physical length in kilometres")
+                if explicit_reach_types:
+                    checked_field(record.length_km, self._formattingOptions["reach"]["length"], "Physical reach length")
                 length = _ordered_number(
                     record.length_km, "Physical reach length", places=3 if explicit_reach_types else None
                 )
@@ -182,7 +188,7 @@ class VectorBlock():
                 if record.length_km is not None:
                     raise ValueError("Control 7 cannot carry a reach")
                 physical = _ordered_label(record.physical_print, "Physical print-location label")
-                if physical == "0" or physical.startswith(("C ", "C\t")):
+                if physical in ("0", "C") or physical.startswith(("C ", "C\t")):
                     raise ValueError("The physical print-location record cannot be a zero terminator or comment")
                 lines.extend((f"7, {label}" if label else "7", physical))
                 prints += 1
@@ -423,7 +429,7 @@ class GraphicsBlock():
         title: str = "REACH",
         version: str | None = None,
         preserve_aspect: bool = False,
-        profile: GeProfile | None = None,
+        profile: CatgProfile | None = None,
         background_reference: str | None = None,
     ) -> str:
         """Build a fresh graphical block without mutating the raw drawing.
@@ -434,9 +440,9 @@ class GraphicsBlock():
         """
         if profile is None:
             if version is None or version == "6.45":
-                profile = GeProfile.GE_645_TF
+                profile = CatgProfile.GE_645
             elif version == "002":
-                profile = GeProfile.LEGACY_002
+                profile = CatgProfile.GE_002
             else:
                 raise ValueError(f"Unknown graphical export version {version!r}")
         elif version is not None and version != profile.version:
@@ -490,7 +496,7 @@ class GraphicsBlock():
             parts.extend((fixed_record(row, schema, section="node"), "\nC\n"))
         return "".join(parts)
 
-    def _generateReachString(self, profile: GeProfile = GeProfile.GE_645_TF) -> str:
+    def _generateReachString(self, profile: CatgProfile = CatgProfile.GE_645) -> str:
         """Format checked reach rows and the corresponding X/Y continuation records."""
         formatting = self._formattingOptions["reach"]
         schema = {name: spec for name, spec in formatting.items() if name not in ("x", "y")}
@@ -641,7 +647,7 @@ def render_ordered_catg(
     explicit_reach_types: bool,
     nodes: Sequence[OrderedNode] = (),
     reaches: Sequence[OrderedReach] = (),
-    profile: GeProfile | None = None,
+    profile: CatgProfile | None = None,
 ) -> str:
     """Public ordered RORB_GE writer, independent of GIS traversal.
 
@@ -651,14 +657,16 @@ def render_ordered_catg(
     """
     title = validate_title(_ordered_label(title, "Catchment title"))
     if profile is None:
-        profile = GeProfile.GE_645_TF if explicit_reach_types else GeProfile.LEGACY_002
+        profile = CatgProfile.GE_645 if explicit_reach_types else CatgProfile.GE_002
+    if not isinstance(profile, CatgProfile):
+        raise ValueError("Unknown graphical profile")
     if profile.requires_annotated_controls:
         raise ValueError(f"{profile.value} requires the typed annotated computational binding; not yet supported")
-    if profile is GeProfile.LEGACY_002 and explicit_reach_types:
+    if profile is CatgProfile.GE_002 and explicit_reach_types:
         raise ValueError("GE 002 ordered authoring does not support explicit reach types")
     vector = VectorBlock().build_ordered(controls, areas_km2, impervious_fractions,
                                          explicit_reach_types=explicit_reach_types)
-    if not nodes and not reaches and profile is GeProfile.LEGACY_002:
+    if not nodes and not reaches and profile is CatgProfile.GE_002:
         return (
             f"{title}\nC RORB_GE 002\nC #NODES\nC 0\nC #REACHES\nC 0\n"
             "C #STORAGES\nC 0\nC #INFLOW/OUTFLOW\nC 0\nC END RORB_GE\nC\n" + vector

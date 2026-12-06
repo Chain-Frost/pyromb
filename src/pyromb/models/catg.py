@@ -9,20 +9,14 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, replace
 from decimal import Decimal, DecimalException
-from enum import StrEnum
 from fractions import Fraction
 from pathlib import Path
 from typing import Literal, NoReturn, TypeVar
 
 from ..core.attributes.reach import ReachType
+from .ge_format import CatgProfile
 from .rorb import OrderedControl, OrderedNode, OrderedReach, render_ordered_catg
 
-
-class CatgProfile(StrEnum):
-    """Bounded native encodings, not numerical-engine acceptance claims."""
-
-    GE_002 = "002"
-    GE_645 = "6.45"
 
 
 @dataclass(frozen=True, slots=True)
@@ -337,7 +331,7 @@ def _element_kind(element: CatgElement) -> ElementKind:
 def _graph(
     model: CatgModel,
 ) -> tuple[dict[str, CatgNode], dict[str, CatgReach], dict[str, CatgSubarea], dict[str, CatgReach], str]:
-    if not isinstance(model.profile, CatgProfile):
+    if not isinstance(model.profile, CatgProfile) or model.profile not in (CatgProfile.GE_002, CatgProfile.GE_645):
         _fail("profile", f"Unsupported native profile {model.profile!r}; use GE_002 or GE_645", unsupported=True)
     if model.units != CatgUnits():
         _fail("units", "Use km, km2, m/m and impervious fraction; convert other units explicitly")
@@ -513,26 +507,6 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                          reach.x, reach.y, reach.length_km)
             for i, reach in enumerate(ordered_reaches, 1)
         )
-        # Transitional guards for the existing fixed-width writer; #16 owns
-        # moving these to the common checked graphical formatting path.
-        for record in node_records:
-            if record.area_km2.adjusted() > 25 or len(format(record.area_km2, ".6f")) > 33:
-                _fail(f"node {record.identifier}", "Area exceeds native graphical field width", unsupported=True)
-        for reach_record in reach_records:
-            if reach_record.length_km.adjusted() > 10 or len(format(reach_record.length_km, ".3f")) > 15:
-                _fail(f"reach {reach_record.identifier}", "Length exceeds native graphical field width",
-                      unsupported=True)
-        xs = [node.x for node in node_records]
-        ys = [node.y for node in node_records]
-        extent = max(max(xs) - min(xs), max(ys) - min(ys))
-        if not math.isfinite(extent) or extent <= 0:
-            _fail("drawing", "GE 6.45 requires a finite nondegenerate schematic extent")
-        for record in (*node_records, *reach_records):
-            for value, origin in ((record.x, min(xs)), (record.y, min(ys))):
-                normalized = (value - origin) / extent * 90.0 + 2.5
-                if not math.isfinite(normalized) or len(format(normalized, ".3f")) > 15:
-                    _fail("drawing", "Normalized schematic coordinate exceeds native field width",
-                          unsupported=True)
     preview = CatgPreview(
         model.profile, tuple(controls), tuple(ordered_sources),
         tuple((area.identifier, i) for i, area in enumerate(ordered_sources, 1)),
@@ -544,7 +518,7 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
             model.title, preview.controls,
             tuple(area.area_km2 for area in preview.sources),
             tuple(area.impervious_fraction for area in preview.sources),
-            explicit_reach_types=modern, nodes=preview.nodes, reaches=preview.reaches,
+            explicit_reach_types=modern, nodes=preview.nodes, reaches=preview.reaches, profile=model.profile,
         )
     except (ValueError, DecimalException, OverflowError) as exc:
         raise CatgValidationError(CatgDiagnostic("unsupported", "native encoding", str(exc))) from exc

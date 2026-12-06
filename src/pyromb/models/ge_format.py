@@ -11,7 +11,7 @@ import math
 import re
 from collections.abc import Mapping, Sequence
 from decimal import Decimal
-from enum import Enum
+from enum import StrEnum
 from pathlib import PureWindowsPath
 
 from ..resources import rorb
@@ -20,11 +20,11 @@ Point = tuple[float, float]
 Field = str | int | float | Decimal
 
 
-class GeProfile(str, Enum):
+class CatgProfile(StrEnum):
     """Explicit graphical header and background-record variant."""
 
-    LEGACY_002 = "002"
-    GE_645_TF = "6.45/T F"
+    GE_002 = "002"
+    GE_645 = "6.45"
     GE_645_FF = "6.45/F F"
     GE_652_TF = "6.52/T F"
     GE_652_TT = "6.52/T T"
@@ -42,16 +42,16 @@ class GeProfile(str, Enum):
     @property
     def max_midpoints(self) -> int:
         """Return the bounded coordinate continuation count, not the GUI limit."""
-        if self is GeProfile.GE_652_TT:
+        if self is CatgProfile.GE_652_TT:
             return 5
-        if self is GeProfile.GE_645_FF:
+        if self is CatgProfile.GE_645_FF:
             return 2
         return 1
 
     @property
     def requires_annotated_controls(self) -> bool:
         """Identify profiles needing explicit native computation bindings."""
-        return self in (GeProfile.GE_645_FF, GeProfile.GE_652_TF, GeProfile.GE_652_TT)
+        return self in (CatgProfile.GE_645_FF, CatgProfile.GE_652_TF, CatgProfile.GE_652_TT)
 
 
 def validate_text(value: str, what: str, *, maximum: int | None = None) -> str:
@@ -69,7 +69,7 @@ def validate_text(value: str, what: str, *, maximum: int | None = None) -> str:
 def validate_title(title: str) -> str:
     """Reject empty titles and text that could impersonate a graphical section."""
     validate_text(title, "Catchment title")
-    if not title or title.startswith(("#", "C RORB_GE", "C END RORB_GE")):
+    if not title or title.startswith(("#", "C #", "C RORB_GE", "C END RORB_GE")):
         raise ValueError("Catchment title is empty or resembles a reserved graphical record")
     return title
 
@@ -96,7 +96,7 @@ def validate_unique_names(names: Sequence[str], what: str) -> None:
 
 def checked_field(value: Field, spec: str, what: str) -> str:
     """Format one existing schema field, reserving a separator and exact width."""
-    match = re.fullmatch(r"[<>](\d+)(?:d|\.\d+f)?", spec)
+    match = re.fullmatch(r"[<>](\d+)(?:d|\.(\d+)f)?", spec)
     if match is None:
         raise ValueError(f"Unsupported graphical format for {what}: {spec!r}")
     if isinstance(value, float) and not math.isfinite(value):
@@ -104,6 +104,10 @@ def checked_field(value: Field, spec: str, what: str) -> str:
     if isinstance(value, Decimal) and not value.is_finite():
         raise ValueError(f"{what} must be finite")
     width = int(match[1])
+    # Refuse enormous Decimal exponents before formatting could allocate a huge string.
+    if isinstance(value, Decimal) and value and match[2] is not None:
+        if value.adjusted() + 1 > width - 1 - int(match[2]) - 1:
+            raise ValueError(f"{what} exceeds the graphical field width")
     try:
         result = format(value, spec)
     except (TypeError, ValueError) as exc:
@@ -113,7 +117,7 @@ def checked_field(value: Field, spec: str, what: str) -> str:
         or not result.startswith(" ")
         or any(not 32 <= ord(char) <= 126 for char in result)
     ):
-        raise ValueError(f"{what} cannot fit the {width}-column graphical field with a separator")
+        raise ValueError(f"{what} cannot fit the {width}-column graphical field width with a separator")
     return result
 
 
@@ -156,7 +160,7 @@ def normalize_points(
     )
 
 
-def coordinate_records(points: Sequence[Point], profile: GeProfile, x_spec: str, y_spec: str) -> str:
+def coordinate_records(points: Sequence[Point], profile: CatgProfile, x_spec: str, y_spec: str) -> str:
     """Write one X-vector and one Y-vector matching the declared midpoint count."""
     if not 1 <= len(points) <= profile.max_midpoints:
         raise ValueError(f"{profile.value} permits 1–{profile.max_midpoints} evidenced midpoint records")
@@ -166,14 +170,14 @@ def coordinate_records(points: Sequence[Point], profile: GeProfile, x_spec: str,
     )
 
 
-def background_record(profile: GeProfile, reference: str | None = None) -> str:
+def background_record(profile: CatgProfile, reference: str | None = None) -> str:
     """Render a bounded explicit opaque WMF reference, never resolve or copy it.
 
     Only the observed absolute-drive form is admitted for 6.52 T T. Portable
     relative references, UNC paths, alternative flags and asset copying are
     intentionally not inferred from the native image-display capability.
     """
-    if profile is not GeProfile.GE_652_TT:
+    if profile is not CatgProfile.GE_652_TT:
         if reference is not None:
             raise ValueError("Background reference requires the explicit GE 6.52 T T profile")
         return "C  " + "  ".join(profile.flags.split()) + "\n"
@@ -193,7 +197,7 @@ def background_record(profile: GeProfile, reference: str | None = None) -> str:
     return f"C  T  T {reference}\n"
 
 
-def graphical_header(title: str, profile: GeProfile, *, reference: str | None = None) -> str:
+def graphical_header(title: str, profile: CatgProfile, *, reference: str | None = None) -> str:
     """Render the common header with an explicit title and zero counted comments.
 
     Nonzero comment-section and family payload encodings require independent
@@ -202,7 +206,7 @@ def graphical_header(title: str, profile: GeProfile, *, reference: str | None = 
     """
     validate_title(title)
     background = background_record(profile, reference)
-    if profile is GeProfile.GE_645_TF:
+    if profile is CatgProfile.GE_645:
         return rorb.GRAPHICAL_HEADER.replace("REACH\n", f"{title}\n", 1).replace(
             "\nC REACH\n", f"\nC {title}\n", 1
         )

@@ -12,6 +12,10 @@ This is the first, bounded ROMB1-G implementation slice. It does not qualify the
 
 Evidence: frozen ordered writer `ecd5caa45e5c9204233d9a793e4cae9656bbe778`, existing formatting.json and the public native 6.45 fixture in PyRORB; canonical reader `Chain-Frost/pyrorb@32f97b36962e9e739c6bbe3f1013079b7d8448da` (`rorb_codec.py`, `tests/test_ge_652_profile.py`); original-profile work records 2026-12-02 and 2026-12-06. R1 manual §§6.1, 6.6 and 6.8.1 describes editor roles, up to 200 reach midpoints, up to 50 comments of 256 characters per node/reach, reach/print labels shorter than 29 characters and WMF background display/save settings. These UI limits do not establish the later fixed-record widths, counted comment layout or asset portability. The bounded continuation counts above reflect reader/evidence constraints, not native maxima.
 
+## Profile API
+
+The single `CatgProfile` enum is defined in `pyromb.models.ge_format` and re-exported by `pyromb.models.catg`. Existing `GE_002` and `GE_645` values are unchanged. `GE_645_FF`, `GE_652_TF` and `GE_652_TT` represent explicit bounded variants; the typed model and public ordered renderer refuse these until matching annotated computational bindings are implemented. No inferred profile upgrades.
+
 ## Policy
 
 Existing node/reach fields use `formatting.json` widths (name payload 2 and 8 ASCII characters respectively). A separator is reserved for every field, and rendered length must match the schema. No silent truncation, overflow, controls, Unicode replacement or display-name collision. General title and record text must be printable ASCII. Drawing normalization is independent of physical area, slope and length; includes all supplied drawing coordinates, preserves aspect by default, handles coincident/straight and very large finite extents. The historical GIS independent-axis output is retained where necessary to preserve existing valid bytes.
