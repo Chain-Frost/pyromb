@@ -111,3 +111,7 @@ review only on coordinator-frozen candidate; confirm existing authoring
 refusals, full semantic field checks, exact wheel and sdist, and one bounded
 native Windows editor/open/save/reopen + wet execution/GIS campaign.
 No upstream modification, native execution by I, release or repin performed.
+
+## Corrected computational checkpoint — independent recheck
+
+Review consumes F #25 `a2d9f6604d9dacb07d8bd3c6fe1cf4d9cf4d7549`, tree `f6a1187ee1c14a72a5c98e012c0dd25ccbea0f7a`, including the `32d08abfe3ccc8ad6a6e428f6ca097a2ade6f727` reciprocal operand correction. The [exact correction CI](https://github.com/Chain-Frost/pyromb/actions/runs/47689045499) job 146207073032 logs 252 source and 252 installed-wheel passes (17 skips each), 99 consumer passes. Subsequent [exact-head CI](https://github.com/Chain-Frost/pyromb/actions/runs/47689393770) job 146208157530: 258 source and 258 installed-wheel passes (20 skips each), 99 consumer passes, three graphical transfer fixture replays. The correction moves both checks before early dispatch. The original independent probes remain unchanged, including the unresolved mixed actual 7.1 readback. This review branch consumes the corrected immutable production tree and retains prior review ancestry; no production file edits. New review-only distribution verification tests source/archive/wheel payload equivalence, wheel RECORD, and installed sdist. The native graphical transfer field contract remains a preparatory component, not integrated authoring.

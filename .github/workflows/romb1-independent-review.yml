@@ -7,6 +7,7 @@ on:
     paths:
       - tests/test_romb1_independent_acceptance.py
       - .github/workflows/romb1-independent-review.yml
+      - scripts/verify_independent_distribution.py
 
 permissions:
   contents: read
@@ -14,7 +15,7 @@ permissions:
 jobs:
   independent-probes:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
         with:
@@ -38,6 +39,16 @@ jobs:
           root="$PWD"
           cd "$(mktemp -d)"
           python -c "import pyromb; print(pyromb.__file__)"
+          python "$root/scripts/verify_independent_distribution.py" "$root"
+          python -m pytest -q "$root/tests/test_romb1_independent_acceptance.py" -k 'not canonical_reader'
+      - name: Install source distribution outside checkout and compare payload
+        if: ${{ !cancelled() }}
+        run: |
+          root="$PWD"
+          python -m pip install --force-reinstall --no-deps dist/*.tar.gz
+          python -m pip check
+          cd "$(mktemp -d)"
+          python "$root/scripts/verify_independent_distribution.py" "$root"
           python -m pytest -q "$root/tests/test_romb1_independent_acceptance.py" -k 'not canonical_reader'
       - uses: actions/checkout@v4
         if: ${{ !cancelled() }}

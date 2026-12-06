@@ -294,6 +294,8 @@ class VectorBlock():
                 or record.reach_type is not ReachType.NATURAL
             ):
                 raise ValueError(f"Control {code} cannot carry reach operands")
+            if (code in (6, 16)) != (record.storage is not None):
+                raise ValueError("Only code 6/16 may carry storage operands; these codes require one")
             if (code in (9, 19)) != (record.transfer is not None):
                 raise ValueError("Code 9/19 requires exactly one typed transfer operand")
             if code in (9, 19):
@@ -314,8 +316,6 @@ class VectorBlock():
                 lines.append(f"{code}, {label}" if label else str(code))
                 lines.extend(record.storage.records())
                 continue
-            if record.storage is not None:
-                raise ValueError("Only code 6/16 may carry storage operands")
             if code in (1, 2, 5, 11, 12, 15):
                 if record.physical_print:
                     raise ValueError(f"Control {code} cannot carry a physical print label")
