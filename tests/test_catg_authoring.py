@@ -238,3 +238,96 @@ def test_non_boolean_overwrite_is_refused(tmp_path: Path) -> None:
     with pytest.raises(CatgValidationError, match="explicit boolean"):
         branched().export(path, overwrite=cast(bool, "false"))
     assert path.read_bytes() == b"original"
+
+
+def test_headless_gauges_keep_pending_branch_and_local_membership() -> None:
+    model = branched().derive(
+        profile=CatgProfile.GE_002,
+        subareas=tuple(replace(a, impervious_fraction=D(0)) for a in branched().subareas),
+    ).add_element(CatgSubarea("local", "join", D("0.5"), D(0)))
+    model = model.derive(operations=(
+        *model.operations[:3],
+        CatgOperation("7.1", "join", output_id="east-station"),
+        model.operations[3],
+        CatgOperation(2, "join", "trunk", "local"),
+        CatgOperation(7, "outlet", physical_print="Outlet", output_id="terminal"),
+    ))
+    preview = model.preview()
+    assert [output.code for output in preview.outputs] == ["7.1", 7]
+    assert preview.outputs[0].source_ids == ("source-b",)
+    assert preview.outputs[0].reach_ids == ("east",)
+    assert preview.outputs[1].source_ids == ("source-a", "source-b", "local")
+    assert [(a.boundary_output_id, a.source_ids, a.reach_ids) for a in preview.interstation_areas] == [
+        ("east-station", ("source-b",), ("east",)),
+        ("terminal", ("source-a", "local"), ("west", "trunk")),
+    ]
+    assert "\n7.1\n4\n2," in model.render()
+    converted = model.convert_actual_to_dummy("east-station", "East Gauge")
+    assert converted.preview().interstation_areas == preview.interstation_areas
+    assert converted.preview().outputs[0].output_id == "east-station"
+    assert "\n7.2\nEast Gauge\n4\n2," in converted.render()
+    assert model.preview().outputs[0].code == "7.1"
+    with pytest.raises(CatgValidationError, match="actual station"):
+        model.convert_actual_to_dummy("missing", "East Gauge")
+    with pytest.raises(CatgValidationError, match="numeric"):
+        model.convert_actual_to_dummy("east-station", "123")
+    with pytest.raises(CatgValidationError, match="Duplicate physical output ID"):
+        model.derive(operations=(*model.operations[:-1],
+                                replace(model.operations[-1], output_id="east-station"))).preview()
+    with pytest.raises(CatgValidationError, match="7.1 names belong to STM"):
+        model.derive(operations=(*model.operations[:3], replace(model.operations[3], physical_print="Gauge"),
+                                *model.operations[4:])).preview()
+
+
+def test_terminal_actual_station_has_no_following_record() -> None:
+    model = branched().derive(
+        profile=CatgProfile.GE_002,
+        subareas=tuple(replace(a, impervious_fraction=D(0)) for a in branched().subareas),
+        operations=(*branched().operations[:-1], CatgOperation("7.1", "outlet")),
+    )
+    assert "\n7.1\n0\n" in model.render()
+    with pytest.raises(CatgValidationError, match="Terminal actual station"):
+        model.convert_actual_to_dummy("outlet", "Dummy")
+
+
+def test_diagnostic_controls_are_not_ordinary_prints() -> None:
+    model = branched().derive(
+        profile=CatgProfile.GE_002,
+        subareas=tuple(replace(a, impervious_fraction=D(0)) for a in branched().subareas),
+    )
+    model = model.derive(operations=(
+        replace(model.operations[0], code=11), *model.operations[1:3],
+        replace(model.operations[3], code=14), replace(model.operations[4], code=15), model.operations[5],
+    ))
+    preview = model.preview()
+    assert [c.code for c in preview.controls] == [11, 3, 1, 14, 15, 7]
+    assert len(preview.outputs) == 1
+    assert [tap.role for tap in preview.diagnostic_taps] == [
+        "source_upstream", "source_excess", "reach_downstream", "reach_upstream",
+        "confluence_running", "confluence_stored", "reach_downstream", "reach_upstream",
+    ]
+    assert preview.diagnostic_taps[0].source_ids == ()
+    assert preview.diagnostic_taps[4].source_ids == ("source-b",)
+    assert preview.diagnostic_taps[5].source_ids == ("source-a",)
+    assert "\n14\n15," in model.render()
+    with pytest.raises(CatgValidationError, match="first source"):
+        model.derive(operations=(*model.operations[:2], replace(model.operations[2], code=11),
+                                *model.operations[3:])).preview()
+
+
+def test_bounded_graphical_multiple_prints() -> None:
+    model = branched()
+    model = model.derive(operations=(
+        *model.operations[:4], CatgOperation(7, "join", physical_print="J", output_id="interior"),
+        model.operations[4], replace(model.operations[5], physical_print="O"),
+    ))
+    preview = model.preview()
+    assert [n.print_flag for n in preview.nodes] == [0, 0, 70, 70]
+    assert [o.physical_label for o in preview.outputs] == ["J", "O"]
+    assert "\n7\nJ\n5," in model.render()
+    assert len(preview.interstation_areas) == 1
+    with pytest.raises(CatgValidationError, match="unique reach lengths"):
+        model.replace_element(replace(model.reaches[0], length_km=model.reaches[1].length_km)).preview()
+    with pytest.raises(CatgValidationError, match="matching labels"):
+        model.derive(operations=(*model.operations[:4], replace(model.operations[4], physical_print="Interior"),
+                                *model.operations[5:])).preview()

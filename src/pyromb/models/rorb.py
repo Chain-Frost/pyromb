@@ -5,7 +5,8 @@ import math
 import os
 from collections.abc import Sequence
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
+from typing import Literal
 
 from .. import resources
 from ..core.attributes.basin import Basin
@@ -16,11 +17,14 @@ from ..core.model import Model
 
 
 
+OrderedCode = int | Literal["7.1", "7.2"]
+
+
 @dataclass(frozen=True)
 class OrderedControl:
     """A native control, in the already-validated computation sequence."""
 
-    code: int
+    code: OrderedCode
     length_km: Decimal | None = None
     label: str = ""
     physical_print: str = ""
@@ -39,6 +43,7 @@ class OrderedNode:
     outlet: bool
     area_km2: Decimal = Decimal(0)
     impervious_fraction: Decimal = Decimal(0)
+    print_flag: int | None = None
 
 
 @dataclass(frozen=True)
@@ -66,6 +71,23 @@ def _ordered_label(value: str, what: str) -> str:
     if not isinstance(value, str) or value != value.strip() or any(c in value for c in (",", "\r", "\n", "\x00")):
         raise ValueError(f"{what} cannot contain commas, record delimiters or surrounding whitespace")
     return value
+
+
+def _ordered_print_location(value: str, *, dummy: bool = False) -> str:
+    """Check a following physical location record without interpreting it as a control."""
+    label = _ordered_label(value, "Physical print-location label")
+    if label == "0" or label == "C" or label.startswith(("C ", "C\t")):
+        raise ValueError("The physical print-location record cannot be a zero terminator or comment")
+    if dummy:
+        if not label or len(label) > 28 or not label.isascii() or not label.isprintable():
+            raise ValueError("Code 7.2 requires a printable ASCII dummy station name of 1–28 characters")
+        try:
+            Decimal(label.split()[0])
+        except InvalidOperation:
+            pass
+        else:
+            raise ValueError("Code 7.2 station name cannot begin with a numeric token")
+    return label
 
 
 def _ordered_graphical_name(value: str, what: str, width: int) -> str:
@@ -141,12 +163,19 @@ class VectorBlock():
         sources = 0
         reaches = 0
         prints = 0
-        for record in controls:
+        for index, record in enumerate(controls):
             code = record.code
-            if type(code) is not int or code not in (1, 2, 3, 4, 5, 7):
+            if not (type(code) is int and code in (1, 2, 3, 4, 5, 7, 11, 12, 14, 15)
+                    or type(code) is str and code in ("7.1", "7.2")):
                 raise ValueError(f"Unsupported ordered RORB control code {code!r}")
+            if explicit_reach_types and code in (11, 12, 14, 15, "7.1", "7.2"):
+                raise ValueError(f"Control {code} requires an evidenced implicit natural graphical profile")
+            if code == 11 and index != 0:
+                raise ValueError("Code 11 is characterised only as the first source")
             label = _ordered_label(record.label, f"Control {code} label")
-            if code in (1, 2, 5):
+            if code in (1, 2, 5, 11, 12, 15):
+                if record.physical_print:
+                    raise ValueError(f"Control {code} cannot carry a physical print record")
                 if record.length_km is None or record.length_km <= 0:
                     raise ValueError(f"Control {code} requires a positive physical length in kilometres")
                 length = _ordered_number(
@@ -157,30 +186,30 @@ class VectorBlock():
                         raise ValueError(f"RORB_GE 6.45 cannot encode an independent code-{code} label")
                     lines.append(f"{code},1,{length},-99")
                 else:
-                    if code == 2:
-                        raise ValueError("Code 2 needs RORB_GE 6.45 explicit-reach encoding")
                     lines.append(f"{code}, {length}, -99, {label}")
                 reaches += 1
-                if code in (1, 2):
+                if code in (1, 2, 11, 12):
                     sources += 1
-            elif code in (3, 4):
+            elif code in (3, 4, 14):
                 if record.length_km is not None or record.physical_print:
                     raise ValueError(f"Control {code} cannot carry reach or print operands")
                 lines.append(f"{code}, {label}" if label else str(code))
             else:
                 if record.length_km is not None:
-                    raise ValueError("Control 7 cannot carry a reach")
-                physical = _ordered_label(record.physical_print, "Physical print-location label")
-                if physical == "0" or physical.startswith(("C ", "C\t")):
-                    raise ValueError("The physical print-location record cannot be a zero terminator or comment")
-                lines.extend((f"7, {label}" if label else "7", physical))
+                    raise ValueError(f"Control {code} cannot carry a reach")
+                lines.append(f"{code}, {label}" if label else str(code))
+                if code == "7.1":
+                    if record.physical_print:
+                        raise ValueError("Code 7.1 has no CATG location record; the station name belongs to STM")
+                else:
+                    lines.append(_ordered_print_location(record.physical_print, dummy=code == "7.2"))
                 prints += 1
         if (
             sources != len(areas_km2)
             or not reaches
             or prints < 1
-            or controls[-1].code != 7
-            or (explicit_reach_types and prints != 1)
+            or controls[-1].code not in (7, "7.1")
+            or (controls[0].code == 11 and (prints != 1 or controls[-1].code != 7))
         ):
             raise ValueError("Ordered control/source/print counts are inconsistent")
         lines.extend(("0", resources.rorb.AREA_TABLE_HEADER.rstrip("\n")))
@@ -632,6 +661,62 @@ class RORB(Model):
 
         return graphicBlock.build() + vectorBlock.build(traveller)
 
+def _effective_print_flag(node: OrderedNode) -> int:
+    return (70 if node.outlet else 0) if node.print_flag is None else node.print_flag
+
+
+def _validate_ordered_print_nodes(
+    controls: Sequence[OrderedControl], nodes: Sequence[OrderedNode], reaches: Sequence[OrderedReach]
+) -> None:
+    """Validate the bounded non-annotated 6.45 ordinary multi-print binding."""
+    points = {}
+    for node in nodes:
+        flag = _effective_print_flag(node)
+        if type(flag) is not int or flag not in (0, 70) or (node.outlet and flag != 70):
+            raise ValueError("GE 6.45 supports only node print flags 0/70 with a printed outlet")
+        if flag == 70:
+            points[node.identifier] = node
+    count = sum(control.code == 7 for control in controls)
+    if len(points) != count:
+        raise ValueError("Graphical print count differs from the ordinary code-7 vector")
+    if count == 1:
+        return  # Preserve the historical single-print caller contract.
+    names = [node.name for node in points.values()]
+    if any(node.source or not node.name for node in points.values()) or len(set(names)) != count:
+        raise ValueError("Multiple graphical prints require distinct named non-source nodes")
+    if len({reach.length_km for reach in reaches}) != len(reaches):
+        raise ValueError("Multiple graphical prints require unique reach lengths in this profile")
+    by_id = {node.identifier: node for node in nodes}
+    current: int | None = None
+    stack: list[int] = []
+    reach_iter = iter(reaches)
+    for control in controls:
+        code = control.code
+        if code in (1, 2, 5):
+            reach = next(reach_iter)
+            start = by_id.get(reach.upstream)
+            if (start is None or start.downstream != reach.downstream
+                    or start.source != (code in (1, 2))
+                    or (code == 1 and current is not None)
+                    or (code != 1 and current != reach.upstream)):
+                raise ValueError("Computational route disagrees with its graphical endpoints or source role")
+            current = reach.downstream
+        elif code == 3:
+            if current is None:
+                raise ValueError("Graphical store requires a running hydrograph")
+            stack.append(current)
+            current = None
+        elif code == 4:
+            if current is None or not stack or stack.pop() != current:
+                raise ValueError("Graphical join requires both branches at the same node")
+        elif code == 7:
+            point = points.pop(current, None) if current is not None else None
+            if point is None or point.name != control.physical_print:
+                raise ValueError("Code-7 location does not match the graphical print node label")
+    if points or stack or current != next(node.identifier for node in nodes if node.outlet):
+        raise ValueError("Graphical multi-print vector does not close at its outlet")
+
+
 def render_ordered_catg(
     title: str,
     controls: Sequence[OrderedControl],
@@ -680,7 +765,8 @@ def render_ordered_catg(
     ):
         raise ValueError("Graphical reach order or physical length disagrees with ordered controls")
     if sum(n.outlet for n in nodes) != 1:
-        raise ValueError("Exactly one graphical outlet print 70 is supported")
+        raise ValueError("Exactly one graphical outlet is required")
+    _validate_ordered_print_nodes(controls, nodes, reaches)
     ids = {n.identifier for n in nodes}
     for node in nodes:
         if not math.isfinite(node.x) or not math.isfinite(node.y) or node.downstream not in (*ids, 0):
@@ -703,7 +789,7 @@ def render_ordered_catg(
         "id": n.identifier, "x": n.x, "y": n.y, "icon": 1.0, "basin": int(n.source),
         "end": int(n.outlet), "ds": n.downstream, "name": _ordered_graphical_name(n.name, "Graphical node name", 3),
         "area": n.area_km2, "fi": n.impervious_fraction,
-        "print": 70 if n.outlet else 0, "excess": 0, "comment": 0,
+        "print": _effective_print_flag(n), "excess": 0, "comment": 0,
     } for n in nodes]
     graphics._reachVector = [{
         "id": r.identifier, "name": _ordered_graphical_name(r.name, "Graphical reach name", 9), "us": r.upstream,

@@ -54,3 +54,40 @@ def test_code_two_source_at_join_round_trip() -> None:
     assert parsed.controls[4].subarea_id == "area_3"
     assert parsed.subareas[2].area_km2 == Decimal("0.5")
     assert parsed.subareas[2].impervious_fraction == Decimal("0.1")
+
+
+def test_gauging_and_diagnostic_consumer_readback() -> None:
+    from pyromb import CatgOperation
+
+    model = branched().derive(
+        profile=CatgProfile.GE_002,
+        subareas=tuple(replace(a, impervious_fraction=Decimal(0)) for a in branched().subareas),
+    ).add_element(CatgSubarea("local", "join", Decimal("0.5"), Decimal(0)))
+    model = model.derive(operations=(
+        *model.operations[:3], CatgOperation("7.1", "join", output_id="east"),
+        model.operations[3], CatgOperation(2, "join", "trunk", "local"),
+        model.operations[-1],
+    ))
+    for candidate in (model, model.convert_actual_to_dummy("east", "East Gauge")):
+        parsed = parse_catg(candidate.render().encode("ascii")).model
+        assert [c.code for c in parsed.controls] == [o.code for o in candidate.operations]
+        assert [p.label for p in parsed.print_locations] == [o.physical_label for o in candidate.preview().outputs]
+        assert [a.area_km2 for a in parsed.subareas] == [a.area_km2 for a in candidate.preview().sources]
+    diagnostics = model.derive(operations=(
+        *model.operations[:2], model.operations[2], replace(model.operations[4], code=14),
+        replace(model.operations[5], code=12), model.operations[-1],
+    ))
+    parsed = parse_catg(diagnostics.render().encode("ascii")).model
+    assert [c.code for c in parsed.controls] == [1, 3, 1, 14, 12, 7]
+    assert len(parsed.print_locations) == 1
+
+
+def test_graphical_multiple_print_readback() -> None:
+    model = branched()
+    model = model.derive(operations=(
+        *model.operations[:4], CatgOperation(7, "join", physical_print="J"),
+        model.operations[4], replace(model.operations[-1], physical_print="O"),
+    ))
+    parsed = parse_catg(model.render().encode("ascii"))
+    assert [p.label for p in parsed.model.print_locations] == ["J", "O"]
+    assert len([span for span in parsed.spans if span.field.endswith("_graphical_node_id")]) == 2
