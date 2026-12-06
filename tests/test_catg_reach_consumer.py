@@ -10,7 +10,8 @@ from pyromb.core.attributes.reach import ReachType
 from test_catg_reaches import mixed
 
 pytest.importorskip("pyrorb.rorb_codec")
-from pyrorb.rorb_codec import original_bytes, parse_catg, parse_run_bytes
+from pyrorb.integration import parse_run_bytes
+from pyrorb.rorb_codec import original_bytes, parse_catg
 from pyrorb.rorb_model import from_json, to_json
 
 D = Decimal
