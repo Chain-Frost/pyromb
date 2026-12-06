@@ -8,11 +8,10 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, replace
-from decimal import Decimal, DecimalException
+from decimal import MAX_EMAX, MIN_EMIN, Context, Decimal, DecimalException, Inexact, localcontext
 from enum import StrEnum
-from fractions import Fraction
 from pathlib import Path
-from typing import Literal, NoReturn, TypeVar
+from typing import Literal, NoReturn, TypeVar, cast
 
 from ..core.attributes.reach import ReachType
 from .rorb import OrderedControl, OrderedNode, OrderedReach, render_ordered_catg
@@ -41,8 +40,8 @@ class CatgNode:
 
     identifier: str
     display_name: str
-    x: float
-    y: float
+    x: float | None = None
+    y: float | None = None
     outlet: bool = False
 
 
@@ -56,8 +55,8 @@ class CatgReach:
     downstream: str
     length_km: Decimal
     slope_m_per_m: Decimal
-    x: float
-    y: float
+    x: float | None = None
+    y: float | None = None
     reach_type: ReachType = ReachType.NATURAL
 
 
@@ -164,7 +163,11 @@ def _number(value: Decimal, location: str, *, positive: bool = False) -> None:
         _fail(location, "Expected a finite positive Decimal" if positive else "Expected a finite nonnegative Decimal")
 
 
-def _xy(x: float, y: float, location: str) -> None:
+def _xy(x: float | None, y: float | None, location: str, *, required: bool) -> None:
+    if x is None or y is None:
+        if x is None and y is None and not required:
+            return
+        _fail(location, "Supply both schematic coordinates for graphical export")
     try:
         valid = all(type(v) in (int, float) and math.isfinite(v) for v in (x, y))
     except OverflowError:
@@ -188,6 +191,29 @@ def _index(items: tuple[T, ...], kind: type[T], location: str) -> dict[str, T]:
     return result
 
 
+def _add(items: tuple[T, ...], element: T, location: str) -> tuple[T, ...]:
+    _identifier(element.identifier, location)
+    if any(item.identifier == element.identifier for item in items):
+        _fail(location, f"Duplicate identifier {element.identifier!r}")
+    return (*items, element)
+
+
+def _require_one(items: tuple[T, ...], identifier: str, location: str) -> None:
+    _identifier(identifier, location)
+    if sum(item.identifier == identifier for item in items) != 1:
+        _fail(location, f"Expected one existing element {identifier!r}")
+
+
+def _replace_element(items: tuple[T, ...], element: T, location: str) -> tuple[T, ...]:
+    _require_one(items, element.identifier, location)
+    return tuple(element if item.identifier == element.identifier else item for item in items)
+
+
+def _remove(items: tuple[T, ...], identifier: str, location: str) -> tuple[T, ...]:
+    _require_one(items, identifier, location)
+    return tuple(item for item in items if item.identifier != identifier)
+
+
 @dataclass(frozen=True, slots=True)
 class CatgModel:
     """Immutable authoring draft; only validated drafts can preview or export."""
@@ -202,8 +228,10 @@ class CatgModel:
 
     def __post_init__(self) -> None:
         """Snapshot element sequences so derived drafts do not share mutable lists."""
-        for name in ("nodes", "reaches", "subareas", "operations"):
-            object.__setattr__(self, name, tuple(getattr(self, name)))
+        object.__setattr__(self, "nodes", tuple(self.nodes))
+        object.__setattr__(self, "reaches", tuple(self.reaches))
+        object.__setattr__(self, "subareas", tuple(self.subareas))
+        object.__setattr__(self, "operations", tuple(self.operations))
 
     def derive(
         self,
@@ -230,31 +258,33 @@ class CatgModel:
 
     def add_element(self, element: CatgElement) -> CatgModel:
         """Append a uniquely identified element to an editable draft."""
-        kind = _element_kind(element)
-        existing = getattr(self, kind)
-        _identifier(element.identifier, kind)
-        if any(item.identifier == element.identifier for item in existing):
-            _fail(kind, f"Duplicate identifier {element.identifier!r}")
-        return replace(self, **{kind: (*existing, element)})
+        if isinstance(element, CatgNode):
+            return replace(self, nodes=_add(self.nodes, element, "nodes"))
+        if isinstance(element, CatgReach):
+            return replace(self, reaches=_add(self.reaches, element, "reaches"))
+        if isinstance(element, CatgSubarea):
+            return replace(self, subareas=_add(self.subareas, element, "subareas"))
+        _fail("element", "Expected CatgNode, CatgReach or CatgSubarea")
 
     def replace_element(self, element: CatgElement) -> CatgModel:
         """Replace an existing element by its stable ID, retaining its position."""
-        kind = _element_kind(element)
-        existing = getattr(self, kind)
-        if sum(item.identifier == element.identifier for item in existing) != 1:
-            _fail(kind, f"Expected one existing element {element.identifier!r}")
-        return replace(
-            self, **{kind: tuple(element if item.identifier == element.identifier else item for item in existing)}
-        )
+        if isinstance(element, CatgNode):
+            return replace(self, nodes=_replace_element(self.nodes, element, "nodes"))
+        if isinstance(element, CatgReach):
+            return replace(self, reaches=_replace_element(self.reaches, element, "reaches"))
+        if isinstance(element, CatgSubarea):
+            return replace(self, subareas=_replace_element(self.subareas, element, "subareas"))
+        _fail("element", "Expected CatgNode, CatgReach or CatgSubarea")
 
     def remove_element(self, kind: ElementKind, identifier: str) -> CatgModel:
         """Remove one element; dangling references must be repaired before export."""
-        if kind not in ("nodes", "reaches", "subareas"):
-            _fail("element", f"Unknown element kind {kind!r}")
-        existing = getattr(self, kind)
-        if sum(item.identifier == identifier for item in existing) != 1:
-            _fail(kind, f"Expected one existing element {identifier!r}")
-        return replace(self, **{kind: tuple(item for item in existing if item.identifier != identifier)})
+        if kind == "nodes":
+            return replace(self, nodes=_remove(self.nodes, identifier, kind))
+        if kind == "reaches":
+            return replace(self, reaches=_remove(self.reaches, identifier, kind))
+        if kind == "subareas":
+            return replace(self, subareas=_remove(self.subareas, identifier, kind))
+        _fail("element", f"Unknown element kind {kind!r}")
 
     def insert_on_reach(
         self, reach_id: str, node: CatgNode, upstream: CatgReach, downstream: CatgReach
@@ -266,6 +296,9 @@ class CatgModel:
         One segment may retain the original reach ID; other IDs must be new.
         """
         self.preview()
+        _identifier(reach_id, "insert.reach_id")
+        if not isinstance(node, CatgNode) or not isinstance(upstream, CatgReach) or not isinstance(downstream, CatgReach):
+            _fail("insert", "Expected a CatgNode and two CatgReach segment records")
         original = next((reach for reach in self.reaches if reach.identifier == reach_id), None)
         if original is None:
             _fail("insert", f"Unknown reach {reach_id!r}")
@@ -278,8 +311,22 @@ class CatgModel:
             _fail("insert", "Supply a new interior node and two segments with exactly matching directed endpoints")
         for segment in (upstream, downstream):
             _number(segment.length_km, f"insert.{segment.identifier}.length_km", positive=True)
-        # Compare exact rational values rather than rounding through the Decimal context.
-        if Fraction(upstream.length_km) + Fraction(downstream.length_km) != Fraction(original.length_km):
+        # An exactly matching sum must fit the original coefficient. Trap
+        # inexact addition instead of using the caller's Decimal context or
+        # constructing an arbitrarily large rational denominator.
+        precision = max(len(v.as_tuple().digits) for v in (
+            original.length_km, upstream.length_km, downstream.length_km,
+        )) + 1
+        context = Context(prec=precision, Emin=MIN_EMIN, Emax=MAX_EMAX)
+        context.traps[Inexact] = True
+        try:
+            with localcontext(context):
+                total = upstream.length_km + downstream.length_km
+        except DecimalException as exc:
+            raise CatgValidationError(CatgDiagnostic(
+                "invalid", "insert", "Segment lengths must sum exactly to the original physical length in km"
+            )) from exc
+        if total != original.length_km:
             _fail("insert", "Segment lengths must sum exactly to the original physical length in km")
         operations: list[CatgOperation] = []
         for operation in self.operations:
@@ -317,21 +364,13 @@ class CatgModel:
 
     def export(self, path: str | Path, *, overwrite: bool = False) -> Path:
         """Write deterministic ASCII/LF bytes; exclusively create by default."""
+        if type(overwrite) is not bool:
+            _fail("export.overwrite", "Overwrite must be an explicit boolean")
         data = self.render().encode("ascii")
         destination = Path(path)
         with destination.open("wb" if overwrite else "xb") as stream:
             stream.write(data)
         return destination
-
-
-def _element_kind(element: CatgElement) -> ElementKind:
-    if isinstance(element, CatgNode):
-        return "nodes"
-    if isinstance(element, CatgReach):
-        return "reaches"
-    if isinstance(element, CatgSubarea):
-        return "subareas"
-    _fail("element", "Expected CatgNode, CatgReach or CatgSubarea")
 
 
 def _graph(
@@ -348,7 +387,7 @@ def _graph(
     if set(nodes) & set(reaches):
         _fail("graph", "Node and reach IDs must be globally unique")
     for node in nodes.values():
-        _xy(node.x, node.y, f"node {node.identifier!r}")
+        _xy(node.x, node.y, f"node {node.identifier!r}", required=model.profile is CatgProfile.GE_645)
         _label(node.display_name, f"node {node.identifier!r} display_name",
                required=model.profile is CatgProfile.GE_645)
         if type(node.outlet) is not bool:
@@ -363,7 +402,7 @@ def _graph(
         _label(reach.display_name, location, required=model.profile is CatgProfile.GE_645)
         _identifier(reach.upstream, f"{location}.upstream")
         _identifier(reach.downstream, f"{location}.downstream")
-        _xy(reach.x, reach.y, location)
+        _xy(reach.x, reach.y, location, required=model.profile is CatgProfile.GE_645)
         _number(reach.length_km, f"{location}.length_km", positive=True)
         _number(reach.slope_m_per_m, f"{location}.slope_m_per_m")
         if reach.reach_type is not ReachType.NATURAL or reach.slope_m_per_m != 0:
@@ -500,7 +539,8 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
         node_ordinals = tuple(numbers.items())
         node_records = tuple(
             OrderedNode(
-                numbers[node_id], nodes[node_id].display_name, nodes[node_id].x, nodes[node_id].y,
+                numbers[node_id], nodes[node_id].display_name, cast(float, nodes[node_id].x),
+                cast(float, nodes[node_id].y),
                 numbers[outgoing[node_id].downstream] if node_id != outlet else 0,
                 node_id in source_by_node, node_id == outlet,
                 source_by_node[node_id].area_km2 if node_id in source_by_node else Decimal(0),
@@ -510,7 +550,7 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
         )
         reach_records = tuple(
             OrderedReach(i, reach.display_name, numbers[reach.upstream], numbers[reach.downstream],
-                         reach.x, reach.y, reach.length_km)
+                         cast(float, reach.x), cast(float, reach.y), reach.length_km)
             for i, reach in enumerate(ordered_reaches, 1)
         )
         # Transitional guards for the existing fixed-width writer; #16 owns
@@ -540,12 +580,15 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
         node_ordinals, tuple(outputs), node_records, reach_records,
     )
     try:
-        result = render_ordered_catg(
-            model.title, preview.controls,
-            tuple(area.area_km2 for area in preview.sources),
-            tuple(area.impervious_fraction for area in preview.sources),
-            explicit_reach_types=modern, nodes=preview.nodes, reaches=preview.reaches,
-        )
+        # The widest existing graphical field is 33 columns. Isolate
+        # encoding precision/traps from the application's Decimal context.
+        with localcontext(Context(prec=33)):
+            result = render_ordered_catg(
+                model.title, preview.controls,
+                tuple(area.area_km2 for area in preview.sources),
+                tuple(area.impervious_fraction for area in preview.sources),
+                explicit_reach_types=modern, nodes=preview.nodes, reaches=preview.reaches,
+            )
     except (ValueError, DecimalException, OverflowError) as exc:
         raise CatgValidationError(CatgDiagnostic("unsupported", "native encoding", str(exc))) from exc
     return preview, result

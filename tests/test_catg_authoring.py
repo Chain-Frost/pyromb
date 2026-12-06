@@ -1,9 +1,9 @@
 """Non-GIS construction, edits, stack validation and ordered-writer parity."""
 
 from dataclasses import replace
-from decimal import Decimal
-from typing import Literal, cast
+from decimal import Context, Decimal, localcontext
 from pathlib import Path
+from typing import Literal, cast
 
 import pytest
 
@@ -97,7 +97,7 @@ def test_edit_and_explicit_split(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("edit", "kind", "message"),
     [
-        (lambda m: m.derive(units=CatgUnits(length=cast("Literal['km']", "m"))), "invalid", "convert other units"),
+        (lambda m: m.derive(units=CatgUnits(length=cast(Literal["km"], "m"))), "invalid", "convert other units"),
         (lambda m: m.derive(profile=cast(CatgProfile, "6.52")), "unsupported", "Unsupported native profile"),
         (lambda m: m.derive(operations=(replace(m.operations[0], reach_id="missing"), *m.operations[1:])),
          "invalid", "unused reach"),
@@ -182,8 +182,8 @@ def test_distinct_source_binding_and_geometry_independence() -> None:
                                      *model.operations[1:]))
     assert "belonging" in wrong.validate()[0].message
     scaled = model.derive(
-        nodes=tuple(replace(n, x=n.x * 17 + 25, y=n.y * 17 - 90) for n in model.nodes),
-        reaches=tuple(replace(r, x=r.x * 17 + 25, y=r.y * 17 - 90) for r in model.reaches),
+        nodes=tuple(replace(n, x=cast(float, n.x) * 17 + 25, y=cast(float, n.y) * 17 - 90) for n in model.nodes),
+        reaches=tuple(replace(r, x=cast(float, r.x) * 17 + 25, y=cast(float, r.y) * 17 - 90) for r in model.reaches),
     )
     assert scaled.preview().controls == model.preview().controls
     assert scaled.preview().source_ordinals == model.preview().source_ordinals
@@ -198,3 +198,43 @@ def test_nested_branch_wrong_join_is_refused() -> None:
            CatgOperation(3, "beta"), CatgOperation(1, "beta", "east", "source-b"),
            CatgOperation(4, "join"), *model.operations[4:])
     assert "same physical node" in model.derive(operations=ops).validate()[0].message
+
+
+def test_headless_construction_needs_no_schematic() -> None:
+    model = branched().derive(
+        profile=CatgProfile.GE_002,
+        nodes=tuple(replace(n, x=None, y=None, display_name="") for n in branched().nodes),
+        reaches=tuple(replace(r, x=None, y=None, display_name="") for r in branched().reaches),
+        subareas=tuple(replace(a, impervious_fraction=D(0)) for a in branched().subareas),
+    )
+    assert model.validate() == ()
+    assert model.preview().nodes == ()
+    assert model.preview().reaches == ()
+    assert model.derive(profile=CatgProfile.GE_645).validate()[0].kind == "invalid"
+
+
+def test_caller_decimal_context_cannot_change_export_or_split() -> None:
+    model = branched()
+    expected = model.render()
+    with localcontext(Context(prec=1)):
+        assert model.render() == expected
+        edited = model.insert_on_reach(
+            "trunk", CatgNode("mid", "M", 6, 0),
+            CatgReach("trunk", "R3", "join", "mid", D("1.001"), D(0), 5.5, 0),
+            CatgReach("tail", "R4", "mid", "outlet", D("1.499"), D(0), 7, 0),
+        )
+        assert edited.validate() == ()
+        with pytest.raises(CatgValidationError, match="sum exactly"):
+            model.insert_on_reach(
+                "trunk", CatgNode("mid", "M", 6, 0),
+                CatgReach("trunk", "R3", "join", "mid", D("1.001"), D(0), 5.5, 0),
+                CatgReach("tail", "R4", "mid", "outlet", D("1.498"), D(0), 7, 0),
+            )
+
+
+def test_non_boolean_overwrite_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "model.catg"
+    path.write_bytes(b"original")
+    with pytest.raises(CatgValidationError, match="explicit boolean"):
+        branched().export(path, overwrite=cast(bool, "false"))
+    assert path.read_bytes() == b"original"
