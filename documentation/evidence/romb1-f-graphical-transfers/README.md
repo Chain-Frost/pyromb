@@ -170,3 +170,36 @@ Exact screen captures for the distributed and reversed tables have SHA-256
   nonzero identifiers, diversions, other GE profiles, comments and unknown
   fields remain outside the graphical admission supported by these witnesses.
   The existing #14 headless evidence retains its own reviewed scope.
+
+## Custody verification and coordination, 7 December 2026
+
+All eight CATGs were compared byte for byte across their original commit,
+working copies and local capture files. All three accepted save/reopen pairs
+were identical. The six inventory digests, linked export manifest, saved PAR,
+matching retained STM and both Hydrograph Output Order capture digests were
+recomputed and matched this receipt. The installed host copy of RORBwin.exe
+also matched the recorded Windows guest executable hash and byte count. The
+two retained editor captures confirm the site and I/O identities above,
+including the empty Reach column. This verification reused the native editor
+session evidence.
+
+A focused Windows CPython 3.14.6 probe of the exact pinned reader accepted
+the seed as `rorb_ge_645` with three reaches. All seven native CATG files
+with transfer records, including the adverse mixed save and the three
+resaves, returned `Graphical #INFLOW/OUTFLOW feature is not characterised`.
+An in-memory copy with only that section emptied returned
+`Uncharacterised numerical control code 19` for the point and distributed
+outflow witnesses and `Uncharacterised numerical control code 9` for the
+reversed witness. The native bytes were retained. The temporary copies only
+locate the second rejection.
+
+[PyRORB #437](https://github.com/Chain-Frost/pyrorb/issues/437) tracks canonical
+admission of these exact witnesses, including the annotated formula
+continuation and unique physical/control binding. The
+[F typed field contract](https://github.com/Chain-Frost/pyromb/blob/17a710dd175fc111e4c79f29165c40d8340f65d1/documentation/transfer-graphics-contract.md)
+and [G shared formatter receipt](https://github.com/Chain-Frost/pyromb/pull/20#issuecomment-7463364775)
+cover the prepared payload and exact section replay. Once #437 is qualified,
+F and G can connect the checked payload to the shared writer. A coordinates
+the combined candidate under [#7](https://github.com/Chain-Frost/pyromb/issues/7),
+and [#18](https://github.com/Chain-Frost/pyromb/issues/18) retains final native
+editor readback of newly authored files.
