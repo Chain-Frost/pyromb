@@ -299,12 +299,23 @@ def test_low_level_graphical_translation_field_mismatch(field, value) -> None:
 
 
 def test_native_frozen_input_bytes_unchanged() -> None:
-    # Keep the exact previously executed native input, not a new golden.
+    # Keep the exact previously executed headless input, not a new golden.
     assert sha256(mixed().render().encode("ascii")).hexdigest() == (
         "e3f79214c8f62324843427e067f92601fdbecb93c11c2f78f3a481e6d98eb17a"
     )
-    assert sha256(mixed(CatgProfile.GE_645, translation=False).render().encode("ascii")).hexdigest() == (
+    drawing = mixed(CatgProfile.GE_645, translation=False).render().encode("ascii")
+    # G deliberately made the graphical title comment match the supplied title.
+    # Require the entire historical native-input hash after reversing ONLY
+    # this exact comment correction; do not replace the native observation.
+    corrected = b"\nC Synthetic mixed reach witness\n"
+    assert drawing.count(corrected) == 1
+    assert b"\nC REACH\n" not in drawing
+    historical = drawing.replace(corrected, b"\nC REACH\n", 1)
+    assert sha256(historical).hexdigest() == (
         "1a2d391bd5e1e62e59442dc2385ba1f0f431d91580b9362e8baf9ccf9b310624"
+    )
+    assert sha256(drawing).hexdigest() == (
+        "1912b1acbb2f9719a5947bd57e2d755025b81cc8478de9e0e6e4d9cdd9292060"
     )
 
 

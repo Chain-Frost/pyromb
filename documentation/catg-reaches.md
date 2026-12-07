@@ -105,8 +105,14 @@ ROMB1-I completed the bounded native CMD 6.44 wet mixed run and GE 6.52
 editor save/reopen. See the [receipt](romb1-i-native-reaches.md) and
 [345 native ordinates](romb1-i-mixed-cmd.csv). Both code-18 taps match the
 corresponding ordinary prints at every ordinate; PyRORB refuses the combined
-profile, so cross-engine numerical parity is unassessed. The two frozen
-authored input hashes are retained as regression checks. The final integrated
+profile, so cross-engine numerical parity is unassessed. The historical input hashes remain regression references. The coordinator's
+composition deliberately uses G's corrected GE 6.45 title comment instead of
+the stale `C REACH` comment. The headless hash remains unchanged. For the
+ordinary graphical witness, reverse precisely the corrected title comment
+and require the complete historical input hash, alongside the new candidate
+hash. This is a metadata-only intended difference only if that exact-byte
+regression passes; the changed bytes have not themselves received native
+editor qualification. The final integrated
 candidate requires only proportionate qualification of changed paths:
 open/save/reopen the newly authored translated-link variants, verify the
 signed field, print flag, replacement control and inactive attributes,
