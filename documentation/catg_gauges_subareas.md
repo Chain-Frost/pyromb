@@ -240,3 +240,58 @@ node/reach/source/print bindings and before/after hashes. Do not regenerate
 or overwrite a retained original. These plans are not native runs, and the
 seed ordinary readback does not establish the advanced editor feature.
 No private project or native binary is included.
+
+
+## Annotated output continuation on the shared G writer
+
+This dependent increment consumes the ordinary annotated G checkpoint
+`53910e17bec17760e828d793dd76c2c74d051de4`, F's I-03 correction and D's
+station-transition/seed commits. No additional formatter or profile enum.
+The prior headless/ordinary sections describe the earlier standalone slice;
+the following dispositions supersede its pending ordinary annotated modes.
+
+- GE 6.52 T F raw-excess selections use the existing G annotation path and
+  distinct source flag 1. For the non-raw ordinary profile, choose explicit
+  `CatgNode.terminal_excess=7` on the physical outlet and the evidenced print population (two outputs if
+  terminal printed; one if terminal unprinted). A source selection and an
+  unprinted terminal are not combined without evidence.
+- GE 6.52 T F/T T permit `unprinted_outlet=True` with one intermediate
+  ordinary output and final physical routing to the terminal. Remove the
+  terminal print operation explicitly; neither a blank code-7 record nor
+  a fabricated output ID is emitted. Preview identifies the unprinted
+  terminal node and one full physical ISA with `boundary_output_id=None`.
+  Zero-output vectors and unprinted GE 002 / GE 6.45 remain refused.
+- GE 6.52 T T permits one terminal actual station (code "7.1", flag 71),
+  with optional `CatgOperation.graphical_station_label` drawing text.
+  `physical_print` remains empty because STM supplies the actual station
+  identity. The drawing-only label is cleared on explicit conversion to
+  the ordinary design terminal. Mixed graphical actual/dummy/translation
+  combinations remain outside this increment.
+- The current pinned consumer refuses the fractional annotated source;
+  a second acceptance-only readback at #415
+  `73728dbc2ec96e5c7d5437018b44ceff8c787142` tests its characterised
+  terminal observed profile. Neither the runtime pin nor the default
+  consumer has changed. Authored records and reader acceptance are not a
+  new native editor qualification.
+
+Examples on an existing validated two-print GE 6.52 T T model:
+
+```python
+from dataclasses import replace
+
+# Remove only the terminal print; retain the physical outlet and final reach.
+intermediate_only = replace(model, operations=model.operations[:-1], unprinted_outlet=True)
+assert intermediate_only.preview().unprinted_outlet_node_id is not None
+
+# For a terminal-only actual gauge, preserve the explicit physical node.
+actual = replace(terminal_only, operations=(
+    *terminal_only.operations[:-1],
+    CatgOperation("7.1", "outlet", output_id="gauge", graphical_station_label="Drawing gauge"),
+))
+design = actual.convert_actual_stations_for_design({"gauge": "Design Outlet"})
+```
+
+GE 6.45 F F mixed gauge/translation requires C's directed translation
+edge and the exact #415 control populations, not a guessed ordinary
+reach. Annotated mixed FI and DCIA/ICIA remain unsupported pending
+authorised field evidence. No solver or PAR/STM additions.

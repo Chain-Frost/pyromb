@@ -110,3 +110,62 @@ def test_witness_exporter_is_reproducible_and_no_clobber(tmp_path):
     result = subprocess.run([sys.executable, str(script), str(first)], capture_output=True)
     assert result.returncode != 0
     assert saved == {path.name: path.read_bytes() for path in first.iterdir()}
+
+
+def test_editor_seeds_cover_storage_profiles_and_preserve_headless_witnesses(tmp_path):
+    import hashlib
+    import json
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[1] / "scripts" / "export_storage_witnesses.py"
+    first, second = tmp_path / "first", tmp_path / "second"
+    command = [sys.executable, str(script), "--editor-seeds"]
+    for destination in (first, second):
+        subprocess.run([*command, str(destination)], check=True, capture_output=True)
+    files = {p.name: p.read_bytes() for p in first.iterdir()}
+    assert files == {p.name: p.read_bytes() for p in second.iterdir()}
+    assert set(files) == {"seed_single.catg", "seed_branched.catg", "editor_manifest.json"}
+    manifest = json.loads(files["editor_manifest.json"])
+    assert manifest["purpose"] == "editor_geometry_seed_only"
+    assert manifest["native_execution"] == "not_run"
+    seeds = {seed["id"]: seed for seed in manifest["seeds"]}
+    for seed in seeds.values():
+        raw = files[seed["file"]]
+        assert hashlib.sha256(raw).hexdigest() == seed["sha256"]
+        assert b"C RORB_GE 6.45" in raw
+        assert b"C #STORAGES\nC      0\n" in raw
+    assert len(manifest["cases"]) == 11
+    pairs = set()
+    codes = set()
+    for case in manifest["cases"]:
+        assert case["native_editor_status"] == "not_run"
+        seed = seeds[case["seed"]]
+        intended = list(seed["codes"])
+        for edit in case["storage_edits"]:
+            assert intended[edit["control_ordinal"] - 1] == 5
+            intended[edit["control_ordinal"] - 1] = edit["code"]
+            assert seed["node_ordinals"][edit["inlet_node_id"]] == edit["seed_inlet_node_ordinal"]
+            assert seed["node_ordinals"][edit["outlet_node_id"]] == edit["seed_outlet_node_ordinal"]
+            assert seed["reach_ordinals"][edit["seed_reach_id"]] == edit["seed_reach_ordinal"]
+            assert edit["expected_operand_records"][0] == edit["storage_name"]
+            pairs.add((edit["discharge_flag"], edit["elevation_flag"]))
+            codes.add(edit["code"])
+        assert intended == case["intended_codes"]
+    assert pairs == {(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2),
+                     (2, 1), (2, 2), (3, 1), (3, 2)}
+    assert codes == {6, 16}
+    mixed = next(case for case in manifest["cases"] if case["case"] == "mixed_network")
+    assert [edit["seed_reach_name"] for edit in mixed["storage_edits"]] == ["S1", "S2"]
+    assert [edit["control_ordinal"] for edit in mixed["storage_edits"]] == [2, 6]
+    assert subprocess.run([*command, str(first)], capture_output=True).returncode != 0
+    assert files == {p.name: p.read_bytes() for p in first.iterdir()}
+
+    headless = tmp_path / "headless"
+    subprocess.run([sys.executable, str(script), str(headless)], check=True, capture_output=True)
+    # Exact manifest from the accepted #22 native CMD receipt. Do not mutate
+    # any of the frozen computational inputs when preparing editor seeds.
+    assert hashlib.sha256((headless / "manifest.json").read_bytes()).hexdigest() == (
+        "8fd3bb19519f7d0106480ffa2c133889c0f2ab4800d880e65b68b2adef2d6bfb"
+    )
