@@ -47,8 +47,8 @@ class CatgNode:
     x: float | None = None
     y: float | None = None
     outlet: bool = False
-
     terminal_excess: Literal[0, 7] = 0
+
 
 @dataclass(frozen=True, slots=True)
 class CatgReach:
@@ -103,7 +103,9 @@ class CatgOperation:
     Codes 7, "7.1" and "7.2" observe the running branch without consuming it.
     Only 7/7.2 have a following CATG location record. Actual station names
     and observed hydrographs belong to STM, not the CATG.
-    Codes 8/18 translate; 6/16 route typed storage; 9/19 transfer flow.
+    Codes 8/18 translate; a headless shift references a node, while a graphical
+    shift references the link it replaces. Codes 6/16 route typed storage;
+    9/19 transfer flow.
     """
 
     code: OrderedCode
@@ -167,6 +169,7 @@ class CatgTranslationOutput:
     translation_ordinal: int
     node_id: str
     phase: Literal["after", "before"]
+    reach_id: str | None = None
 
     @property
     def series_id(self) -> str:
@@ -218,7 +221,8 @@ class CatgPreview:
     """Validated effective ordered records and stable-ID/native mappings.
 
     Ordinals are one-based. Graphical node IDs are absent for headless 002.
-    Reach ordinals refer to routed reaches; source ordinals to the area table.
+    Reach ordinals refer to routed reaches; graphical reach ordinals include
+    translated links. Source ordinals refer to the area table.
     """
 
     profile: CatgProfile
@@ -238,6 +242,7 @@ class CatgPreview:
     storages: tuple[CatgStorageBinding, ...] = ()
     transfers: tuple[CatgTransferBinding, ...] = ()
     unprinted_outlet_node_id: str | None = None
+    graphical_reach_ordinals: tuple[tuple[str, int], ...] = ()
 
 
 CatgElement = CatgNode | CatgReach | CatgSubarea
@@ -415,6 +420,10 @@ class CatgModel:
         """
         self.preview()
         _identifier(reach_id, "insert.reach_id")
+        if any(operation.reach_id == reach_id and operation.code in (8, 18)
+               for operation in self.operations):
+            _fail("insert", "A translated link must be edited explicitly, not split as a routed reach",
+                  unsupported=True)
         if not isinstance(node, CatgNode) or not isinstance(upstream, CatgReach) or not isinstance(downstream, CatgReach):
             _fail("insert", "Expected a CatgNode and two CatgReach segment records")
         original = next((reach for reach in self.reaches if reach.identifier == reach_id), None)
@@ -822,6 +831,7 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
     controls: list[OrderedControl] = []
     ordered_sources: list[CatgSubarea] = []
     ordered_reaches: list[CatgReach] = []
+    ordered_links: list[tuple[CatgReach, OrderedControl]] = []
     seen_sources: set[str] = set()
     seen_reaches: set[str] = set()
     outputs: list[CatgOutput] = []
@@ -1014,11 +1024,14 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                 )
             except ValueError as exc:
                 _fail(location, str(exc))
-            controls.append(OrderedControl(code, reach.length_km, operation.label,
-                                           reach_type=reach.reach_type, slope_percent=slope_percent))
+            control = OrderedControl(code, reach.length_km, operation.label,
+                                     reach_type=reach.reach_type, slope_percent=slope_percent)
+            controls.append(control)
+            ordered_links.append((reach, control))
             current = reach.downstream
         else:
-            if operation.reach_id is not None or operation.subarea_id is not None:
+            if operation.subarea_id is not None or (operation.reach_id is not None
+                                                    and (not modern or code not in (8, 18))):
                 _fail(location, f"Code {code} cannot carry a reach or subarea reference")
             if current is None or current != operation.node_id:
                 _fail(location, f"Code {code} requires the running hydrograph at the specified node")
@@ -1045,18 +1058,42 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                 running_sources.update(stored_sources)
                 running_reaches.update(stored_reaches)
             elif code in (8, 18):
-                if modern:
-                    _fail(location, "Graphical translation bindings are not yet native-qualified", unsupported=True)
                 try:
-                    validate_translation_increments(operation.translation_increments)
+                    shift = validate_translation_increments(operation.translation_increments)
                 except ValueError as exc:
                     _fail(location, str(exc), unsupported=operation.translation_increments == 0
                           and type(operation.translation_increments) is int)
                 translation_ordinal += 1
+                after_node = operation.node_id
+                link_id = None
+                if modern:
+                    if operation.reach_id is None:
+                        _fail(location, "Graphical translation requires an explicit replaced link", unsupported=True)
+                    # Keep annotated GE profiles and unobserved cross-products separate.
+                    if (model.profile is not CatgProfile.GE_645 or mode != 0 or len(areas) != 1
+                            or translation_ordinal != 1
+                            or any(op.code not in (1, 5, 7, 8, 18) for op in model.operations)
+                            or sum(op.code == 7 for op in model.operations) != 1):
+                        _fail(location, "Graphical translation is bounded to one link in a mixed single-source serial tree with one terminal print",
+                              unsupported=True)
+                    if operation.label:
+                        _fail(location, "Graphical translation has no characterised independent annotation",
+                              unsupported=True)
+                    link = reaches.get(operation.reach_id)
+                    if (link is None or link.identifier in seen_reaches
+                            or link.upstream != operation.node_id):
+                        _fail(location, "Expected an unused graphical translation link starting at the running node")
+                    if link.downstream == outlet:
+                        _fail(location, "Graphical translation of the terminal link is unqualified", unsupported=True)
+                    link_id = link.identifier
+                    after_node = link.downstream
+                    current = after_node
+                    seen_reaches.add(link_id)
+                    ordered_links.append((link, OrderedControl(code, translation_increments=shift)))
                 if code == 18:
                     translation_outputs.extend((
-                        CatgTranslationOutput(ordinal, translation_ordinal, operation.node_id, "after"),
-                        CatgTranslationOutput(ordinal, translation_ordinal, operation.node_id, "before"),
+                        CatgTranslationOutput(ordinal, translation_ordinal, after_node, "after", link_id),
+                        CatgTranslationOutput(ordinal, translation_ordinal, operation.node_id, "before", link_id),
                     ))
             elif is_output:
                 if operation.physical_print in ("0", "C") or operation.physical_print.startswith(("C ", "C\t")):
@@ -1126,7 +1163,7 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
             ))
             allocated_sources.update(local_sources)
             allocated_reaches.update(local_reaches)
-        if allocated_sources != seen_sources or allocated_reaches != seen_reaches:
+        if allocated_sources != seen_sources or allocated_reaches != {reach.identifier for reach in ordered_reaches}:
             _fail("operations", "Interstation partitions do not exhaust the physical graph")
     node_records: tuple[OrderedNode, ...] = ()
     reach_records: tuple[OrderedReach, ...] = ()
@@ -1151,7 +1188,7 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
         ):
             _fail("operations", "Multiple GE 6.45 prints require distinct named non-source nodes with matching labels",
                   unsupported=True)
-        node_ids = (*source_by_node, *(reach.upstream for reach in ordered_reaches
+        node_ids = (*source_by_node, *(reach.upstream for reach, _ in ordered_links
                                       if reach.upstream not in source_by_node), outlet)
         numbers = {identifier: i for i, identifier in enumerate(node_ids, 1)}
         node_ordinals = tuple(numbers.items())
@@ -1170,13 +1207,19 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
             )
             for node_id in node_ids
         )
-        route_controls = (control for control in controls if control.code in (1, 2, 5))
-        reach_records = tuple(
-            OrderedReach(i, reach.display_name, numbers[reach.upstream], numbers[reach.downstream],
-                         cast(float, reach.x), cast(float, reach.y), reach.length_km,
-                         control.reach_type, control.slope_percent, reach.additional_midpoints)
-            for i, (reach, control) in enumerate(zip(ordered_reaches, route_controls, strict=True), 1)
-        )
+        # Translated links retain inactive drawing metadata, but no routed ordinal.
+        try:
+            reach_records = tuple(
+                OrderedReach(i, reach.display_name, numbers[reach.upstream], numbers[reach.downstream],
+                             cast(float, reach.x), cast(float, reach.y), reach.length_km,
+                             reach.reach_type,
+                             native_slope_percent(reach.slope_m_per_m)
+                             if reach.reach_type in (ReachType.UNLINED, ReachType.LINED) else None,
+                             reach.additional_midpoints, control.translation_increments, control.code == 18)
+                for i, (reach, control) in enumerate(ordered_links, 1)
+            )
+        except ValueError as exc:
+            _fail("drawing", str(exc))
     table: ImperviousTableMode = (
         "per-source" if model.impervious_table is CatgImperviousTable.PER_SOURCE
         or (model.impervious_table is CatgImperviousTable.PROFILE_DEFAULT and modern and mode == 0) else "none"
@@ -1190,6 +1233,8 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
         interstation_areas=tuple(interstation_areas), diagnostic_taps=tuple(diagnostic_taps),
         impervious_table=table, storages=tuple(storages), transfers=tuple(transfer_bindings),
         unprinted_outlet_node_id=outlet if model.unprinted_outlet else None,
+        graphical_reach_ordinals=tuple((reach.identifier, i) for i, (reach, _) in enumerate(ordered_links, 1))
+        if modern else (),
     )
     try:
         # The widest existing graphical field is 33 columns. Isolate

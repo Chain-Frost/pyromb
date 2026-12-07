@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from decimal import Context, Decimal, localcontext
+from hashlib import sha256
 from typing import cast
 
 import pytest
@@ -213,3 +214,110 @@ def test_legacy_missing_link_or_accessor_error_does_not_become_outlet(monkeypatc
     block = VectorBlock()
     block._control((5, 0), traveller)
     assert block._controlVector == ["7\n\n0"]
+
+
+def graphical_translation(code: int = 18, shift: int = -2) -> CatgModel:
+    """Replace R2 routing by a signed shift, as observed in native GE 6.52."""
+    model = mixed(CatgProfile.GE_645, translation=False)
+    return model.derive(operations=(
+        model.operations[0], CatgOperation(code, "b", "r2", translation_increments=shift),
+        *model.operations[2:],
+    ))
+
+
+@pytest.mark.parametrize("code", [8, 18])
+@pytest.mark.parametrize("shift", [-2, 2])
+def test_graphical_translation_replaces_routing(code: int, shift: int) -> None:
+    model = graphical_translation(code, shift)
+    preview = model.preview()
+    assert preview.reach_ordinals == (("r1", 1), ("r3", 2), ("r4", 3))
+    assert preview.graphical_reach_ordinals == (("r1", 1), ("r2", 2), ("r3", 3), ("r4", 4))
+    assert [c.code for c in preview.controls] == [1, code, 5, 5, 7]
+    control = preview.controls[1]
+    assert control.length_km is None and control.slope_percent is None
+    assert control.translation_increments == shift
+    link = preview.reaches[1]
+    assert link.length_km == D("2.1") and link.slope_percent == D("0.15")
+    assert link.reach_type is ReachType.UNLINED
+    assert link.translation_increments == shift and link.translation_print == (code == 18)
+    assert [(o.phase, o.node_id, o.reach_id, o.control_ordinal, o.translation_ordinal)
+            for o in preview.translation_outputs] == (
+        [("after", "c", "r2", 2, 1), ("before", "b", "r2", 2, 1)] if code == 18 else []
+    )
+    assert [o.physical_label for o in preview.outputs] == ["Outlet"]
+    lines = model.render().splitlines()
+    row = lines[lines.index("C #REACHES") + 5].split()
+    assert [int(row[-7]), int(row[-6]), int(row[-5])] == [shift, 2, int(code == 18)]
+    assert (D(row[-4]), D(row[-3])) == (D("2.1"), D("0.15"))
+    assert vector(model)[:7] == [
+        "0", "1,1,1.700,-99", f"{code},{shift},-99", "5,3,2.400,0.1,-99",
+        "5,4,4.200,-99", "7", "Outlet",
+    ]
+    assert model.derive(nodes=model.nodes[::-1], reaches=model.reaches[::-1]).render() == model.render()
+    # A later ordinary edit must not lose the inactive link metadata.
+    edited = model.replace_element(replace(model.reaches[1], length_km=D("3.1")))
+    assert vector(edited) == vector(model)
+    assert edited.preview().reaches[1].length_km == D("3.1")
+
+
+def test_graphical_translation_refuses_ambiguous_binding_and_edit() -> None:
+    model = graphical_translation()
+    op = model.operations[1]
+    for invalid in (
+        model.derive(profile=CatgProfile.GE_002),
+        model.derive(operations=(model.operations[0], replace(op, reach_id=None), *model.operations[2:])),
+        model.derive(operations=(model.operations[0], replace(op, reach_id="r3"), *model.operations[2:])),
+        model.derive(operations=(model.operations[0], replace(op, translation_increments=0), *model.operations[2:])),
+        model.derive(operations=(model.operations[0], op, model.operations[2],
+                                 CatgOperation(8, "d", "r4", translation_increments=1), model.operations[-1])),
+        model.derive(operations=(model.operations[0], op,
+                                 CatgOperation(5, "b", "r2"), *model.operations[2:])),
+        model.derive(operations=(model.operations[0], op, *model.operations[2:-1],
+                                 CatgOperation(7, "d", physical_print="Wrong outlet"))),
+    ):
+        assert invalid.validate()
+    with pytest.raises(ValueError, match="translated link"):
+        model.insert_on_reach(
+            "r2", CatgNode("mid", "M", 1.5, 1),
+            replace(model.reaches[1], downstream="mid", length_km=D(1)),
+            replace(model.reaches[1], identifier="new", upstream="mid", length_km=D("1.1")),
+        )
+
+
+@pytest.mark.parametrize("field,value", [
+    ("translation_increments", 1), ("translation_increments", None),
+    ("translation_increments", True), ("translation_print", False),
+    ("translation_print", 1),
+])
+def test_low_level_graphical_translation_field_mismatch(field, value) -> None:
+    model = graphical_translation()
+    preview = model.preview()
+    links = (preview.reaches[0], replace(preview.reaches[1], **{field: value}), *preview.reaches[2:])
+    with pytest.raises(ValueError, match="[Tt]ranslation"):
+        render_ordered_catg(model.title, preview.controls, (D(2),), (D(0),),
+                            explicit_reach_types=True, nodes=preview.nodes, reaches=links)
+
+
+def test_native_frozen_input_bytes_unchanged() -> None:
+    # Keep the exact previously executed native input, not a new golden.
+    assert sha256(mixed().render().encode("ascii")).hexdigest() == (
+        "e3f79214c8f62324843427e067f92601fdbecb93c11c2f78f3a481e6d98eb17a"
+    )
+    assert sha256(mixed(CatgProfile.GE_645, translation=False).render().encode("ascii")).hexdigest() == (
+        "1a2d391bd5e1e62e59442dc2385ba1f0f431d91580b9362e8baf9ccf9b310624"
+    )
+
+
+def test_graphical_translation_rejects_wrong_directed_link_order() -> None:
+    model = graphical_translation()
+    preview = model.preview()
+    links = (preview.reaches[0], replace(preview.reaches[1], upstream=3), *preview.reaches[2:])
+    with pytest.raises(ValueError, match="consistent directed serial link order"):
+        render_ordered_catg(model.title, preview.controls, (D(2),), (D(0),),
+                            explicit_reach_types=True, nodes=preview.nodes, reaches=links)
+
+
+def test_graphical_translation_invalid_later_operation_has_structured_failure() -> None:
+    model = graphical_translation()
+    bad = model.derive(operations=(*model.operations[:-1], cast(CatgOperation, None)))
+    assert bad.validate()[0].kind == "invalid"
