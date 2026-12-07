@@ -1,0 +1,4 @@
+romb1-e-storage-ge652/*.catg -text
+romb1-e-storage-ge652-exact/**/*.catg -text
+romb1-e-storage-ge652-exact/*.catg -text
+romb1-e-storage-ge652-exact/editor_manifest.json -text

@@ -1,0 +1,3596 @@
+{
+  "pyromb_operand_source": "75058dd4f3a4b2dbb53e27816c6c549776ae4e2b",
+  "native_profile": "RORB GE 6.52",
+  "windows_build": "19045",
+  "rorbwin_sha256": "0ca65bcef548f26a5f9bceda6c99ed4f545a9498b61c93aa59a00400732d1aea",
+  "plan_input_sha256": {
+    "seed_single.catg": "332b0ed15451b5c53b0b8e5bf5fb921e3c41ea68db51a86320c161e3c16fca4f",
+    "seed_branched.catg": "0f0d330a79568cc97b162a2a84c37fd6c8d4eb97ecd1ee4cd0b8b8bd6cb8302a",
+    "editor_manifest.json": "54bcf2e54c536f1c984f57b03ffbf64c2fbd80cf9aa66b6cf6d013453279065c"
+  },
+  "cases": {
+    "parametric": {
+      "original_sha256": "33267a812aec5c87f789189c6d603d7aeb3ad5c729e608288619a60239d914f9",
+      "reopened_sha256": "33267a812aec5c87f789189c6d603d7aeb3ad5c729e608288619a60239d914f9",
+      "byte_equal": true,
+      "reaches": {
+        "r1": [
+          1,
+          1,
+          2
+        ],
+        "r2": [
+          2,
+          3,
+          4
+        ]
+      },
+      "reach_lengths_km": [
+        "1.000",
+        "0.500"
+      ],
+      "control_codes": [
+        1,
+        6,
+        5,
+        7
+      ],
+      "annotated_controls": [
+        "1, 1.000,  -99                                   ,Reach 1 node 1                    Sub-area A, Reach r1 - Generate rainfall excess h'graph and route downstream",
+        "6                                                ,                                  Storage",
+        "5, .500,  -99                                    ,Reach 2                           Reach r2 - Route running h'graph downstream",
+        "7                                                ,                                  PRINT"
+      ],
+      "storage_bindings": [
+        {
+          "storage_ordinal": 1,
+          "requested_name": "Parametric",
+          "saved_name": "Parametric",
+          "inlet_ordinal": 2,
+          "outlet_ordinal": 3,
+          "inlet": "I",
+          "outlet": "D",
+          "control_ordinal": 2,
+          "code": 6,
+          "diagnostics": false,
+          "discharge_flag": 0,
+          "elevation_flag": 0,
+          "computational_operand_count": 7,
+          "annotated_control_line": "6                                                ,                                  Storage",
+          "computational_lines": [
+            "0, .000, 2.250, .800,  -99",
+            "C Elevation-storage relationship",
+            "0,  -99, No elevation-storage relationship                                                                                                                     "
+          ],
+          "graphical_weir_rows": 0,
+          "graphical_pipe_rows": 0,
+          "graphical_sq_pairs": 0,
+          "graphical_hs_pairs": 0,
+          "rows": [
+            {
+              "width": 125,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 8,
+                  "end": 8,
+                  "token": "1"
+                },
+                {
+                  "start": 10,
+                  "end": 19,
+                  "token": "Parametric"
+                },
+                {
+                  "start": 35,
+                  "end": 35,
+                  "token": "2"
+                },
+                {
+                  "start": 41,
+                  "end": 41,
+                  "token": "3"
+                },
+                {
+                  "start": 51,
+                  "end": 56,
+                  "token": "47.430"
+                },
+                {
+                  "start": 66,
+                  "end": 71,
+                  "token": "22.339"
+                },
+                {
+                  "start": 82,
+                  "end": 86,
+                  "token": "1.000"
+                },
+                {
+                  "start": 89,
+                  "end": 89,
+                  "token": "0"
+                },
+                {
+                  "start": 100,
+                  "end": 104,
+                  "token": "0.000"
+                },
+                {
+                  "start": 110,
+                  "end": 110,
+                  "token": "0"
+                },
+                {
+                  "start": 113,
+                  "end": 113,
+                  "token": "0"
+                },
+                {
+                  "start": 116,
+                  "end": 116,
+                  "token": "0"
+                },
+                {
+                  "start": 119,
+                  "end": 119,
+                  "token": "0"
+                },
+                {
+                  "start": 122,
+                  "end": 122,
+                  "token": "0"
+                },
+                {
+                  "start": 125,
+                  "end": 125,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 53,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 13,
+                  "end": 17,
+                  "token": "0.000"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "0.000"
+                },
+                {
+                  "start": 43,
+                  "end": 47,
+                  "token": "0.000"
+                },
+                {
+                  "start": 53,
+                  "end": 53,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 86,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 13,
+                  "end": 17,
+                  "token": "2.250"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "0.800"
+                },
+                {
+                  "start": 35,
+                  "end": 35,
+                  "token": "0"
+                },
+                {
+                  "start": 46,
+                  "end": 50,
+                  "token": "0.000"
+                },
+                {
+                  "start": 61,
+                  "end": 65,
+                  "token": "0.000"
+                },
+                {
+                  "start": 76,
+                  "end": 80,
+                  "token": "0.000"
+                },
+                {
+                  "start": 86,
+                  "end": 86,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 8,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 8,
+                  "end": 8,
+                  "token": "0"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "status": "verified",
+      "pinned_reader_result": "Graphical #STORAGES feature is not characterised",
+      "annotation_trimmed_computational_reader_result": "admitted",
+      "earlier_attempt": {
+        "original_sha256": "f646d55caa853ac7a2b81c11f9b8dc9b596313540ee833ade57ac2a0a860abee",
+        "reopened_sha256": "f646d55caa853ac7a2b81c11f9b8dc9b596313540ee833ade57ac2a0a860abee",
+        "byte_equal": true,
+        "elevation_flag": 1,
+        "elevation_pair_count": 0,
+        "disposition": "Empty H-S table saved before explicit None selection. Superseded by verified capture."
+      }
+    },
+    "tabulated": {
+      "original_sha256": "adf9a52d74a22c3b8225c15e80cebdf64a3c10c43e89c018cd40bea1349efa75",
+      "reopened_sha256": "adf9a52d74a22c3b8225c15e80cebdf64a3c10c43e89c018cd40bea1349efa75",
+      "byte_equal": true,
+      "reaches": {
+        "r1": [
+          1,
+          1,
+          2
+        ],
+        "r2": [
+          2,
+          3,
+          4
+        ]
+      },
+      "reach_lengths_km": [
+        "1.000",
+        "0.500"
+      ],
+      "control_codes": [
+        1,
+        16,
+        5,
+        7
+      ],
+      "annotated_controls": [
+        "1, 1.000,  -99                                   ,Reach 1 node 1                    Sub-area A, Reach r1 - Generate rainfall excess h'graph and route downstream",
+        "16                                               ,                                  Storage",
+        "5, .500,  -99                                    ,Reach 2                           Reach r2 - Route running h'graph downstream",
+        "7                                                ,                                  PRINT"
+      ],
+      "storage_bindings": [
+        {
+          "storage_ordinal": 1,
+          "requested_name": "Tabulated",
+          "saved_name": "Tabulated",
+          "inlet_ordinal": 2,
+          "outlet_ordinal": 3,
+          "inlet": "I",
+          "outlet": "D",
+          "control_ordinal": 2,
+          "code": 16,
+          "diagnostics": true,
+          "discharge_flag": 1,
+          "elevation_flag": 0,
+          "computational_operand_count": 12,
+          "annotated_control_line": "16                                               ,                                  Storage",
+          "computational_lines": [
+            "1, .000, 3, Storage-discharge table (2 values x 3 lines)                                                                                                          ",
+            "             0.000,              0.000, ",
+            "         72000.000,             20.000, ",
+            "        720000.000,            250.000, ",
+            " -99",
+            "C Elevation-storage relationship",
+            "0,  -99, No elevation-storage relationship                                                                                                                     "
+          ],
+          "graphical_weir_rows": 0,
+          "graphical_pipe_rows": 0,
+          "graphical_sq_pairs": 3,
+          "graphical_hs_pairs": 0,
+          "rows": [
+            {
+              "width": 125,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 8,
+                  "end": 8,
+                  "token": "1"
+                },
+                {
+                  "start": 10,
+                  "end": 18,
+                  "token": "Tabulated"
+                },
+                {
+                  "start": 35,
+                  "end": 35,
+                  "token": "2"
+                },
+                {
+                  "start": 41,
+                  "end": 41,
+                  "token": "3"
+                },
+                {
+                  "start": 51,
+                  "end": 56,
+                  "token": "47.430"
+                },
+                {
+                  "start": 66,
+                  "end": 71,
+                  "token": "22.339"
+                },
+                {
+                  "start": 82,
+                  "end": 86,
+                  "token": "1.000"
+                },
+                {
+                  "start": 89,
+                  "end": 89,
+                  "token": "1"
+                },
+                {
+                  "start": 100,
+                  "end": 104,
+                  "token": "0.000"
+                },
+                {
+                  "start": 110,
+                  "end": 110,
+                  "token": "0"
+                },
+                {
+                  "start": 113,
+                  "end": 113,
+                  "token": "1"
+                },
+                {
+                  "start": 116,
+                  "end": 116,
+                  "token": "0"
+                },
+                {
+                  "start": 119,
+                  "end": 119,
+                  "token": "0"
+                },
+                {
+                  "start": 122,
+                  "end": 122,
+                  "token": "0"
+                },
+                {
+                  "start": 125,
+                  "end": 125,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 53,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 13,
+                  "end": 17,
+                  "token": "0.000"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "0.000"
+                },
+                {
+                  "start": 43,
+                  "end": 47,
+                  "token": "0.000"
+                },
+                {
+                  "start": 53,
+                  "end": 53,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 86,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 13,
+                  "end": 17,
+                  "token": "0.000"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "0.000"
+                },
+                {
+                  "start": 35,
+                  "end": 35,
+                  "token": "0"
+                },
+                {
+                  "start": 46,
+                  "end": 50,
+                  "token": "0.000"
+                },
+                {
+                  "start": 61,
+                  "end": 65,
+                  "token": "0.000"
+                },
+                {
+                  "start": 76,
+                  "end": 80,
+                  "token": "0.000"
+                },
+                {
+                  "start": 86,
+                  "end": 86,
+                  "token": "3"
+                }
+              ]
+            },
+            {
+              "width": 62,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 19,
+                  "end": 22,
+                  "token": "0.00"
+                },
+                {
+                  "start": 35,
+                  "end": 42,
+                  "token": "72000.00"
+                },
+                {
+                  "start": 54,
+                  "end": 62,
+                  "token": "720000.00"
+                }
+              ]
+            },
+            {
+              "width": 62,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 19,
+                  "end": 22,
+                  "token": "0.00"
+                },
+                {
+                  "start": 38,
+                  "end": 42,
+                  "token": "20.00"
+                },
+                {
+                  "start": 57,
+                  "end": 62,
+                  "token": "250.00"
+                }
+              ]
+            },
+            {
+              "width": 8,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 8,
+                  "end": 8,
+                  "token": "0"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "status": "verified",
+      "pinned_reader_result": "Graphical #STORAGES feature is not characterised",
+      "annotation_trimmed_computational_reader_result": "admitted",
+      "earlier_attempt": {
+        "original_sha256": "09a30241f23be5a3d4899379913a6936a4d8da1dda7e1fa3605cbe7d6ec8c115",
+        "reopened_sha256": "09a30241f23be5a3d4899379913a6936a4d8da1dda7e1fa3605cbe7d6ec8c115",
+        "byte_equal": true,
+        "elevation_flag": 1,
+        "elevation_pair_count": 0,
+        "disposition": "Empty H-S table saved before explicit None selection. Superseded by verified capture."
+      }
+    },
+    "tabulated_initial": {
+      "original_sha256": "7d903340f314c01958aead2d4bbcb3a2fdfb2cbd9768c45b33ad72f3c59cf27c",
+      "reopened_sha256": "7d903340f314c01958aead2d4bbcb3a2fdfb2cbd9768c45b33ad72f3c59cf27c",
+      "byte_equal": true,
+      "reaches": {
+        "r1": [
+          1,
+          1,
+          2
+        ],
+        "r2": [
+          2,
+          3,
+          4
+        ]
+      },
+      "reach_lengths_km": [
+        "1.000",
+        "0.500"
+      ],
+      "control_codes": [
+        1,
+        16,
+        5,
+        7
+      ],
+      "annotated_controls": [
+        "1, 1.000,  -99                                   ,Reach 1 node 1                    Sub-area A, Reach r1 - Generate rainfall excess h'graph and route downstream",
+        "16                                               ,                                  Storage",
+        "5, .500,  -99                                    ,Reach 2                           Reach r2 - Route running h'graph downstream",
+        "7                                                ,                                  PRINT"
+      ],
+      "storage_bindings": [
+        {
+          "storage_ordinal": 1,
+          "requested_name": "Tabulated level",
+          "saved_name": "Tabulated level",
+          "inlet_ordinal": 2,
+          "outlet_ordinal": 3,
+          "inlet": "I",
+          "outlet": "D",
+          "control_ordinal": 2,
+          "code": 16,
+          "diagnostics": true,
+          "discharge_flag": 1,
+          "elevation_flag": 1,
+          "computational_operand_count": 19,
+          "annotated_control_line": "16                                               ,                                  Storage",
+          "computational_lines": [
+            "1, 50.500, 3, Storage-discharge table (2 values x 3 lines)                                                                                                          ",
+            "             0.000,              0.000, ",
+            "         72000.000,             20.000, ",
+            "        720000.000,            250.000, ",
+            " -99",
+            "C Elevation-storage relationship",
+            "1, 3, Elevation-storage table (2 values x 3 lines)                                                                                                          ",
+            "            50.000,         -10000.000, ",
+            "            51.000,              0.000, ",
+            "            60.000,        3000000.000, ",
+            " -99"
+          ],
+          "graphical_weir_rows": 0,
+          "graphical_pipe_rows": 0,
+          "graphical_sq_pairs": 3,
+          "graphical_hs_pairs": 3,
+          "rows": [
+            {
+              "width": 125,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 8,
+                  "end": 8,
+                  "token": "1"
+                },
+                {
+                  "start": 10,
+                  "end": 18,
+                  "token": "Tabulated"
+                },
+                {
+                  "start": 20,
+                  "end": 24,
+                  "token": "level"
+                },
+                {
+                  "start": 35,
+                  "end": 35,
+                  "token": "2"
+                },
+                {
+                  "start": 41,
+                  "end": 41,
+                  "token": "3"
+                },
+                {
+                  "start": 51,
+                  "end": 56,
+                  "token": "47.430"
+                },
+                {
+                  "start": 66,
+                  "end": 71,
+                  "token": "22.339"
+                },
+                {
+                  "start": 82,
+                  "end": 86,
+                  "token": "1.000"
+                },
+                {
+                  "start": 89,
+                  "end": 89,
+                  "token": "1"
+                },
+                {
+                  "start": 99,
+                  "end": 104,
+                  "token": "50.500"
+                },
+                {
+                  "start": 110,
+                  "end": 110,
+                  "token": "0"
+                },
+                {
+                  "start": 113,
+                  "end": 113,
+                  "token": "1"
+                },
+                {
+                  "start": 116,
+                  "end": 116,
+                  "token": "0"
+                },
+                {
+                  "start": 119,
+                  "end": 119,
+                  "token": "0"
+                },
+                {
+                  "start": 122,
+                  "end": 122,
+                  "token": "0"
+                },
+                {
+                  "start": 125,
+                  "end": 125,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 53,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 13,
+                  "end": 17,
+                  "token": "0.000"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "0.000"
+                },
+                {
+                  "start": 43,
+                  "end": 47,
+                  "token": "0.000"
+                },
+                {
+                  "start": 53,
+                  "end": 53,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 86,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 13,
+                  "end": 17,
+                  "token": "0.000"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "0.000"
+                },
+                {
+                  "start": 35,
+                  "end": 35,
+                  "token": "1"
+                },
+                {
+                  "start": 46,
+                  "end": 50,
+                  "token": "0.000"
+                },
+                {
+                  "start": 61,
+                  "end": 65,
+                  "token": "0.000"
+                },
+                {
+                  "start": 76,
+                  "end": 80,
+                  "token": "0.000"
+                },
+                {
+                  "start": 86,
+                  "end": 86,
+                  "token": "3"
+                }
+              ]
+            },
+            {
+              "width": 62,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 19,
+                  "end": 22,
+                  "token": "0.00"
+                },
+                {
+                  "start": 35,
+                  "end": 42,
+                  "token": "72000.00"
+                },
+                {
+                  "start": 54,
+                  "end": 62,
+                  "token": "720000.00"
+                }
+              ]
+            },
+            {
+              "width": 62,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 19,
+                  "end": 22,
+                  "token": "0.00"
+                },
+                {
+                  "start": 38,
+                  "end": 42,
+                  "token": "20.00"
+                },
+                {
+                  "start": 57,
+                  "end": 62,
+                  "token": "250.00"
+                }
+              ]
+            },
+            {
+              "width": 8,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 8,
+                  "end": 8,
+                  "token": "3"
+                }
+              ]
+            },
+            {
+              "width": 62,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 18,
+                  "end": 22,
+                  "token": "50.00"
+                },
+                {
+                  "start": 38,
+                  "end": 42,
+                  "token": "51.00"
+                },
+                {
+                  "start": 58,
+                  "end": 62,
+                  "token": "60.00"
+                }
+              ]
+            },
+            {
+              "width": 62,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 14,
+                  "end": 22,
+                  "token": "-10000.00"
+                },
+                {
+                  "start": 39,
+                  "end": 42,
+                  "token": "0.00"
+                },
+                {
+                  "start": 53,
+                  "end": 62,
+                  "token": "3000000.00"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "status": "verified",
+      "pinned_reader_result": "Graphical #STORAGES feature is not characterised",
+      "annotation_trimmed_computational_reader_result": "admitted"
+    },
+    "free_weir": {
+      "original_sha256": "90769f154c58db94b5d334175133a5a7f0dfca098edc49ac1f7dc5b4fb89ed5d",
+      "reopened_sha256": "90769f154c58db94b5d334175133a5a7f0dfca098edc49ac1f7dc5b4fb89ed5d",
+      "byte_equal": true,
+      "reaches": {
+        "r1": [
+          1,
+          1,
+          2
+        ],
+        "r2": [
+          2,
+          3,
+          4
+        ]
+      },
+      "reach_lengths_km": [
+        "1.000",
+        "0.500"
+      ],
+      "control_codes": [
+        1,
+        6,
+        5,
+        7
+      ],
+      "annotated_controls": [
+        "1, 1.000,  -99                                   ,Reach 1 node 1                    Sub-area A, Reach r1 - Generate rainfall excess h'graph and route downstream",
+        "6                                                ,                                  Storage",
+        "5, .500,  -99                                    ,Reach 2                           Reach r2 - Route running h'graph downstream",
+        "7                                                ,                                  PRINT"
+      ],
+      "storage_bindings": [
+        {
+          "storage_ordinal": 1,
+          "requested_name": "Free weir",
+          "saved_name": "Free weir",
+          "inlet_ordinal": 2,
+          "outlet_ordinal": 3,
+          "inlet": "I",
+          "outlet": "D",
+          "control_ordinal": 2,
+          "code": 6,
+          "diagnostics": false,
+          "discharge_flag": 3,
+          "elevation_flag": 1,
+          "computational_operand_count": 16,
+          "annotated_control_line": "6                                                ,                                  Storage",
+          "computational_lines": [
+            "3, .000, 1, Spillway data (2 values x 1 spillways)                                                                                                                ",
+            " 101.000,    4.000, ",
+            "1.70,  -99",
+            "C Elevation-storage relationship",
+            "1, 3, Elevation-storage table (2 values x 3 lines)                                                                                                          ",
+            "            99.000,              0.000, ",
+            "           100.000,           5000.000, ",
+            "           110.000,          55000.000, ",
+            " -99"
+          ],
+          "graphical_weir_rows": 1,
+          "graphical_pipe_rows": 0,
+          "graphical_sq_pairs": 0,
+          "graphical_hs_pairs": 3,
+          "rows": [
+            {
+              "width": 125,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 8,
+                  "end": 8,
+                  "token": "1"
+                },
+                {
+                  "start": 10,
+                  "end": 13,
+                  "token": "Free"
+                },
+                {
+                  "start": 15,
+                  "end": 18,
+                  "token": "weir"
+                },
+                {
+                  "start": 35,
+                  "end": 35,
+                  "token": "2"
+                },
+                {
+                  "start": 41,
+                  "end": 41,
+                  "token": "3"
+                },
+                {
+                  "start": 51,
+                  "end": 56,
+                  "token": "47.430"
+                },
+                {
+                  "start": 66,
+                  "end": 71,
+                  "token": "22.339"
+                },
+                {
+                  "start": 82,
+                  "end": 86,
+                  "token": "1.000"
+                },
+                {
+                  "start": 89,
+                  "end": 89,
+                  "token": "3"
+                },
+                {
+                  "start": 100,
+                  "end": 104,
+                  "token": "0.000"
+                },
+                {
+                  "start": 110,
+                  "end": 110,
+                  "token": "1"
+                },
+                {
+                  "start": 113,
+                  "end": 113,
+                  "token": "0"
+                },
+                {
+                  "start": 116,
+                  "end": 116,
+                  "token": "0"
+                },
+                {
+                  "start": 119,
+                  "end": 119,
+                  "token": "0"
+                },
+                {
+                  "start": 122,
+                  "end": 122,
+                  "token": "0"
+                },
+                {
+                  "start": 125,
+                  "end": 125,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 32,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 11,
+                  "end": 17,
+                  "token": "101.000"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "4.000"
+                }
+              ]
+            },
+            {
+              "width": 53,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 13,
+                  "end": 17,
+                  "token": "1.700"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "0.000"
+                },
+                {
+                  "start": 43,
+                  "end": 47,
+                  "token": "0.000"
+                },
+                {
+                  "start": 53,
+                  "end": 53,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 86,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 13,
+                  "end": 17,
+                  "token": "0.000"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "0.000"
+                },
+                {
+                  "start": 35,
+                  "end": 35,
+                  "token": "1"
+                },
+                {
+                  "start": 46,
+                  "end": 50,
+                  "token": "0.000"
+                },
+                {
+                  "start": 61,
+                  "end": 65,
+                  "token": "0.000"
+                },
+                {
+                  "start": 76,
+                  "end": 80,
+                  "token": "0.000"
+                },
+                {
+                  "start": 86,
+                  "end": 86,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 8,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 8,
+                  "end": 8,
+                  "token": "3"
+                }
+              ]
+            },
+            {
+              "width": 62,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 18,
+                  "end": 22,
+                  "token": "99.00"
+                },
+                {
+                  "start": 37,
+                  "end": 42,
+                  "token": "100.00"
+                },
+                {
+                  "start": 57,
+                  "end": 62,
+                  "token": "110.00"
+                }
+              ]
+            },
+            {
+              "width": 62,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 19,
+                  "end": 22,
+                  "token": "0.00"
+                },
+                {
+                  "start": 36,
+                  "end": 42,
+                  "token": "5000.00"
+                },
+                {
+                  "start": 55,
+                  "end": 62,
+                  "token": "55000.00"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "status": "verified",
+      "pinned_reader_result": "Graphical #STORAGES feature is not characterised",
+      "annotation_trimmed_computational_reader_result": "admitted"
+    },
+    "multiple_outlets": {
+      "original_sha256": "eefb2dee75894b5dc637324e399955844f59ed141f9eee2e9149c985c0ce780e",
+      "reopened_sha256": "eefb2dee75894b5dc637324e399955844f59ed141f9eee2e9149c985c0ce780e",
+      "byte_equal": true,
+      "reaches": {
+        "r1": [
+          1,
+          1,
+          2
+        ],
+        "r2": [
+          2,
+          3,
+          4
+        ]
+      },
+      "reach_lengths_km": [
+        "1.000",
+        "0.500"
+      ],
+      "control_codes": [
+        1,
+        16,
+        5,
+        7
+      ],
+      "annotated_controls": [
+        "1, 1.000,  -99                                   ,Reach 1 node 1                    Sub-area A, Reach r1 - Generate rainfall excess h'graph and route downstream",
+        "16                                               ,                                  Storage",
+        "5, .500,  -99                                    ,Reach 2                           Reach r2 - Route running h'graph downstream",
+        "7                                                ,                                  PRINT"
+      ],
+      "storage_bindings": [
+        {
+          "storage_ordinal": 1,
+          "requested_name": "Multiple outlets",
+          "saved_name": "Multiple outlets",
+          "inlet_ordinal": 2,
+          "outlet_ordinal": 3,
+          "inlet": "I",
+          "outlet": "D",
+          "control_ordinal": 2,
+          "code": 16,
+          "diagnostics": true,
+          "discharge_flag": 2,
+          "elevation_flag": 1,
+          "computational_operand_count": 31,
+          "annotated_control_line": "16                                               ,                                  Storage",
+          "computational_lines": [
+            "2, 99.500, 2, Spillway data (2 values x 2 spillways)                                                                                                                ",
+            " 101.000,    4.000, ",
+            " 101.500,    3.000, ",
+            "1.700, .500, .200, 2, Pipe outlet data (5 values x 2 pipe outlet systems)                                                                                                   ",
+            "      30.000,        0.500,      100.000,        1.000,        1.000, ",
+            "      18.000,        1.500,      100.350,        2.000,        0.750, ",
+            " -99",
+            "C Elevation-storage relationship",
+            "1, 3, Elevation-storage table (2 values x 3 lines)                                                                                                          ",
+            "            99.000,              0.000, ",
+            "           100.000,           5000.000, ",
+            "           110.000,          55000.000, ",
+            " -99"
+          ],
+          "graphical_weir_rows": 2,
+          "graphical_pipe_rows": 2,
+          "graphical_sq_pairs": 0,
+          "graphical_hs_pairs": 3,
+          "rows": [
+            {
+              "width": 125,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 8,
+                  "end": 8,
+                  "token": "1"
+                },
+                {
+                  "start": 10,
+                  "end": 17,
+                  "token": "Multiple"
+                },
+                {
+                  "start": 19,
+                  "end": 25,
+                  "token": "outlets"
+                },
+                {
+                  "start": 35,
+                  "end": 35,
+                  "token": "2"
+                },
+                {
+                  "start": 41,
+                  "end": 41,
+                  "token": "3"
+                },
+                {
+                  "start": 51,
+                  "end": 56,
+                  "token": "47.430"
+                },
+                {
+                  "start": 66,
+                  "end": 71,
+                  "token": "22.339"
+                },
+                {
+                  "start": 82,
+                  "end": 86,
+                  "token": "1.000"
+                },
+                {
+                  "start": 89,
+                  "end": 89,
+                  "token": "2"
+                },
+                {
+                  "start": 99,
+                  "end": 104,
+                  "token": "99.500"
+                },
+                {
+                  "start": 110,
+                  "end": 110,
+                  "token": "2"
+                },
+                {
+                  "start": 113,
+                  "end": 113,
+                  "token": "1"
+                },
+                {
+                  "start": 116,
+                  "end": 116,
+                  "token": "0"
+                },
+                {
+                  "start": 119,
+                  "end": 119,
+                  "token": "0"
+                },
+                {
+                  "start": 122,
+                  "end": 122,
+                  "token": "0"
+                },
+                {
+                  "start": 125,
+                  "end": 125,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 32,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 11,
+                  "end": 17,
+                  "token": "101.000"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "4.000"
+                }
+              ]
+            },
+            {
+              "width": 32,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 11,
+                  "end": 17,
+                  "token": "101.500"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "3.000"
+                }
+              ]
+            },
+            {
+              "width": 53,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 13,
+                  "end": 17,
+                  "token": "1.700"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "0.500"
+                },
+                {
+                  "start": 43,
+                  "end": 47,
+                  "token": "0.200"
+                },
+                {
+                  "start": 53,
+                  "end": 53,
+                  "token": "2"
+                }
+              ]
+            },
+            {
+              "width": 77,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 12,
+                  "end": 17,
+                  "token": "30.000"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "0.500"
+                },
+                {
+                  "start": 41,
+                  "end": 47,
+                  "token": "100.000"
+                },
+                {
+                  "start": 58,
+                  "end": 62,
+                  "token": "1.000"
+                },
+                {
+                  "start": 73,
+                  "end": 77,
+                  "token": "1.000"
+                }
+              ]
+            },
+            {
+              "width": 77,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 12,
+                  "end": 17,
+                  "token": "18.000"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "1.500"
+                },
+                {
+                  "start": 41,
+                  "end": 47,
+                  "token": "100.350"
+                },
+                {
+                  "start": 58,
+                  "end": 62,
+                  "token": "2.000"
+                },
+                {
+                  "start": 73,
+                  "end": 77,
+                  "token": "0.750"
+                }
+              ]
+            },
+            {
+              "width": 86,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 13,
+                  "end": 17,
+                  "token": "0.000"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "0.000"
+                },
+                {
+                  "start": 35,
+                  "end": 35,
+                  "token": "1"
+                },
+                {
+                  "start": 46,
+                  "end": 50,
+                  "token": "0.000"
+                },
+                {
+                  "start": 61,
+                  "end": 65,
+                  "token": "0.000"
+                },
+                {
+                  "start": 76,
+                  "end": 80,
+                  "token": "0.000"
+                },
+                {
+                  "start": 86,
+                  "end": 86,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 8,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 8,
+                  "end": 8,
+                  "token": "3"
+                }
+              ]
+            },
+            {
+              "width": 62,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 18,
+                  "end": 22,
+                  "token": "99.00"
+                },
+                {
+                  "start": 37,
+                  "end": 42,
+                  "token": "100.00"
+                },
+                {
+                  "start": 57,
+                  "end": 62,
+                  "token": "110.00"
+                }
+              ]
+            },
+            {
+              "width": 62,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 19,
+                  "end": 22,
+                  "token": "0.00"
+                },
+                {
+                  "start": 36,
+                  "end": 42,
+                  "token": "5000.00"
+                },
+                {
+                  "start": 55,
+                  "end": 62,
+                  "token": "55000.00"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "status": "verified",
+      "pinned_reader_result": "Graphical #STORAGES feature is not characterised",
+      "annotation_trimmed_computational_reader_result": "Combined storage needs weir dimensions, coefficient, pipe losses and a group count"
+    },
+    "formula_outlets": {
+      "original_sha256": "c258f97ef858c1245ec68c8e7b423d52e0fea123bd66e1ce038d21e02d39e972",
+      "reopened_sha256": "c258f97ef858c1245ec68c8e7b423d52e0fea123bd66e1ce038d21e02d39e972",
+      "byte_equal": true,
+      "reaches": {
+        "r1": [
+          1,
+          1,
+          2
+        ],
+        "r2": [
+          2,
+          3,
+          4
+        ]
+      },
+      "reach_lengths_km": [
+        "1.000",
+        "0.500"
+      ],
+      "control_codes": [
+        1,
+        16,
+        5,
+        7
+      ],
+      "annotated_controls": [
+        "1, 1.000,  -99                                   ,Reach 1 node 1                    Sub-area A, Reach r1 - Generate rainfall excess h'graph and route downstream",
+        "16                                               ,                                  Storage",
+        "5, .500,  -99                                    ,Reach 2                           Reach r2 - Route running h'graph downstream",
+        "7                                                ,                                  PRINT"
+      ],
+      "storage_bindings": [
+        {
+          "storage_ordinal": 1,
+          "requested_name": "Formula outlets",
+          "saved_name": "Formula outlets",
+          "inlet_ordinal": 2,
+          "outlet_ordinal": 3,
+          "inlet": "I",
+          "outlet": "D",
+          "control_ordinal": 2,
+          "code": 16,
+          "diagnostics": true,
+          "discharge_flag": 2,
+          "elevation_flag": 2,
+          "computational_operand_count": 20,
+          "annotated_control_line": "16                                               ,                                  Storage",
+          "computational_lines": [
+            "2, 99.150, 1, Spillway data (2 values x 1 spillways)                                                                                                                ",
+            " 101.000,    4.000, ",
+            "1.700, .500, .200, 1, Pipe outlet data (5 values x 1 pipe outlet systems)                                                                                                   ",
+            "      30.000,        0.500,      100.000,        1.000,        1.000, ",
+            " -99",
+            "C Elevation-storage relationship",
+            "2, 4600.000, 1.350, 98.750,  -99, Elevation-storage formula parameters: a,b,Ho (S = a(H-Ho)**b)                                                                                         "
+          ],
+          "graphical_weir_rows": 1,
+          "graphical_pipe_rows": 1,
+          "graphical_sq_pairs": 0,
+          "graphical_hs_pairs": 0,
+          "rows": [
+            {
+              "width": 125,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 8,
+                  "end": 8,
+                  "token": "1"
+                },
+                {
+                  "start": 10,
+                  "end": 16,
+                  "token": "Formula"
+                },
+                {
+                  "start": 18,
+                  "end": 24,
+                  "token": "outlets"
+                },
+                {
+                  "start": 35,
+                  "end": 35,
+                  "token": "2"
+                },
+                {
+                  "start": 41,
+                  "end": 41,
+                  "token": "3"
+                },
+                {
+                  "start": 51,
+                  "end": 56,
+                  "token": "47.430"
+                },
+                {
+                  "start": 66,
+                  "end": 71,
+                  "token": "22.339"
+                },
+                {
+                  "start": 82,
+                  "end": 86,
+                  "token": "1.000"
+                },
+                {
+                  "start": 89,
+                  "end": 89,
+                  "token": "2"
+                },
+                {
+                  "start": 99,
+                  "end": 104,
+                  "token": "99.150"
+                },
+                {
+                  "start": 110,
+                  "end": 110,
+                  "token": "1"
+                },
+                {
+                  "start": 113,
+                  "end": 113,
+                  "token": "1"
+                },
+                {
+                  "start": 116,
+                  "end": 116,
+                  "token": "0"
+                },
+                {
+                  "start": 119,
+                  "end": 119,
+                  "token": "0"
+                },
+                {
+                  "start": 122,
+                  "end": 122,
+                  "token": "0"
+                },
+                {
+                  "start": 125,
+                  "end": 125,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 32,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 11,
+                  "end": 17,
+                  "token": "101.000"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "4.000"
+                }
+              ]
+            },
+            {
+              "width": 53,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 13,
+                  "end": 17,
+                  "token": "1.700"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "0.500"
+                },
+                {
+                  "start": 43,
+                  "end": 47,
+                  "token": "0.200"
+                },
+                {
+                  "start": 53,
+                  "end": 53,
+                  "token": "1"
+                }
+              ]
+            },
+            {
+              "width": 77,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 12,
+                  "end": 17,
+                  "token": "30.000"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "0.500"
+                },
+                {
+                  "start": 41,
+                  "end": 47,
+                  "token": "100.000"
+                },
+                {
+                  "start": 58,
+                  "end": 62,
+                  "token": "1.000"
+                },
+                {
+                  "start": 73,
+                  "end": 77,
+                  "token": "1.000"
+                }
+              ]
+            },
+            {
+              "width": 86,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 13,
+                  "end": 17,
+                  "token": "0.000"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "0.000"
+                },
+                {
+                  "start": 35,
+                  "end": 35,
+                  "token": "2"
+                },
+                {
+                  "start": 43,
+                  "end": 50,
+                  "token": "4600.000"
+                },
+                {
+                  "start": 61,
+                  "end": 65,
+                  "token": "1.350"
+                },
+                {
+                  "start": 75,
+                  "end": 80,
+                  "token": "98.750"
+                },
+                {
+                  "start": 86,
+                  "end": 86,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 8,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 8,
+                  "end": 8,
+                  "token": "0"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "status": "verified",
+      "pinned_reader_result": "Graphical #STORAGES feature is not characterised",
+      "annotation_trimmed_computational_reader_result": "Combined storage needs weir dimensions, coefficient, pipe losses and a group count"
+    },
+    "mixed_network": {
+      "original_sha256": "87a79de09ce770ee0da96fe76f1980076c866393a29d32faf118f0db9e64fabe",
+      "reopened_sha256": "87a79de09ce770ee0da96fe76f1980076c866393a29d32faf118f0db9e64fabe",
+      "byte_equal": true,
+      "reaches": {
+        "r1": [
+          1,
+          1,
+          3
+        ],
+        "r2": [
+          2,
+          2,
+          4
+        ],
+        "r3": [
+          3,
+          5,
+          6
+        ]
+      },
+      "reach_lengths_km": [
+        "1.000",
+        "1.000",
+        "1.000"
+      ],
+      "control_codes": [
+        1,
+        16,
+        3,
+        1,
+        4,
+        6,
+        5,
+        7
+      ],
+      "annotated_controls": [
+        "1, 1.000,  -99                                   ,Reach 1 node 1                    Sub-area A, Reach r1 - Generate rainfall excess h'graph and route downstream",
+        "16                                               ,                                  Storage",
+        "3                                                ,                                  Store running hydrograph",
+        "1, 1.000,  -99                                   ,Reach 2 node 2                    Sub-area B, Reach r2 - Generate rainfall excess h'graph and route downstream",
+        "4                                                ,                                  Add running h'graph to last stored h'graph",
+        "6                                                ,                                  Storage",
+        "5, 1.000,  -99                                   ,Reach 3                           Reach r3 - Route running h'graph downstream",
+        "7                                                ,                                  PRINT"
+      ],
+      "storage_bindings": [
+        {
+          "storage_ordinal": 1,
+          "requested_name": "First basin",
+          "saved_name": "First basin",
+          "inlet_ordinal": 3,
+          "outlet_ordinal": 4,
+          "inlet": "I",
+          "outlet": "J",
+          "control_ordinal": 2,
+          "code": 16,
+          "diagnostics": true,
+          "discharge_flag": 0,
+          "elevation_flag": 0,
+          "computational_operand_count": 7,
+          "annotated_control_line": "16                                               ,                                  Storage",
+          "computational_lines": [
+            "0, .000, 2.250, .800,  -99",
+            "C Elevation-storage relationship",
+            "0,  -99, No elevation-storage relationship                                                                                                                     "
+          ],
+          "graphical_weir_rows": 0,
+          "graphical_pipe_rows": 0,
+          "graphical_sq_pairs": 0,
+          "graphical_hs_pairs": 0,
+          "rows": [
+            {
+              "width": 125,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 8,
+                  "end": 8,
+                  "token": "1"
+                },
+                {
+                  "start": 10,
+                  "end": 14,
+                  "token": "First"
+                },
+                {
+                  "start": 16,
+                  "end": 20,
+                  "token": "basin"
+                },
+                {
+                  "start": 35,
+                  "end": 35,
+                  "token": "3"
+                },
+                {
+                  "start": 41,
+                  "end": 41,
+                  "token": "4"
+                },
+                {
+                  "start": 51,
+                  "end": 56,
+                  "token": "36.328"
+                },
+                {
+                  "start": 66,
+                  "end": 71,
+                  "token": "15.888"
+                },
+                {
+                  "start": 82,
+                  "end": 86,
+                  "token": "1.000"
+                },
+                {
+                  "start": 89,
+                  "end": 89,
+                  "token": "0"
+                },
+                {
+                  "start": 100,
+                  "end": 104,
+                  "token": "0.000"
+                },
+                {
+                  "start": 110,
+                  "end": 110,
+                  "token": "0"
+                },
+                {
+                  "start": 113,
+                  "end": 113,
+                  "token": "1"
+                },
+                {
+                  "start": 116,
+                  "end": 116,
+                  "token": "0"
+                },
+                {
+                  "start": 119,
+                  "end": 119,
+                  "token": "0"
+                },
+                {
+                  "start": 122,
+                  "end": 122,
+                  "token": "0"
+                },
+                {
+                  "start": 125,
+                  "end": 125,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 53,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 13,
+                  "end": 17,
+                  "token": "0.000"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "0.000"
+                },
+                {
+                  "start": 43,
+                  "end": 47,
+                  "token": "0.000"
+                },
+                {
+                  "start": 53,
+                  "end": 53,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 86,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 13,
+                  "end": 17,
+                  "token": "2.250"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "0.800"
+                },
+                {
+                  "start": 35,
+                  "end": 35,
+                  "token": "0"
+                },
+                {
+                  "start": 46,
+                  "end": 50,
+                  "token": "0.000"
+                },
+                {
+                  "start": 61,
+                  "end": 65,
+                  "token": "0.000"
+                },
+                {
+                  "start": 76,
+                  "end": 80,
+                  "token": "0.000"
+                },
+                {
+                  "start": 86,
+                  "end": 86,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 8,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 8,
+                  "end": 8,
+                  "token": "0"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "storage_ordinal": 2,
+          "requested_name": "Second basin",
+          "saved_name": "Second basin",
+          "inlet_ordinal": 4,
+          "outlet_ordinal": 5,
+          "inlet": "J",
+          "outlet": "D",
+          "control_ordinal": 6,
+          "code": 6,
+          "diagnostics": false,
+          "discharge_flag": 1,
+          "elevation_flag": 0,
+          "computational_operand_count": 12,
+          "annotated_control_line": "6                                                ,                                  Storage",
+          "computational_lines": [
+            "1, .000, 3, Storage-discharge table (2 values x 3 lines)                                                                                                          ",
+            "             0.000,              0.000, ",
+            "         72000.000,             20.000, ",
+            "        720000.000,            250.000, ",
+            " -99",
+            "C Elevation-storage relationship",
+            "0,  -99, No elevation-storage relationship                                                                                                                     "
+          ],
+          "graphical_weir_rows": 0,
+          "graphical_pipe_rows": 0,
+          "graphical_sq_pairs": 3,
+          "graphical_hs_pairs": 0,
+          "rows": [
+            {
+              "width": 125,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 8,
+                  "end": 8,
+                  "token": "2"
+                },
+                {
+                  "start": 10,
+                  "end": 15,
+                  "token": "Second"
+                },
+                {
+                  "start": 17,
+                  "end": 21,
+                  "token": "basin"
+                },
+                {
+                  "start": 35,
+                  "end": 35,
+                  "token": "4"
+                },
+                {
+                  "start": 41,
+                  "end": 41,
+                  "token": "5"
+                },
+                {
+                  "start": 51,
+                  "end": 56,
+                  "token": "58.730"
+                },
+                {
+                  "start": 66,
+                  "end": 71,
+                  "token": "15.888"
+                },
+                {
+                  "start": 82,
+                  "end": 86,
+                  "token": "1.000"
+                },
+                {
+                  "start": 89,
+                  "end": 89,
+                  "token": "1"
+                },
+                {
+                  "start": 100,
+                  "end": 104,
+                  "token": "0.000"
+                },
+                {
+                  "start": 110,
+                  "end": 110,
+                  "token": "0"
+                },
+                {
+                  "start": 113,
+                  "end": 113,
+                  "token": "0"
+                },
+                {
+                  "start": 116,
+                  "end": 116,
+                  "token": "0"
+                },
+                {
+                  "start": 119,
+                  "end": 119,
+                  "token": "0"
+                },
+                {
+                  "start": 122,
+                  "end": 122,
+                  "token": "0"
+                },
+                {
+                  "start": 125,
+                  "end": 125,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 53,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 13,
+                  "end": 17,
+                  "token": "0.000"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "0.000"
+                },
+                {
+                  "start": 43,
+                  "end": 47,
+                  "token": "0.000"
+                },
+                {
+                  "start": 53,
+                  "end": 53,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 86,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 13,
+                  "end": 17,
+                  "token": "0.000"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "0.000"
+                },
+                {
+                  "start": 35,
+                  "end": 35,
+                  "token": "0"
+                },
+                {
+                  "start": 46,
+                  "end": 50,
+                  "token": "0.000"
+                },
+                {
+                  "start": 61,
+                  "end": 65,
+                  "token": "0.000"
+                },
+                {
+                  "start": 76,
+                  "end": 80,
+                  "token": "0.000"
+                },
+                {
+                  "start": 86,
+                  "end": 86,
+                  "token": "3"
+                }
+              ]
+            },
+            {
+              "width": 62,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 19,
+                  "end": 22,
+                  "token": "0.00"
+                },
+                {
+                  "start": 35,
+                  "end": 42,
+                  "token": "72000.00"
+                },
+                {
+                  "start": 54,
+                  "end": 62,
+                  "token": "720000.00"
+                }
+              ]
+            },
+            {
+              "width": 62,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 19,
+                  "end": 22,
+                  "token": "0.00"
+                },
+                {
+                  "start": 38,
+                  "end": 42,
+                  "token": "20.00"
+                },
+                {
+                  "start": 57,
+                  "end": 62,
+                  "token": "250.00"
+                }
+              ]
+            },
+            {
+              "width": 8,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 8,
+                  "end": 8,
+                  "token": "0"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "status": "verified",
+      "pinned_reader_result": "Graphical #STORAGES feature is not characterised",
+      "annotation_trimmed_computational_reader_result": "admitted"
+    },
+    "parametric_hs_table": {
+      "original_sha256": "d5e506d5f7d134a85176f288efcadc07075d23a125df9cf94b285a3a7e45dd04",
+      "reopened_sha256": "d5e506d5f7d134a85176f288efcadc07075d23a125df9cf94b285a3a7e45dd04",
+      "byte_equal": true,
+      "reaches": {
+        "r1": [
+          1,
+          1,
+          2
+        ],
+        "r2": [
+          2,
+          3,
+          4
+        ]
+      },
+      "reach_lengths_km": [
+        "1.000",
+        "0.500"
+      ],
+      "control_codes": [
+        1,
+        16,
+        5,
+        7
+      ],
+      "annotated_controls": [
+        "1, 1.000,  -99                                   ,Reach 1 node 1                    Sub-area A, Reach r1 - Generate rainfall excess h'graph and route downstream",
+        "16                                               ,                                  Storage",
+        "5, .500,  -99                                    ,Reach 2                           Reach r2 - Route running h'graph downstream",
+        "7                                                ,                                  PRINT"
+      ],
+      "storage_bindings": [
+        {
+          "storage_ordinal": 1,
+          "requested_name": "Parametric H-S table",
+          "saved_name": "Parametric H-S table",
+          "inlet_ordinal": 2,
+          "outlet_ordinal": 3,
+          "inlet": "I",
+          "outlet": "D",
+          "control_ordinal": 2,
+          "code": 16,
+          "diagnostics": true,
+          "discharge_flag": 0,
+          "elevation_flag": 1,
+          "computational_operand_count": 14,
+          "annotated_control_line": "16                                               ,                                  Storage",
+          "computational_lines": [
+            "0, -10000.000, 4.000, 1.000,  -99",
+            "C Elevation-storage relationship",
+            "1, 3, Elevation-storage table (2 values x 3 lines)                                                                                                          ",
+            "            50.000,         -10000.000, ",
+            "            51.000,              0.000, ",
+            "            60.000,        3000000.000, ",
+            " -99"
+          ],
+          "graphical_weir_rows": 0,
+          "graphical_pipe_rows": 0,
+          "graphical_sq_pairs": 0,
+          "graphical_hs_pairs": 3,
+          "rows": [
+            {
+              "width": 125,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 8,
+                  "end": 8,
+                  "token": "1"
+                },
+                {
+                  "start": 10,
+                  "end": 19,
+                  "token": "Parametric"
+                },
+                {
+                  "start": 21,
+                  "end": 23,
+                  "token": "H-S"
+                },
+                {
+                  "start": 25,
+                  "end": 29,
+                  "token": "table"
+                },
+                {
+                  "start": 35,
+                  "end": 35,
+                  "token": "2"
+                },
+                {
+                  "start": 41,
+                  "end": 41,
+                  "token": "3"
+                },
+                {
+                  "start": 51,
+                  "end": 56,
+                  "token": "47.430"
+                },
+                {
+                  "start": 66,
+                  "end": 71,
+                  "token": "22.339"
+                },
+                {
+                  "start": 82,
+                  "end": 86,
+                  "token": "1.000"
+                },
+                {
+                  "start": 89,
+                  "end": 89,
+                  "token": "0"
+                },
+                {
+                  "start": 95,
+                  "end": 104,
+                  "token": "-10000.000"
+                },
+                {
+                  "start": 110,
+                  "end": 110,
+                  "token": "0"
+                },
+                {
+                  "start": 113,
+                  "end": 113,
+                  "token": "1"
+                },
+                {
+                  "start": 116,
+                  "end": 116,
+                  "token": "0"
+                },
+                {
+                  "start": 119,
+                  "end": 119,
+                  "token": "0"
+                },
+                {
+                  "start": 122,
+                  "end": 122,
+                  "token": "0"
+                },
+                {
+                  "start": 125,
+                  "end": 125,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 53,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 13,
+                  "end": 17,
+                  "token": "0.000"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "0.000"
+                },
+                {
+                  "start": 43,
+                  "end": 47,
+                  "token": "0.000"
+                },
+                {
+                  "start": 53,
+                  "end": 53,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 86,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 13,
+                  "end": 17,
+                  "token": "4.000"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "1.000"
+                },
+                {
+                  "start": 35,
+                  "end": 35,
+                  "token": "1"
+                },
+                {
+                  "start": 46,
+                  "end": 50,
+                  "token": "0.000"
+                },
+                {
+                  "start": 61,
+                  "end": 65,
+                  "token": "0.000"
+                },
+                {
+                  "start": 76,
+                  "end": 80,
+                  "token": "0.000"
+                },
+                {
+                  "start": 86,
+                  "end": 86,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 8,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 8,
+                  "end": 8,
+                  "token": "3"
+                }
+              ]
+            },
+            {
+              "width": 62,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 18,
+                  "end": 22,
+                  "token": "50.00"
+                },
+                {
+                  "start": 38,
+                  "end": 42,
+                  "token": "51.00"
+                },
+                {
+                  "start": 58,
+                  "end": 62,
+                  "token": "60.00"
+                }
+              ]
+            },
+            {
+              "width": 62,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 14,
+                  "end": 22,
+                  "token": "-10000.00"
+                },
+                {
+                  "start": 39,
+                  "end": 42,
+                  "token": "0.00"
+                },
+                {
+                  "start": 53,
+                  "end": 62,
+                  "token": "3000000.00"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "status": "verified",
+      "pinned_reader_result": "Graphical #STORAGES feature is not characterised",
+      "annotation_trimmed_computational_reader_result": "admitted"
+    },
+    "parametric_hs_formula": {
+      "original_sha256": "894c02cd2edd503f1b313f9f69b90a4d537ee5253783b259ce0a1b13ec7a8fb0",
+      "reopened_sha256": "894c02cd2edd503f1b313f9f69b90a4d537ee5253783b259ce0a1b13ec7a8fb0",
+      "byte_equal": true,
+      "reaches": {
+        "r1": [
+          1,
+          1,
+          2
+        ],
+        "r2": [
+          2,
+          3,
+          4
+        ]
+      },
+      "reach_lengths_km": [
+        "1.000",
+        "0.500"
+      ],
+      "control_codes": [
+        1,
+        16,
+        5,
+        7
+      ],
+      "annotated_controls": [
+        "1, 1.000,  -99                                   ,Reach 1 node 1                    Sub-area A, Reach r1 - Generate rainfall excess h'graph and route downstream",
+        "16                                               ,                                  Storage",
+        "5, .500,  -99                                    ,Reach 2                           Reach r2 - Route running h'graph downstream",
+        "7                                                ,                                  PRINT"
+      ],
+      "storage_bindings": [
+        {
+          "storage_ordinal": 1,
+          "requested_name": "Power elevation",
+          "saved_name": "Power elevation",
+          "inlet_ordinal": 2,
+          "outlet_ordinal": 3,
+          "inlet": "I",
+          "outlet": "D",
+          "control_ordinal": 2,
+          "code": 16,
+          "diagnostics": true,
+          "discharge_flag": 0,
+          "elevation_flag": 2,
+          "computational_operand_count": 10,
+          "annotated_control_line": "16                                               ,                                  Storage",
+          "computational_lines": [
+            "0, .000, 4.000, .800,  -99",
+            "C Elevation-storage relationship",
+            "2, 3780.000, 2.300, 65.000,  -99, Elevation-storage formula parameters: a,b,Ho (S = a(H-Ho)**b)                                                                                         "
+          ],
+          "graphical_weir_rows": 0,
+          "graphical_pipe_rows": 0,
+          "graphical_sq_pairs": 0,
+          "graphical_hs_pairs": 0,
+          "rows": [
+            {
+              "width": 125,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 8,
+                  "end": 8,
+                  "token": "1"
+                },
+                {
+                  "start": 10,
+                  "end": 14,
+                  "token": "Power"
+                },
+                {
+                  "start": 16,
+                  "end": 24,
+                  "token": "elevation"
+                },
+                {
+                  "start": 35,
+                  "end": 35,
+                  "token": "2"
+                },
+                {
+                  "start": 41,
+                  "end": 41,
+                  "token": "3"
+                },
+                {
+                  "start": 51,
+                  "end": 56,
+                  "token": "47.430"
+                },
+                {
+                  "start": 66,
+                  "end": 71,
+                  "token": "22.339"
+                },
+                {
+                  "start": 82,
+                  "end": 86,
+                  "token": "1.000"
+                },
+                {
+                  "start": 89,
+                  "end": 89,
+                  "token": "0"
+                },
+                {
+                  "start": 100,
+                  "end": 104,
+                  "token": "0.000"
+                },
+                {
+                  "start": 110,
+                  "end": 110,
+                  "token": "0"
+                },
+                {
+                  "start": 113,
+                  "end": 113,
+                  "token": "1"
+                },
+                {
+                  "start": 116,
+                  "end": 116,
+                  "token": "0"
+                },
+                {
+                  "start": 119,
+                  "end": 119,
+                  "token": "0"
+                },
+                {
+                  "start": 122,
+                  "end": 122,
+                  "token": "0"
+                },
+                {
+                  "start": 125,
+                  "end": 125,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 53,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 13,
+                  "end": 17,
+                  "token": "0.000"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "0.000"
+                },
+                {
+                  "start": 43,
+                  "end": 47,
+                  "token": "0.000"
+                },
+                {
+                  "start": 53,
+                  "end": 53,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 86,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 13,
+                  "end": 17,
+                  "token": "4.000"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "0.800"
+                },
+                {
+                  "start": 35,
+                  "end": 35,
+                  "token": "2"
+                },
+                {
+                  "start": 43,
+                  "end": 50,
+                  "token": "3780.000"
+                },
+                {
+                  "start": 61,
+                  "end": 65,
+                  "token": "2.300"
+                },
+                {
+                  "start": 75,
+                  "end": 80,
+                  "token": "65.000"
+                },
+                {
+                  "start": 86,
+                  "end": 86,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 8,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 8,
+                  "end": 8,
+                  "token": "0"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "status": "verified",
+      "pinned_reader_result": "Graphical #STORAGES feature is not characterised",
+      "annotation_trimmed_computational_reader_result": "admitted"
+    },
+    "tabulated_hs_formula": {
+      "original_sha256": "4cf3766cafc87b29840bdfa49d833017051320e52e0ef2e1c1f6511225101038",
+      "reopened_sha256": "4cf3766cafc87b29840bdfa49d833017051320e52e0ef2e1c1f6511225101038",
+      "byte_equal": true,
+      "reaches": {
+        "r1": [
+          1,
+          1,
+          2
+        ],
+        "r2": [
+          2,
+          3,
+          4
+        ]
+      },
+      "reach_lengths_km": [
+        "1.000",
+        "0.500"
+      ],
+      "control_codes": [
+        1,
+        16,
+        5,
+        7
+      ],
+      "annotated_controls": [
+        "1, 1.000,  -99                                   ,Reach 1 node 1                    Sub-area A, Reach r1 - Generate rainfall excess h'graph and route downstream",
+        "16                                               ,                                  Storage",
+        "5, .500,  -99                                    ,Reach 2                           Reach r2 - Route running h'graph downstream",
+        "7                                                ,                                  PRINT"
+      ],
+      "storage_bindings": [
+        {
+          "storage_ordinal": 1,
+          "requested_name": "Table power elevation",
+          "saved_name": "Table power elevatio",
+          "inlet_ordinal": 2,
+          "outlet_ordinal": 3,
+          "inlet": "I",
+          "outlet": "D",
+          "control_ordinal": 2,
+          "code": 16,
+          "diagnostics": true,
+          "discharge_flag": 1,
+          "elevation_flag": 2,
+          "computational_operand_count": 15,
+          "annotated_control_line": "16                                               ,                                  Storage",
+          "computational_lines": [
+            "1, .000, 3, Storage-discharge table (2 values x 3 lines)                                                                                                          ",
+            "             0.000,              0.000, ",
+            "         12000.000,              3.000, ",
+            "        200000.000,             60.000, ",
+            " -99",
+            "C Elevation-storage relationship",
+            "2, 3780.000, 2.300, 65.000,  -99, Elevation-storage formula parameters: a,b,Ho (S = a(H-Ho)**b)                                                                                         "
+          ],
+          "graphical_weir_rows": 0,
+          "graphical_pipe_rows": 0,
+          "graphical_sq_pairs": 3,
+          "graphical_hs_pairs": 0,
+          "rows": [
+            {
+              "width": 125,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 8,
+                  "end": 8,
+                  "token": "1"
+                },
+                {
+                  "start": 10,
+                  "end": 14,
+                  "token": "Table"
+                },
+                {
+                  "start": 16,
+                  "end": 20,
+                  "token": "power"
+                },
+                {
+                  "start": 22,
+                  "end": 29,
+                  "token": "elevatio"
+                },
+                {
+                  "start": 35,
+                  "end": 35,
+                  "token": "2"
+                },
+                {
+                  "start": 41,
+                  "end": 41,
+                  "token": "3"
+                },
+                {
+                  "start": 51,
+                  "end": 56,
+                  "token": "47.430"
+                },
+                {
+                  "start": 66,
+                  "end": 71,
+                  "token": "22.339"
+                },
+                {
+                  "start": 82,
+                  "end": 86,
+                  "token": "1.000"
+                },
+                {
+                  "start": 89,
+                  "end": 89,
+                  "token": "1"
+                },
+                {
+                  "start": 100,
+                  "end": 104,
+                  "token": "0.000"
+                },
+                {
+                  "start": 110,
+                  "end": 110,
+                  "token": "0"
+                },
+                {
+                  "start": 113,
+                  "end": 113,
+                  "token": "1"
+                },
+                {
+                  "start": 116,
+                  "end": 116,
+                  "token": "0"
+                },
+                {
+                  "start": 119,
+                  "end": 119,
+                  "token": "0"
+                },
+                {
+                  "start": 122,
+                  "end": 122,
+                  "token": "0"
+                },
+                {
+                  "start": 125,
+                  "end": 125,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 53,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 13,
+                  "end": 17,
+                  "token": "0.000"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "0.000"
+                },
+                {
+                  "start": 43,
+                  "end": 47,
+                  "token": "0.000"
+                },
+                {
+                  "start": 53,
+                  "end": 53,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 86,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 13,
+                  "end": 17,
+                  "token": "0.000"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "0.000"
+                },
+                {
+                  "start": 35,
+                  "end": 35,
+                  "token": "2"
+                },
+                {
+                  "start": 43,
+                  "end": 50,
+                  "token": "3780.000"
+                },
+                {
+                  "start": 61,
+                  "end": 65,
+                  "token": "2.300"
+                },
+                {
+                  "start": 75,
+                  "end": 80,
+                  "token": "65.000"
+                },
+                {
+                  "start": 86,
+                  "end": 86,
+                  "token": "3"
+                }
+              ]
+            },
+            {
+              "width": 62,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 19,
+                  "end": 22,
+                  "token": "0.00"
+                },
+                {
+                  "start": 35,
+                  "end": 42,
+                  "token": "12000.00"
+                },
+                {
+                  "start": 54,
+                  "end": 62,
+                  "token": "200000.00"
+                }
+              ]
+            },
+            {
+              "width": 62,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 19,
+                  "end": 22,
+                  "token": "0.00"
+                },
+                {
+                  "start": 39,
+                  "end": 42,
+                  "token": "3.00"
+                },
+                {
+                  "start": 58,
+                  "end": 62,
+                  "token": "60.00"
+                }
+              ]
+            },
+            {
+              "width": 8,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 8,
+                  "end": 8,
+                  "token": "0"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "status": "verified",
+      "pinned_reader_result": "Graphical #STORAGES feature is not characterised",
+      "annotation_trimmed_computational_reader_result": "admitted"
+    },
+    "free_weir_hs_formula": {
+      "original_sha256": "9ab8b08d4d4dcc844f37293bc496d65fba2f56a3ee91d015f91413c221adc76f",
+      "reopened_sha256": "9ab8b08d4d4dcc844f37293bc496d65fba2f56a3ee91d015f91413c221adc76f",
+      "byte_equal": true,
+      "reaches": {
+        "r1": [
+          1,
+          1,
+          2
+        ],
+        "r2": [
+          2,
+          3,
+          4
+        ]
+      },
+      "reach_lengths_km": [
+        "1.000",
+        "0.500"
+      ],
+      "control_codes": [
+        1,
+        16,
+        5,
+        7
+      ],
+      "annotated_controls": [
+        "1, 1.000,  -99                                   ,Reach 1 node 1                    Sub-area A, Reach r1 - Generate rainfall excess h'graph and route downstream",
+        "16                                               ,                                  Storage",
+        "5, .500,  -99                                    ,Reach 2                           Reach r2 - Route running h'graph downstream",
+        "7                                                ,                                  PRINT"
+      ],
+      "storage_bindings": [
+        {
+          "storage_ordinal": 1,
+          "requested_name": "Weir formula",
+          "saved_name": "Weir formula",
+          "inlet_ordinal": 2,
+          "outlet_ordinal": 3,
+          "inlet": "I",
+          "outlet": "D",
+          "control_ordinal": 2,
+          "code": 16,
+          "diagnostics": true,
+          "discharge_flag": 3,
+          "elevation_flag": 2,
+          "computational_operand_count": 12,
+          "annotated_control_line": "16                                               ,                                  Storage",
+          "computational_lines": [
+            "3, 99.150, 1, Spillway data (2 values x 1 spillways)                                                                                                                ",
+            " 100.000,    6.000, ",
+            "1.70,  -99",
+            "C Elevation-storage relationship",
+            "2, 5100.000, 1.750, 98.400,  -99, Elevation-storage formula parameters: a,b,Ho (S = a(H-Ho)**b)                                                                                         "
+          ],
+          "graphical_weir_rows": 1,
+          "graphical_pipe_rows": 0,
+          "graphical_sq_pairs": 0,
+          "graphical_hs_pairs": 0,
+          "rows": [
+            {
+              "width": 125,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 8,
+                  "end": 8,
+                  "token": "1"
+                },
+                {
+                  "start": 10,
+                  "end": 13,
+                  "token": "Weir"
+                },
+                {
+                  "start": 15,
+                  "end": 21,
+                  "token": "formula"
+                },
+                {
+                  "start": 35,
+                  "end": 35,
+                  "token": "2"
+                },
+                {
+                  "start": 41,
+                  "end": 41,
+                  "token": "3"
+                },
+                {
+                  "start": 51,
+                  "end": 56,
+                  "token": "47.430"
+                },
+                {
+                  "start": 66,
+                  "end": 71,
+                  "token": "22.339"
+                },
+                {
+                  "start": 82,
+                  "end": 86,
+                  "token": "1.000"
+                },
+                {
+                  "start": 89,
+                  "end": 89,
+                  "token": "3"
+                },
+                {
+                  "start": 99,
+                  "end": 104,
+                  "token": "99.150"
+                },
+                {
+                  "start": 110,
+                  "end": 110,
+                  "token": "1"
+                },
+                {
+                  "start": 113,
+                  "end": 113,
+                  "token": "1"
+                },
+                {
+                  "start": 116,
+                  "end": 116,
+                  "token": "0"
+                },
+                {
+                  "start": 119,
+                  "end": 119,
+                  "token": "0"
+                },
+                {
+                  "start": 122,
+                  "end": 122,
+                  "token": "0"
+                },
+                {
+                  "start": 125,
+                  "end": 125,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 32,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 11,
+                  "end": 17,
+                  "token": "100.000"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "6.000"
+                }
+              ]
+            },
+            {
+              "width": 53,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 13,
+                  "end": 17,
+                  "token": "1.700"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "0.000"
+                },
+                {
+                  "start": 43,
+                  "end": 47,
+                  "token": "0.000"
+                },
+                {
+                  "start": 53,
+                  "end": 53,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 86,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 13,
+                  "end": 17,
+                  "token": "0.000"
+                },
+                {
+                  "start": 28,
+                  "end": 32,
+                  "token": "0.000"
+                },
+                {
+                  "start": 35,
+                  "end": 35,
+                  "token": "2"
+                },
+                {
+                  "start": 43,
+                  "end": 50,
+                  "token": "5100.000"
+                },
+                {
+                  "start": 61,
+                  "end": 65,
+                  "token": "1.750"
+                },
+                {
+                  "start": 75,
+                  "end": 80,
+                  "token": "98.400"
+                },
+                {
+                  "start": 86,
+                  "end": 86,
+                  "token": "0"
+                }
+              ]
+            },
+            {
+              "width": 8,
+              "tokens": [
+                {
+                  "start": 1,
+                  "end": 1,
+                  "token": "C"
+                },
+                {
+                  "start": 8,
+                  "end": 8,
+                  "token": "0"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "status": "verified",
+      "pinned_reader_result": "Graphical #STORAGES feature is not characterised",
+      "annotation_trimmed_computational_reader_result": "admitted"
+    }
+  }
+}
