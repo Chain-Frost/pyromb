@@ -29,6 +29,8 @@ jobs:
           python -m pip install build pytest
           python -m build
           sha256sum dist/*
+          # Compare the exact frozen #30 artifacts, not just a local rebuild.
+          printf '%s\n' '2c00288094e050bbd73c17dc16ebc2a88e5e0d85be92e74070d5070b6d97b521  dist/pyromb-0.3.1-py3-none-any.whl' 'e7a10ce87cd41ecf2289ca9ec000eb75c62d0ffed19988df343e2cb0de342029  dist/pyromb-0.3.1.tar.gz' | sha256sum -c -
           python -m pip install dist/*.whl
           python -m pip check
           root="$PWD"
