@@ -146,3 +146,152 @@ tests graphical and computational correspondence separately; it does not
 claim a new native wet result. For local native qualification, use these
 public synthetic authoring functions and the existing `#18` custody/run
 protocol. Do not run native executables on hosted CI.
+
+
+## Whole-catchment actual-station transition
+
+For a validated actual-station CATG, provide a complete explicit mapping from
+stable output IDs to the intended native DESIGN site labels:
+
+```python
+design = observed_model.convert_actual_stations_for_design({
+    "upper-gauge": "Upper Gauge",
+    "lower-gauge": "Lower Gauge",
+    "outlet": "Outlet",
+})
+```
+
+Every nonterminal actual control becomes 7.2; a terminal actual becomes
+ordinary 7. Existing ordinary/dummy outputs are unchanged. The edit validates
+both models, checks stable site identities, source/reach/node and control
+ordinals and local ISA membership, and never changes calibration settings,
+observations or PAR/STM. Missing, extra or duplicate/invalid station labels
+fail closed. Use the single-station method only for an explicitly selected
+interior actual-to-dummy edit. This API does not choose design losses or adopt
+FIT parameters.
+
+## Annotated graphical selection handoff
+
+`pyromb.models.output_selection` supplies the typed native node flag
+semantics to the single G renderer. It returns checked fields, not CATG
+records or profile admission. The ordinary/station mapping is None → 0,
+7 → 70, 7.1 → 71, 7.2 → 72. Raw source excess flag 1 is separate. The
+observed terminal excess field 7 is explicit and must not be inferred from
+a missing print. A terminal dummy, source print in the annotated layout,
+raw excess on a non-source, and diagnostic controls used as ordinary output
+flags are refused at the field boundary. Whole-profile validation still
+owns explicit control-to-node annotation, attached labels, source order,
+outlet closure, print population and complete render/readback.
+
+| Pending graphical case | Evidence boundary |
+| --- | --- |
+| GE 6.52 T F, selected raw excess | #353 single-source native raw CSV; pinned reader accepts source excess 1 independently of ordinary outputs, and public authored two-selection case. |
+| GE 6.52 T F, intermediate-only | Pinned `test_ge_652_profile.py::_intermediate_652` preserves terminal print 0, terminal excess 7, explicit physical outlet and at least one intermediate 70. |
+| GE 6.52 T T, intermediate-only | Pinned reference-profile test retains terminal print/excess 0/0 and opaque WMF reference. |
+| GE 6.45 F F / 6.52 T T actual or dummy | #414/#415 reader and native receipts; exact control population constraints, actual names supplied by STM. |
+| Zero ordinary/station outputs | Refused by pinned reader; no all-unprinted CATG admission claimed. |
+
+The current D branch continues refusing these annotated authoring profiles
+until G integrates the checked header, annotation and attachment path.
+Do not infer general raw + unprinted, fractional + FI or unsupported
+profile combinations.
+
+### Mixed-reach independent finding I-03
+
+The public PyRORB #415 witness
+[`translated-branch-observed/model.catg`](https://github.com/Chain-Frost/pyrorb/blob/73728dbc2ec96e5c7d5437018b44ceff8c787142/tests/fixtures/rorb/cmd644-gauging/translated-branch-observed/model.catg)
+has computation header 0 and exclusively natural type-1 reaches, three
+actual 7.1 stations and a +2 shift with a pending branch. It has retained
+native evidence, but the unchanged pinned reader at
+`32f97b36962e9e739c6bbe3f1013079b7d8448da` refuses actual stations outside
+implicit-natural header 1. This is a consumer-admission limit, not native
+invalidity. F's composed correction refuses unevidenced heterogeneous
+actual-gauge authoring while retaining the natural header-0 case and
+mixed dummy 7.2; the independent review and current consumer pin remain
+unchanged. Do not duplicate F's dispatch guard or generalise the native
+evidence to non-natural reaches.
+
+
+### Bounded graphical editor seed manifest
+
+Run from the fork checkout (with PyRomb installed, Python >=3.11):
+
+```sh
+python scripts/export_gauge_witnesses.py NEW_DIRECTORY
+```
+
+This uses the existing admitted ordinary GE6.45 writer and creates three
+deterministic synthetic seeds plus an exclusive-create `editor_manifest.json`.
+It records the SHA-256 of each seed, native source/reach/node ordinals,
+source areas/FI, computational codes, outputs and pending-branch membership.
+The five finite editor-only plans cover three actual stations, deliberate
+actual-to-design transition, mixed-FI stations, two selected raw-excess
+sources, and an intermediate-only output with an unprinted physical outlet.
+The seed with two ordinary outputs is pervious; mixed FI is isolated so that
+an uncharacterised combination is not silently treated as valid.
+
+For ROMB1-I/#18, use these only for unresolved graphical records and final
+integrated qualification; reuse existing #353/#415 evidence where it already
+answers the question. Freeze exact code revision and seed/manifest hashes;
+use a legitimate separate local Windows profile and fresh scratch copies.
+Record actual executable hash/version, open status, first accepted save,
+reopen/resave, any native refusal or title/label/order rewrite, actual
+node/reach/source/print bindings and before/after hashes. Do not regenerate
+or overwrite a retained original. These plans are not native runs, and the
+seed ordinary readback does not establish the advanced editor feature.
+No private project or native binary is included.
+
+
+## Annotated output continuation on the shared G writer
+
+This dependent increment consumes the ordinary annotated G checkpoint
+`53910e17bec17760e828d793dd76c2c74d051de4`, F's I-03 correction and D's
+station-transition/seed commits. No additional formatter or profile enum.
+The prior headless/ordinary sections describe the earlier standalone slice;
+the following dispositions supersede its pending ordinary annotated modes.
+
+- GE 6.52 T F raw-excess selections use the existing G annotation path and
+  distinct source flag 1. For the non-raw ordinary profile, choose explicit
+  `CatgNode.terminal_excess=7` on the physical outlet and the evidenced print population (two outputs if
+  terminal printed; one if terminal unprinted). A source selection and an
+  unprinted terminal are not combined without evidence.
+- GE 6.52 T F/T T permit `unprinted_outlet=True` with one intermediate
+  ordinary output and final physical routing to the terminal. Remove the
+  terminal print operation explicitly; neither a blank code-7 record nor
+  a fabricated output ID is emitted. Preview identifies the unprinted
+  terminal node and one full physical ISA with `boundary_output_id=None`.
+  Zero-output vectors and unprinted GE 002 / GE 6.45 remain refused.
+- GE 6.52 T T permits one terminal actual station (code "7.1", flag 71),
+  with optional `CatgOperation.graphical_station_label` drawing text.
+  `physical_print` remains empty because STM supplies the actual station
+  identity. The drawing-only label is cleared on explicit conversion to
+  the ordinary design terminal. Mixed graphical actual/dummy/translation
+  combinations remain outside this increment.
+- The current pinned consumer refuses the fractional annotated source;
+  a second acceptance-only readback at #415
+  `73728dbc2ec96e5c7d5437018b44ceff8c787142` tests its characterised
+  terminal observed profile. Neither the runtime pin nor the default
+  consumer has changed. Authored records and reader acceptance are not a
+  new native editor qualification.
+
+Examples on an existing validated two-print GE 6.52 T T model:
+
+```python
+from dataclasses import replace
+
+# Remove only the terminal print; retain the physical outlet and final reach.
+intermediate_only = replace(model, operations=model.operations[:-1], unprinted_outlet=True)
+assert intermediate_only.preview().unprinted_outlet_node_id is not None
+
+# For a terminal-only actual gauge, preserve the explicit physical node.
+actual = replace(terminal_only, operations=(
+    *terminal_only.operations[:-1],
+    CatgOperation("7.1", "outlet", output_id="gauge", graphical_station_label="Drawing gauge"),
+))
+design = actual.convert_actual_stations_for_design({"gauge": "Design Outlet"})
+```
+
+GE 6.45 F F mixed gauge/translation requires C's directed translation
+edge and the exact #415 control populations, not a guessed ordinary
+reach. Annotated mixed FI and DCIA/ICIA remain unsupported pending
+authorised field evidence. No solver or PAR/STM additions.

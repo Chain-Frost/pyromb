@@ -63,6 +63,18 @@ def test_area_free_reservoir():
     assert model.render().endswith("7\nOutflow\n0\n")
 
 
+def test_area_free_ordered_writer_refuses_per_source_impervious_table():
+    with pytest.raises(ValueError, match="Area-free.*per-source impervious table"):
+        render_ordered_catg(
+            "Prescribed reservoir",
+            reservoir().preview().controls,
+            (),
+            (),
+            explicit_reach_types=False,
+            impervious_table="per-source",
+        )
+
+
 @pytest.mark.parametrize("factory", [cross_station, mixed_storage, reservoir])
 def test_mixed_canonical_readback(factory):
     pytest.importorskip("pyrorb.rorb_codec")

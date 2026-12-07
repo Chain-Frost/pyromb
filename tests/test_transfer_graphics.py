@@ -10,10 +10,8 @@ import pytest
 
 from pyromb import CatgPrescribedAsset, CatgTransfer, CatgTransferFormula, CatgTransferTable
 from pyromb.models.catg_transfers import CatgTransferBinding
-from pyromb.models.transfer_graphics import (
-    CatgTransferDrawing, GRAPHICAL_TRANSFER_COORDINATE_SPEC, GRAPHICAL_TRANSFER_SCHEMA,
-    transfer_graphic_fields,
-)
+from pyromb.models.ge_format import CatgProfile, graphical_transfer_section
+from pyromb.models.transfer_graphics import CatgTransferDrawing, transfer_graphic_fields
 
 # Actual external-series identity from the public evidence receipt; no claim
 # that the editor bound or executed this asset. Location label is not STM label.
@@ -83,16 +81,28 @@ def test_invalid_binding_and_geometry():
         replace(POINT, midpoint=(float("nan"), 0))
 
 
-# Test-only comparison: no production serializer, no inference from these
-# strings. The schema is an input to G's single shared checked formatter.
-def observed_records(fields):
-    values = dict(fields.header)
-    values["name"] = " " + values["name"]
-    return (
-        "C" + "".join(format(values[key], spec) for key, spec in GRAPHICAL_TRANSFER_SCHEMA),
-        "C " + "".join(format(x, GRAPHICAL_TRANSFER_COORDINATE_SPEC) for x, _ in fields.points),
-        "C " + "".join(format(y, GRAPHICAL_TRANSFER_COORDINATE_SPEC) for _, y in fields.points),
-    )
+def test_shared_section_rejects_invalid_references_and_fields() -> None:
+    first = transfer_graphic_fields(point(1), POINT, node_ordinal=2, node_xy=NODE, code=19)
+    second = transfer_graphic_fields(lateral(0), LATERAL, node_ordinal=2, node_xy=NODE, code=19)
+    kwargs = {"profile": CatgProfile.GE_652_TF, "node_positions": {2: NODE}}
+    section = graphical_transfer_section((second, first), **kwargs)
+    assert section == graphical_transfer_section((first, second), **kwargs)
+    assert section.splitlines()[:2] == ["C #INFLOW/OUTFLOW", "C      2"]
+    with pytest.raises(ValueError, match="ordinals"):
+        graphical_transfer_section((first, replace(second, graphical_ordinal=1)), **kwargs)
+    with pytest.raises(ValueError, match="Duplicate physical transfer"):
+        graphical_transfer_section((first, replace(second, control_ordinal=first.control_ordinal)), **kwargs)
+    with pytest.raises(ValueError, match="physical node"):
+        graphical_transfer_section((first,), profile=CatgProfile.GE_652_TF, node_positions={})
+    with pytest.raises(ValueError, match="endpoint"):
+        graphical_transfer_section((replace(first, points=(first.points[0], first.points[1], (0, 0))),), **kwargs)
+    with pytest.raises(ValueError, match="GE 6.52 T F"):
+        graphical_transfer_section((first,), profile=CatgProfile.GE_652_TT, node_positions={2: NODE})
+    wrong_precision = replace(second, header=tuple(
+        (name, D("0.1251") if name == "a" else value) for name, value in second.header
+    ))
+    with pytest.raises(ValueError, match="3-decimal"):
+        graphical_transfer_section((first, wrong_precision), **kwargs)
 
 
 @pytest.mark.parametrize(("filename", "sha", "pairs"), [
@@ -114,9 +124,10 @@ def test_native_witness_fields_and_hashes(filename, sha, pairs):
     lines = raw.decode("ascii").splitlines()
     start = lines.index("C #INFLOW/OUTFLOW") + 1
     assert int(lines[start][1:].strip()) == len(pairs)
-    for i, (item, drawing, code) in enumerate(pairs):
-        fields = transfer_graphic_fields(item, drawing, node_ordinal=2, node_xy=NODE, code=code)
-        assert tuple(lines[start + 1 + 3*i:start + 4 + 3*i]) == observed_records(fields)
+    fields = tuple(transfer_graphic_fields(item, drawing, node_ordinal=2, node_xy=NODE, code=code)
+                   for item, drawing, code in pairs)
+    rendered = graphical_transfer_section(fields, profile=CatgProfile.GE_652_TF, node_positions={2: NODE})
+    assert rendered.splitlines() == lines[start - 1:start + 1 + 3*len(pairs)]
     # Graphical ordinal 1 is point and 2 is lateral even after reversal.
     controls = [line for line in lines[lines.index("C END RORB_GE")+1:]
                 if line.split(",", 1)[0].strip() in ("9", "19")]
