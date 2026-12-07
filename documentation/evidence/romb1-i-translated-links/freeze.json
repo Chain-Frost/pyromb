@@ -1,0 +1,27 @@
+{
+    "head":  "bf5c4baea6b568240d0fd4c2a4a1d84d55cf2be3",
+    "tree":  "4355cab2b045f3b9420233ce9033ac43000afa9c",
+    "python":  "3.14.6",
+    "platform":  "Windows-10-10.0.19045-SP0",
+    "native_editor":  "not_run",
+    "code8.catg":  {
+                       "bytes":  1889,
+                       "sha256":  "17b633269935bd9f86bdeebbcbc3aeed5ded1563bcbb6e0e882a61073d4af233"
+                   },
+    "code18.catg":  {
+                        "bytes":  1890,
+                        "sha256":  "a9e028a9392d48c81ca72ce142c34ff433be7fa8c555444ead5db31fee9101d2"
+                    },
+    "RORBwin.exe":  {
+                        "bytes":  10923068,
+                        "sha256":  "0ca65bcef548f26a5f9bceda6c99ed4f545a9498b61c93aa59a00400732d1aea"
+                    },
+    "RORB_CMD.exe":  {
+                         "bytes":  9778880,
+                         "sha256":  "10999ca29f9516c6a7abd26df37cafd433a1cd4ae70d7ac61aa7213845c5ab6f"
+                     },
+    "storm.stm":  {
+                      "bytes":  99,
+                      "sha256":  "c0df83141d8b9c1f591441e2b01c05e4a54e5c75d724672ba91ac3e584579701"
+                  }
+}
