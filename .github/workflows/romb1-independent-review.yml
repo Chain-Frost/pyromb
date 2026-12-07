@@ -1,0 +1,50 @@
+name: ROMB1-I bounded distribution acceptance
+
+# Temporary independent review workflow, not an upstream deliverable.
+on:
+  pull_request:
+    branches: [integration/romb1-composition]
+    paths:
+      - .github/workflows/romb1-independent-review.yml
+      - scripts/verify_independent_distribution.py
+
+permissions:
+  contents: read
+
+jobs:
+  independent-distribution:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Build and check pinned package artifacts
+        run: |
+          git rev-parse HEAD
+          python -m pip install build pytest
+          python -m build
+          sha256sum dist/*
+          # Compare the exact frozen #30 artifacts, not just a local rebuild.
+          printf '%s\n' '2c00288094e050bbd73c17dc16ebc2a88e5e0d85be92e74070d5070b6d97b521  dist/pyromb-0.3.1-py3-none-any.whl' 'e7a10ce87cd41ecf2289ca9ec000eb75c62d0ffed19988df343e2cb0de342029  dist/pyromb-0.3.1.tar.gz' | sha256sum -c -
+          python -m pip install dist/*.whl
+          python -m pip check
+          root="$PWD"
+          cd "$(mktemp -d)"
+          python "$root/scripts/verify_independent_distribution.py" "$root"
+      - name: Build wheel from sdist and verify installed payload and focused probes
+        run: |
+          root="$PWD"
+          python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/sdist-wheel" dist/*.tar.gz
+          sha256sum "$RUNNER_TEMP/sdist-wheel/"*.whl
+          cmp dist/*.whl "$RUNNER_TEMP/sdist-wheel/"*.whl
+          python -m pip install --force-reinstall --no-deps "$RUNNER_TEMP/sdist-wheel/"*.whl
+          python -m pip check
+          cd "$(mktemp -d)"
+          python "$root/scripts/verify_independent_distribution.py" "$root"
+          python -c "import importlib.util; assert all(importlib.util.find_spec(x) is None for x in ('osgeo', 'qgis', 'pyrorb'))"
+          python -m pytest -q "$root/tests/test_romb1_independent_acceptance.py" "$root/tests/test_catg_reaches.py" "$root/tests/test_ge_annotated.py" -k "not canonical and not consumer and not terminal_actual_graphical_source_binding"
