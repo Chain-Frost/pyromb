@@ -1,9 +1,56 @@
 # Advanced GIS authoring: pre-implementation boundary and witnesses (#17)
 
-Status: **preparation and internal boundary validation only; no advanced
-Builder API is introduced by these increments.** The coordinator must pin the accepted combined typed contracts
-before production implementation. This document records proposed boundary
-semantics and the fixture contract, not a new public CATG schema.
+The optional `Builder.catg_from_layers` and `Builder.insert_on_catg_reach`
+methods use the typed CATG implementation agreed in PR #20 at
+`4d7ee1fe6e6a338be80fa78e8e07f02fb1883fe8`.
+
+## Bind projected layers to an ordered CATG draft
+
+Start with a [typed CATG draft](catg_authoring.md) that declares the node,
+subarea and reach IDs, source membership, flow direction, operations and
+schematic positions. Supply complete layers with these fields:
+
+| Layer | Required fields |
+| --- | --- |
+| Centroids | `id` (physical node), `subarea_id`, `fi` (fraction) |
+| Basin polygons | `id` (subarea) |
+| Confluences | `id` (physical node), `out` (0 or 1) |
+| Reaches | `id`, `upstream_id`, `downstream_id`, `length_km`, `t` (reach type), `s` (m/m) |
+
+For example, after verifying that all four source layers use GDA94 / MGA
+zone 50 and contain single-part XY geometries, bind the layers and write
+the CATG through the existing checked exporter:
+
+```python
+from pyromb import Builder
+
+model = Builder().catg_from_layers(
+    draft,
+    centroids=source_points,
+    basins=basin_polygons,
+    confluences=other_nodes,
+    reaches=reach_lines,
+    crs=dict.fromkeys(("centroids", "basins", "confluences", "reaches"), "EPSG:28350"),
+    endpoint_tolerance_m=0.01,
+)
+model.export("authored.catg")
+```
+
+Both line digitising directions are accepted when endpoints match unambiguously.
+All vector IDs must match the draft, including each centroid's named containing
+polygon. The layers supply reach engineering values and source fractions.
+Basin area comes from the named polygon unless the draft explicitly marks its
+area provenance as `caller-supplied`. Storage, gauge, transfer and translation
+operands remain explicit typed operations, and the draft supplies drawing
+coordinates independently of projected geometry. Area-free drafts can use empty
+centroid and basin layers.
+
+For an engineering split, pass the original line, both proposed segment lines,
+and projected positions for the existing and new nodes to
+`Builder.insert_on_catg_reach`. Also supply the typed new node and two typed
+segments. The method checks that the segment geometries partition the original
+line exactly and delegates physical length conservation and the ordered
+control edit to `CatgModel.insert_on_reach`.
 
 ## Existing boundary, retained without change
 
@@ -28,7 +75,7 @@ and then use the accepted CatgModel topology and ordered operations rather
 than forcing advanced features through legacy Catchment.connect. This is
 still the same four-layer Builder boundary, not another CATG writer.
 
-## Proposed advanced input contract (subject to coordinated signatures)
+## Advanced boundary and validation
 
 - Explicit projected CRS identity and linear unit for each participating
   layer; compare CRS identity/equivalence and require metres for plan
@@ -110,10 +157,10 @@ They do **not** establish that the future advanced adapter works. Run with
 the repository's existing Vector test adapter; no native hydrology run is
 necessary for fixture preparation.
 
-## Remaining acceptance after the coordinator freezes the API
+## Acceptance scope
 
-Implement the adapter in the H-owned branch, then compare direct and
-GIS-derived models using the same accepted profile and explicit operands.
+The projected witness tests compare direct and GIS-derived models with
+the same accepted profile and explicit operands.
 Check physical values/provenance, control sequence and all source/reach/output,
 ISA, diagnostic, transfer and storage bindings. Compare exact CATG bytes for
 headless witnesses and for graphical witnesses using the same explicit
@@ -131,10 +178,8 @@ diversion/recovery order. Keep the four-layer path byte-compatible for valid
 RORB/URBS input; reuse unchanged PR16 native GIS acceptance rather than
 rerunning unrelated fixtures. For new adapter paths run focused OGR and,
 where actually exercised, QGIS tests and pinned canonical reader round-trip;
-record exact revision and installed-wheel results. Do not claim native editor
-or routed scientific acceptance from GIS equivalence. ROMB1-I owns combined
-native acceptance. Provide the final agent-readable worked example and
-optional schema only after the signatures are fixed.
+record exact revision and installed-wheel results. ROMB1-I owns combined
+native editor and interoperability acceptance.
 
 ## Dependency-independent internal validation increment
 

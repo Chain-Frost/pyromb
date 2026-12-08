@@ -82,6 +82,14 @@ def line_xy(points: Sequence[Sequence[object]], location: str) -> tuple[XY, ...]
     return line
 
 
+def endpoint_tolerance(value: float) -> float:
+    """Validate the tolerance even when the input contains no reaches."""
+    tolerance = _real(value, "Endpoint tolerance (m)")
+    if tolerance < 0:
+        raise ValueError("Endpoint tolerance (m) must be nonnegative")
+    return tolerance
+
+
 def directed_line(
     points: Sequence[Sequence[object]],
     nodes: Mapping[str, Sequence[object]],
@@ -96,9 +104,7 @@ def directed_line(
     Both digitising directions are accepted, but each endpoint must have
     exactly one candidate within the explicitly supplied tolerance. No snap.
     """
-    tolerance = _real(tolerance_m, "Endpoint tolerance (m)")
-    if tolerance < 0:
-        raise ValueError("Endpoint tolerance (m) must be nonnegative")
+    tolerance = endpoint_tolerance(tolerance_m)
     expected = (physical_id(upstream_id, location), physical_id(downstream_id, location))
     if expected[0] == expected[1]:
         raise ValueError(f"{location}: upstream and downstream IDs must differ")
