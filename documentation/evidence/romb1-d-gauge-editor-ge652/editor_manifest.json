@@ -1,0 +1,524 @@
+{
+  "cases": [
+    {
+      "capture": "Capture native header, node flags, attached labels and absence of following 7.1 records.",
+      "change": "Select actual at U, L and O; preserve physical graph and source areas.",
+      "expected_local_isa": [
+        {
+          "boundary": "upper-gauge",
+          "reaches": [
+            "r1"
+          ],
+          "sources": [
+            "alpha"
+          ]
+        },
+        {
+          "boundary": "lower-gauge",
+          "reaches": [
+            "r3",
+            "r4"
+          ],
+          "sources": [
+            "beta",
+            "gamma"
+          ]
+        },
+        {
+          "boundary": "outlet",
+          "reaches": [
+            "r2",
+            "r5",
+            "r6"
+          ],
+          "sources": [
+            "delta"
+          ]
+        }
+      ],
+      "expected_station_controls": {
+        "lower-gauge": "7.1",
+        "outlet": "7.1",
+        "upper-gauge": "7.1"
+      },
+      "id": "actual_three",
+      "seed": "gauges_pervious.catg"
+    },
+    {
+      "after": "actual_three",
+      "capture": "Capture native control and graphical labels independently; no parameter or observation adoption.",
+      "change": "On a separate copy of the accepted actual save, deliberately select dummy at U/L and ordinary at O.",
+      "expected_local_isa": [
+        {
+          "boundary": "upper-gauge",
+          "reaches": [
+            "r1"
+          ],
+          "sources": [
+            "alpha"
+          ]
+        },
+        {
+          "boundary": "lower-gauge",
+          "reaches": [
+            "r3",
+            "r4"
+          ],
+          "sources": [
+            "beta",
+            "gamma"
+          ]
+        },
+        {
+          "boundary": "outlet",
+          "reaches": [
+            "r2",
+            "r5",
+            "r6"
+          ],
+          "sources": [
+            "delta"
+          ]
+        }
+      ],
+      "expected_station_controls": {
+        "lower-gauge": "7.2",
+        "outlet": 7,
+        "upper-gauge": "7.2"
+      },
+      "id": "actual_to_design",
+      "native_labels": {
+        "lower-gauge": "Lower Gauge",
+        "outlet": "Outlet",
+        "upper-gauge": "Upper Gauge"
+      },
+      "seed": "gauges_pervious.catg"
+    },
+    {
+      "capture": "Capture actual impervious table flag, fractions, graphical source fields and any native limitation.",
+      "change": "Select dummy U/L and ordinary O without changing the four FI values; preserve refusal if unavailable.",
+      "expected_local_isa": [
+        {
+          "boundary": "upper-gauge",
+          "reaches": [
+            "r1"
+          ],
+          "sources": [
+            "alpha"
+          ]
+        },
+        {
+          "boundary": "lower-gauge",
+          "reaches": [
+            "r3",
+            "r4"
+          ],
+          "sources": [
+            "beta",
+            "gamma"
+          ]
+        },
+        {
+          "boundary": "outlet",
+          "reaches": [
+            "r2",
+            "r5",
+            "r6"
+          ],
+          "sources": [
+            "delta"
+          ]
+        }
+      ],
+      "expected_station_controls": {
+        "lower-gauge": "7.2",
+        "outlet": 7,
+        "upper-gauge": "7.2"
+      },
+      "id": "mixed_fi_stations",
+      "seed": "gauges_mixed_fi.catg"
+    },
+    {
+      "capture": "Capture source excess flags and ordinary print flags independently; retain original source order.",
+      "change": "Request raw rainfall-excess CSV for sources A and C only, retaining ordinary U and O.",
+      "expected_raw_source_ids": [
+        "alpha",
+        "gamma"
+      ],
+      "expected_station_controls": {
+        "outlet": 7,
+        "upper-gauge": 7
+      },
+      "id": "raw_source_selection",
+      "seed": "raw_and_unprinted.catg"
+    },
+    {
+      "capture": "Capture native terminal excess field and preserved routing; do not invent flag 7 or a terminal print.",
+      "change": "Remove the ordinary print at O only; retain U, all sources, R6 and the physical outlet.",
+      "expected_station_controls": {
+        "upper-gauge": 7
+      },
+      "id": "unprinted_terminal",
+      "seed": "raw_and_unprinted.catg",
+      "unprinted_outlet_node": "out"
+    }
+  ],
+  "native_execution": "not_run",
+  "purpose": "Editor-only evidence seeds, not authored advanced-profile acceptance",
+  "seed_profile": "RORB_GE 6.45 T F, explicit ordinary natural reaches",
+  "seeds": [
+    {
+      "codes": [
+        1,
+        7,
+        5,
+        3,
+        1,
+        2,
+        7,
+        5,
+        4,
+        2,
+        7
+      ],
+      "file": "gauges_pervious.catg",
+      "nodes": {
+        "a": 1,
+        "b": 2,
+        "c": 3,
+        "join": 4,
+        "lower": 6,
+        "out": 7,
+        "upper": 5
+      },
+      "outputs": [
+        {
+          "code": 7,
+          "control_ordinal": 2,
+          "graphical_flag": 70,
+          "graphical_station_label": null,
+          "node_id": "upper",
+          "ordinal": 1,
+          "output_id": "upper-gauge",
+          "physical_label": "U",
+          "reach_ids": [
+            "r1"
+          ],
+          "source_ids": [
+            "alpha"
+          ]
+        },
+        {
+          "code": 7,
+          "control_ordinal": 7,
+          "graphical_flag": 70,
+          "graphical_station_label": null,
+          "node_id": "lower",
+          "ordinal": 2,
+          "output_id": "lower-gauge",
+          "physical_label": "L",
+          "reach_ids": [
+            "r3",
+            "r4"
+          ],
+          "source_ids": [
+            "beta",
+            "gamma"
+          ]
+        },
+        {
+          "code": 7,
+          "control_ordinal": 11,
+          "graphical_flag": 70,
+          "graphical_station_label": null,
+          "node_id": "out",
+          "ordinal": 3,
+          "output_id": "outlet",
+          "physical_label": "O",
+          "reach_ids": [
+            "r1",
+            "r2",
+            "r3",
+            "r4",
+            "r5",
+            "r6"
+          ],
+          "source_ids": [
+            "alpha",
+            "beta",
+            "gamma",
+            "delta"
+          ]
+        }
+      ],
+      "reaches": {
+        "r1": 1,
+        "r2": 2,
+        "r3": 3,
+        "r4": 4,
+        "r5": 5,
+        "r6": 6
+      },
+      "sha256": "bffce57a73c4d32f33a085e84811358730be754ba4cb12c64aa2645b154a72b7",
+      "sources": [
+        {
+          "area_km2": "3",
+          "fi": "0",
+          "id": "alpha",
+          "node": "a",
+          "ordinal": 1
+        },
+        {
+          "area_km2": "5",
+          "fi": "0",
+          "id": "beta",
+          "node": "b",
+          "ordinal": 2
+        },
+        {
+          "area_km2": "7",
+          "fi": "0",
+          "id": "gamma",
+          "node": "c",
+          "ordinal": 3
+        },
+        {
+          "area_km2": "11",
+          "fi": "0",
+          "id": "delta",
+          "node": "join",
+          "ordinal": 4
+        }
+      ]
+    },
+    {
+      "codes": [
+        1,
+        7,
+        5,
+        3,
+        1,
+        2,
+        7,
+        5,
+        4,
+        2,
+        7
+      ],
+      "file": "gauges_mixed_fi.catg",
+      "nodes": {
+        "a": 1,
+        "b": 2,
+        "c": 3,
+        "join": 4,
+        "lower": 6,
+        "out": 7,
+        "upper": 5
+      },
+      "outputs": [
+        {
+          "code": 7,
+          "control_ordinal": 2,
+          "graphical_flag": 70,
+          "graphical_station_label": null,
+          "node_id": "upper",
+          "ordinal": 1,
+          "output_id": "upper-gauge",
+          "physical_label": "U",
+          "reach_ids": [
+            "r1"
+          ],
+          "source_ids": [
+            "alpha"
+          ]
+        },
+        {
+          "code": 7,
+          "control_ordinal": 7,
+          "graphical_flag": 70,
+          "graphical_station_label": null,
+          "node_id": "lower",
+          "ordinal": 2,
+          "output_id": "lower-gauge",
+          "physical_label": "L",
+          "reach_ids": [
+            "r3",
+            "r4"
+          ],
+          "source_ids": [
+            "beta",
+            "gamma"
+          ]
+        },
+        {
+          "code": 7,
+          "control_ordinal": 11,
+          "graphical_flag": 70,
+          "graphical_station_label": null,
+          "node_id": "out",
+          "ordinal": 3,
+          "output_id": "outlet",
+          "physical_label": "O",
+          "reach_ids": [
+            "r1",
+            "r2",
+            "r3",
+            "r4",
+            "r5",
+            "r6"
+          ],
+          "source_ids": [
+            "alpha",
+            "beta",
+            "gamma",
+            "delta"
+          ]
+        }
+      ],
+      "reaches": {
+        "r1": 1,
+        "r2": 2,
+        "r3": 3,
+        "r4": 4,
+        "r5": 5,
+        "r6": 6
+      },
+      "sha256": "d14122df73f4a23b5aac3aeb26295274e1d7b841bc42ba21e1c49fb8027d5eae",
+      "sources": [
+        {
+          "area_km2": "3",
+          "fi": "0",
+          "id": "alpha",
+          "node": "a",
+          "ordinal": 1
+        },
+        {
+          "area_km2": "5",
+          "fi": "0.25",
+          "id": "beta",
+          "node": "b",
+          "ordinal": 2
+        },
+        {
+          "area_km2": "7",
+          "fi": "0.1",
+          "id": "gamma",
+          "node": "c",
+          "ordinal": 3
+        },
+        {
+          "area_km2": "11",
+          "fi": "0",
+          "id": "delta",
+          "node": "join",
+          "ordinal": 4
+        }
+      ]
+    },
+    {
+      "codes": [
+        1,
+        7,
+        5,
+        3,
+        1,
+        2,
+        5,
+        4,
+        2,
+        7
+      ],
+      "file": "raw_and_unprinted.catg",
+      "nodes": {
+        "a": 1,
+        "b": 2,
+        "c": 3,
+        "join": 4,
+        "lower": 6,
+        "out": 7,
+        "upper": 5
+      },
+      "outputs": [
+        {
+          "code": 7,
+          "control_ordinal": 2,
+          "graphical_flag": 70,
+          "graphical_station_label": null,
+          "node_id": "upper",
+          "ordinal": 1,
+          "output_id": "upper-gauge",
+          "physical_label": "U",
+          "reach_ids": [
+            "r1"
+          ],
+          "source_ids": [
+            "alpha"
+          ]
+        },
+        {
+          "code": 7,
+          "control_ordinal": 10,
+          "graphical_flag": 70,
+          "graphical_station_label": null,
+          "node_id": "out",
+          "ordinal": 2,
+          "output_id": "outlet",
+          "physical_label": "O",
+          "reach_ids": [
+            "r1",
+            "r2",
+            "r3",
+            "r4",
+            "r5",
+            "r6"
+          ],
+          "source_ids": [
+            "alpha",
+            "beta",
+            "gamma",
+            "delta"
+          ]
+        }
+      ],
+      "reaches": {
+        "r1": 1,
+        "r2": 2,
+        "r3": 3,
+        "r4": 4,
+        "r5": 5,
+        "r6": 6
+      },
+      "sha256": "f5135df9d467964932ebc8415bad31708510e75da3c760f16f3da20b84cece79",
+      "sources": [
+        {
+          "area_km2": "3",
+          "fi": "0",
+          "id": "alpha",
+          "node": "a",
+          "ordinal": 1
+        },
+        {
+          "area_km2": "5",
+          "fi": "0",
+          "id": "beta",
+          "node": "b",
+          "ordinal": 2
+        },
+        {
+          "area_km2": "7",
+          "fi": "0",
+          "id": "gamma",
+          "node": "c",
+          "ordinal": 3
+        },
+        {
+          "area_km2": "11",
+          "fi": "0",
+          "id": "delta",
+          "node": "join",
+          "ordinal": 4
+        }
+      ]
+    }
+  ]
+}
