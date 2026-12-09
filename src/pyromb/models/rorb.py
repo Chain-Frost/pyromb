@@ -4,26 +4,56 @@ import json
 import math
 import os
 from collections.abc import Sequence
+from copy import copy
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, DecimalException
+from typing import Literal
 
 from .. import resources
 from ..core.attributes.basin import Basin
 from ..core.attributes.confluence import Confluence
-from ..core.attributes.reach import ReachType
+from ..core.attributes.reach import Reach, ReachType
 from ..core.traveller import Traveller
 from ..core.model import Model
+from .output_selection import graphical_output_fields, graphical_print_flag, validate_station_name
+from .ge_format import (
+    CatgProfile,
+    Point,
+    attached_print_record,
+    background_record,
+    checked_field,
+    coordinate_records,
+    fixed_record,
+    graphical_header,
+    graphical_name,
+    normalize_points,
+    validate_decimal_places,
+    validate_text,
+    validate_title,
+    validate_unique_names,
+)
+from .storage import CatgStorage
+from .catg_transfers import CatgPrescribedAsset, CatgTransfer, transfer_records
 
+
+
+OrderedCode = int | Literal["7.1", "7.2"]
+ImperviousTableMode = Literal["none", "per-source"]
 
 
 @dataclass(frozen=True)
 class OrderedControl:
     """A native control, in the already-validated computation sequence."""
 
-    code: int
+    code: OrderedCode
     length_km: Decimal | None = None
     label: str = ""
     physical_print: str = ""
+    reach_type: ReachType = ReachType.NATURAL
+    slope_percent: Decimal | None = None
+    translation_increments: int | None = None
+    storage: CatgStorage | None = None
+    transfer: CatgTransfer | None = None
 
 
 @dataclass(frozen=True)
@@ -39,6 +69,10 @@ class OrderedNode:
     outlet: bool
     area_km2: Decimal = Decimal(0)
     impervious_fraction: Decimal = Decimal(0)
+    print_flag: int | None = None
+    physical_print_label: str | None = None
+    raw_excess: bool = False
+    terminal_excess: Literal[0, 7] = 0
 
 
 @dataclass(frozen=True)
@@ -52,28 +86,153 @@ class OrderedReach:
     x: float
     y: float
     length_km: Decimal
+    reach_type: ReachType = ReachType.NATURAL
+    slope_percent: Decimal | None = None
+    additional_midpoints: tuple[Point, ...] = ()
+
+
+@dataclass(frozen=True)
+class _AnnotatedRoute:
+    """Binding derived from checked native ordinal and physical source records."""
+
+    reach: OrderedReach
+    node: OrderedNode
+
+    def label(self, code: int) -> str:
+        """Write the native reach/source annotation using actual bound ordinals."""
+        name = graphical_name(self.reach.name, "Graphical reach name", 9).strip()
+        prefix = f"Reach {self.reach.identifier}"
+        if code in (1, 2):
+            source = graphical_name(self.node.name, "Graphical source name", 3).strip()
+            if not source:
+                raise ValueError("Annotated routes require an explicit source label")
+            prefix += f" node {self.node.identifier} Sub-area {source},"
+        if code == 1:
+            description = "Generate rainfall excess h'graph and route downstream"
+        elif code == 2:
+            description = "Generate rainfall excess h'graph, add to running h'graph, and route downstream"
+        elif code == 5:
+            description = "Route running h'graph downstream"
+        else:
+            raise ValueError("Uncharacterised annotated reach control")
+        return f"{prefix} Reach {name} - {description}"
+
+
+# CMD 6.44 reads a signed integer number of calculation increments.
+MAX_TRANSLATION_INCREMENTS = 16_777_216
+
+
+def native_slope_percent(slope_m_per_m: Decimal) -> Decimal:
+    """Convert an explicit m/m slope to native percent without context rounding."""
+    if not isinstance(slope_m_per_m, Decimal) or not slope_m_per_m.is_finite() or slope_m_per_m < 0:
+        raise ValueError("Reach slope must be a finite nonnegative Decimal in m/m")
+    sign, digits, exponent = slope_m_per_m.as_tuple()
+    assert isinstance(exponent, int)
+    try:
+        return Decimal((sign, digits, exponent + 2))
+    except DecimalException as exc:
+        raise ValueError("Reach slope cannot be represented in native percent") from exc
+
+
+def _reach_header(explicit_reach_types: bool, reach_header: int | None) -> int:
+    mode = (0 if explicit_reach_types else 1) if reach_header is None else reach_header
+    if type(mode) is not int or mode not in (0, 1, 2, 3, 4):
+        raise ValueError("Reach header must be 0 (mixed) or a homogeneous type 1–4")
+    return mode
+
+
+def validate_translation_increments(value: int | None) -> int:
+    """Refuse fractional, out-of-range and native-unqualified zero shifts."""
+    if type(value) is not int or abs(value) > MAX_TRANSLATION_INCREMENTS:
+        raise ValueError("Translation requires a signed integer increment count within ±16777216")
+    if value == 0:
+        raise ValueError("Zero translation is not native-qualified; omit the control instead")
+    return value
+
+
+def _reach_operands(
+    reach_type: ReachType, length_km: Decimal | None, slope_percent: Decimal | None,
+    *, graphical: bool,
+) -> tuple[str, ...]:
+    if not isinstance(reach_type, ReachType):
+        raise ValueError("Unknown ordinary reach type; use ReachType")
+    if not isinstance(length_km, Decimal) or not length_km.is_finite() or length_km <= 0:
+        raise ValueError("Route control requires a positive finite Decimal physical length in kilometres")
+    if graphical and length_km.adjusted() > 10:
+        raise ValueError("Reach length exceeds the native graphical field width")
+    length = _ordered_number(length_km, "Physical reach length", places=3 if graphical else None)
+    if reach_type in (ReachType.UNLINED, ReachType.LINED):
+        if not isinstance(slope_percent, Decimal) or not slope_percent.is_finite() or slope_percent < 0:
+            raise ValueError("Unlined/lined reaches require a finite nonnegative Decimal native slope in percent")
+        if graphical and slope_percent.adjusted() > 10:
+            raise ValueError("Reach slope exceeds the native graphical field width")
+        slope = _ordered_number(slope_percent, "Native reach slope percent", places=3 if graphical else None)
+        return length, slope
+    if slope_percent is not None:
+        raise ValueError("Natural/drowned reaches do not take a native slope operand")
+    return (length,)
+
+
+def _legacy_reach(traveller: Traveller, pos: int) -> Reach | None:
+    """Only the actual outlet of the connected catchment can terminate traversal."""
+    node = traveller.getNode(pos)
+    downstream = traveller.down(pos)
+    outlet = isinstance(node, Confluence) and node.isOut and pos == traveller._catchment._out
+    if outlet:
+        if downstream != traveller._endSentinel:
+            raise ValueError(f"Outlet {node.name!r} unexpectedly has a downstream link")
+        return None
+    if downstream == traveller._endSentinel:
+        raise ValueError(f"Non-outlet node {node.name!r} has no downstream reach")
+    return traveller.getReach(pos)
+
+
+def _legacy_reach_operands(reach: Reach) -> tuple[str, ...]:
+    """Use physical GIS metres and explicit m/m slopes, not drawing coordinates."""
+    if not isinstance(reach.type, ReachType):
+        raise ValueError(f"Reach {reach.name!r} has an unknown ordinary reach type")
+    length = reach.length() / 1000
+    if not math.isfinite(length) or length <= 0 or Decimal(f"{length:.3f}") <= 0:
+        raise ValueError(f"Reach {reach.name!r} requires a positive representable length in km")
+    if not math.isfinite(reach.slope) or reach.slope < 0:
+        raise ValueError(f"Reach {reach.name!r} requires a finite nonnegative slope in m/m")
+    operands = (f"{length:.3f}",)
+    if reach.type in (ReachType.UNLINED, ReachType.LINED):
+        slope = native_slope_percent(Decimal(str(reach.slope)))
+        if slope.adjusted() > 10:
+            raise ValueError(f"Reach {reach.name!r} slope exceeds graphical field width")
+        operands += (_ordered_number(slope, "Native reach slope percent", places=3),)
+    return operands
 
 
 def _ordered_number(value: Decimal, what: str, *, places: int | None = None) -> str:
     if not isinstance(value, Decimal) or not value.is_finite() or value < 0:
         raise ValueError(f"{what} must be a finite nonnegative Decimal")
-    if places is not None and value != value.quantize(Decimal(1).scaleb(-places)):
-        raise ValueError(f"{what} cannot fit the RORB_GE graphical {places}-decimal field")
+    if places is not None:
+        validate_decimal_places(value, places, what)
     return str(value)
 
 
 def _ordered_label(value: str, what: str) -> str:
-    if not isinstance(value, str) or value != value.strip() or any(c in value for c in (",", "\r", "\n", "\x00")):
-        raise ValueError(f"{what} cannot contain commas, record delimiters or surrounding whitespace")
+    validate_text(value, what)
+    if "," in value:
+        raise ValueError(f"{what} cannot contain commas")
     return value
+
+
+def _ordered_print_location(value: str, *, dummy: bool = False) -> str:
+    """Check a following physical location record without interpreting it as a control."""
+    label = _ordered_label(value, "Physical print-location label")
+    if label == "0" or label == "C" or label.startswith(("C ", "C\t")):
+        raise ValueError("The physical print-location record cannot be a zero terminator or comment")
+    if dummy:
+        validate_station_name(label)
+    return label
 
 
 def _ordered_graphical_name(value: str, what: str, width: int) -> str:
     """Reserve a leading field separator and reject fixed-column overflow."""
-    _ordered_label(value, what)
-    if not value.isascii() or len(value) + 1 > width:
-        raise ValueError(f"{what} must be ASCII and at most {width - 1} characters")
-    return f" {value}"
+    return graphical_name(value, what, width)
 
 
 class VectorBlock():
@@ -133,70 +292,166 @@ class VectorBlock():
         impervious_fractions: Sequence[Decimal],
         *,
         explicit_reach_types: bool,
+        reach_header: int | None = None,
+        impervious_table: ImperviousTableMode | None = None,
+        _annotated_routes: tuple[_AnnotatedRoute, ...] = (),
+        _unprinted_outlet: bool = False,
     ) -> str:
         """Render ordered records without reconstructing their order from drawing XY."""
-        if not areas_km2 or len(areas_km2) != len(impervious_fractions):
+        if len(areas_km2) != len(impervious_fractions):
             raise ValueError("One impervious fraction is required for each ordered source area")
-        lines = ["0" if explicit_reach_types else "1"]
+        area_free = not areas_km2
+        if area_free and (
+            explicit_reach_types or not controls or controls[0].code != 9
+            or any(record.code not in (3, 4, 5, 6, 7, 8, 9, 16, 18) for record in controls)
+            or any(record.transfer is None or record.transfer.direction != 1
+                   or record.transfer.reach_count or record.transfer.store_id
+                   or not isinstance(record.transfer.definition, CatgPrescribedAsset)
+                   for record in controls if record.code == 9)
+        ):
+            raise ValueError("Area-free ordered controls require the prescribed-only headless profile")
+        mode = _reach_header(explicit_reach_types, reach_header)
+        natural_reaches = all(record.reach_type is ReachType.NATURAL for record in controls)
+        annotated = bool(_annotated_routes)
+        if _unprinted_outlet and not annotated:
+            raise ValueError("An unprinted outlet requires explicit annotated graph binding")
+        if annotated and (explicit_reach_types or mode != 1 or len(_annotated_routes) != sum(
+            record.code in (1, 2, 5) for record in controls
+        ) or any(record.code not in (1, 2, 3, 4, 5, 7, "7.1") for record in controls)):
+            raise ValueError("Annotated routes require the bounded implicit-natural ordinary control sequence")
+        lines = [str(mode)]
+        running = False
         sources = 0
         reaches = 0
         prints = 0
-        for record in controls:
+        for index, record in enumerate(controls):
             code = record.code
-            if type(code) is not int or code not in (1, 2, 3, 4, 5, 7):
+            if not (type(code) is int and code in (1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 14, 15, 16, 18, 19)
+                    or type(code) is str and code in ("7.1", "7.2")):
                 raise ValueError(f"Unsupported ordered RORB control code {code!r}")
+            if explicit_reach_types and code in (11, 12, 14, 15, "7.1", "7.2"):
+                raise ValueError(f"Control {code} requires an evidenced implicit natural graphical profile")
+            if code == "7.1" and not natural_reaches:
+                raise ValueError("Actual station code 7.1 requires natural reaches in GE 002; "
+                                 "authoring with non-natural reaches lacks native evidence")
+            if code == 11 and index != 0:
+                raise ValueError("Code 11 is characterised only as the first source")
             label = _ordered_label(record.label, f"Control {code} label")
-            if code in (1, 2, 5):
-                if record.length_km is None or record.length_km <= 0:
-                    raise ValueError(f"Control {code} requires a positive physical length in kilometres")
-                length = _ordered_number(
-                    record.length_km, "Physical reach length", places=3 if explicit_reach_types else None
-                )
+            if code not in (8, 18) and record.translation_increments is not None:
+                raise ValueError("Only controls 8/18 carry a translation increment count")
+            if code not in (1, 2, 5, 11, 12, 15) and (
+                record.length_km is not None or record.slope_percent is not None
+                or record.reach_type is not ReachType.NATURAL
+            ):
+                raise ValueError(f"Control {code} cannot carry reach operands")
+            if (code in (6, 16)) != (record.storage is not None):
+                raise ValueError("Only code 6/16 may carry storage operands; these codes require one")
+            if (code in (9, 19)) != (record.transfer is not None):
+                raise ValueError("Code 9/19 requires exactly one typed transfer operand")
+            if code in (9, 19):
                 if explicit_reach_types:
+                    raise ValueError("Graphical transfer records are not characterised")
+                if record.length_km is not None or record.physical_print or label:
+                    raise ValueError("Transfer controls cannot carry ordinary reach or print operands")
+                if record.transfer is None:
+                    raise ValueError("Missing transfer operand")
+                lines.extend(transfer_records(code, record.transfer))
+                running = True
+                continue
+            if code in (6, 16):
+                if explicit_reach_types:
+                    raise ValueError("Nonempty graphical storage encoding is not yet supported")
+                if not isinstance(record.storage, CatgStorage) or record.length_km is not None or record.physical_print:
+                    raise ValueError("Storage requires typed operands and no reach or physical-print operand")
+                lines.append(f"{code}, {label}" if label else str(code))
+                lines.extend(record.storage.records())
+                continue
+            if code in (1, 2, 5, 11, 12, 15):
+                if record.physical_print:
+                    raise ValueError(f"Control {code} cannot carry a physical print label")
+                operands = _reach_operands(
+                    record.reach_type, record.length_km, record.slope_percent,
+                    graphical=explicit_reach_types or annotated,
+                )
+                if mode and mode != record.reach_type.value:
+                    raise ValueError("Homogeneous reach header disagrees with the physical reach type")
+                if mode == 1 and code == 2 and explicit_reach_types:
+                    raise ValueError("Code 2 needs the characterised explicit-reach encoding")
+                tokens = (str(code), *((str(record.reach_type.value),) if mode == 0 else ()),
+                          *operands, "-99")
+                if annotated:
+                    if label:
+                        raise ValueError("Annotated route labels derive from explicit node/reach bindings; independent labels are refused")
+                    lines.append(", ".join((*tokens, _annotated_routes[reaches].label(code))))
+                elif explicit_reach_types:
                     if label:
                         raise ValueError(f"RORB_GE 6.45 cannot encode an independent code-{code} label")
-                    lines.append(f"{code},1,{length},-99")
+                    lines.append(",".join(tokens))
                 else:
-                    if code == 2:
-                        raise ValueError("Code 2 needs RORB_GE 6.45 explicit-reach encoding")
-                    lines.append(f"{code}, {length}, -99, {label}")
+                    lines.append(", ".join((*tokens, label)))
                 reaches += 1
-                if code in (1, 2):
+                if code in (1, 2, 11, 12):
                     sources += 1
-            elif code in (3, 4):
-                if record.length_km is not None or record.physical_print:
-                    raise ValueError(f"Control {code} cannot carry reach or print operands")
+                if code in (1, 11):
+                    running = True
+            elif code in (8, 18):
+                if explicit_reach_types:
+                    raise ValueError("Graphical translation bindings are not yet native-qualified")
+                if record.physical_print or not running:
+                    raise ValueError("Translation requires a running hydrograph and no physical print operand")
+                shift = validate_translation_increments(record.translation_increments)
+                lines.append(f"{code},{shift},-99" + (f", {label}" if label else ""))
+            elif code in (3, 4, 14):
+                if record.physical_print:
+                    raise ValueError(f"Control {code} cannot carry print operands")
+                if code == 3:
+                    running = False
                 lines.append(f"{code}, {label}" if label else str(code))
             else:
                 if record.length_km is not None:
-                    raise ValueError("Control 7 cannot carry a reach")
-                physical = _ordered_label(record.physical_print, "Physical print-location label")
-                if physical == "0" or physical.startswith(("C ", "C\t")):
-                    raise ValueError("The physical print-location record cannot be a zero terminator or comment")
-                lines.extend((f"7, {label}" if label else "7", physical))
+                    raise ValueError(f"Control {code} cannot carry a reach")
+                lines.append(f"{code}, {label}" if label else str(code))
+                if code == "7.1":
+                    if record.physical_print:
+                        raise ValueError("Code 7.1 has no CATG location record; the station name belongs to STM")
+                else:
+                    lines.append(_ordered_print_location(record.physical_print, dummy=code == "7.2"))
                 prints += 1
         if (
             sources != len(areas_km2)
-            or not reaches
+            or (not reaches and not (area_free and any(record.code in (6, 16) for record in controls)))
             or prints < 1
-            or controls[-1].code != 7
-            or (explicit_reach_types and prints != 1)
+            or (controls[-1].code not in (1, 2, 5) if _unprinted_outlet
+                else controls[-1].code not in (7, "7.1"))
+            or (controls[0].code == 11 and (prints != 1 or controls[-1].code != 7))
         ):
             raise ValueError("Ordered control/source/print counts are inconsistent")
+        if area_free:
+            if impervious_table not in (None, "none"):
+                raise ValueError("Area-free ordered controls cannot carry a per-source impervious table")
+            return "\n".join((*lines, "0")) + "\n"
         lines.extend(("0", resources.rorb.AREA_TABLE_HEADER.rstrip("\n")))
-        area_tokens = [*(_ordered_number(a, "Source area") for a in areas_km2), "-99"]
+        area_tokens = [*(
+            checked_field(a, ">33.5f", "Source area").strip() if annotated else _ordered_number(a, "Source area")
+            for a in areas_km2
+        ), "-99"]
         lines.append(self._makeTable(area_tokens, "area_table"))
         lines.append(resources.rorb.FI_TABLE_HEADER.rstrip("\n"))
         for fraction in impervious_fractions:
             _ordered_number(fraction, "Impervious fraction")
             if fraction > 1:
                 raise ValueError("Impervious fractions must be in [0, 1]")
-        if explicit_reach_types:
+        table = ("per-source" if explicit_reach_types and mode == 0 else "none") if impervious_table is None else impervious_table
+        if table not in ("none", "per-source"):
+            raise ValueError("Unknown impervious table mode")
+        if table == "per-source":
+            if not explicit_reach_types or mode != 0:
+                raise ValueError("Per-source impervious tables require the characterised explicit reach profile")
             fraction_tokens = [*(str(f) for f in impervious_fractions), "-99"]
             lines.extend(("1", self._makeTable(fraction_tokens, "fi_table")))
         else:
             if any(f != 0 for f in impervious_fractions):
-                raise ValueError("RORB_GE 002 cannot encode per-source impervious fractions")
+                raise ValueError("Zero impervious table flag cannot discard nonzero per-source fractions")
             lines.append("0, -99")
         return "\n".join(lines) + "\n"
 
@@ -258,20 +513,16 @@ class VectorBlock():
             The traveller traversing this catchment.
         """
         if code[0] in (1, 2, 5):
-            try:
-                r = traveller.getReach(code[1])
-                if (r.type == ReachType.NATURAL) or (r.type == ReachType.DROWNED):
-                    ret = f"{code[0]},{r.type.value},{r.length() / 1000:.3f},-99"
-                else:
-                    ret = f"{code[0]},{r.type.value},{r.length() / 1000:.3f},{r.getSlope()},-99"
-            except:
-                ret = f"{7}\n\n{0}"
-
-        if (code[0] == 3) or (code[0] == 4):
-            ret = f"{code[0]}"
-
-        if (code[0] == 0):
-            ret = f"{7}\n\n'{0}"
+            reach = _legacy_reach(traveller, code[1])
+            if reach is None:
+                ret = "7\n\n0"
+            else:
+                operands = _legacy_reach_operands(reach)
+                ret = ",".join((str(code[0]), str(reach.type.value), *operands, "-99"))
+        elif code[0] in (3, 4):
+            ret = str(code[0])
+        else:
+            raise ValueError(f"Unexpected legacy control {code[0]!r}; terminate only at the actual outlet")
 
         self._controlVector.append(ret)
 
@@ -406,111 +657,116 @@ class GraphicsBlock():
         self._nodeDisplay(code, traveller)
         self._reachDisplay(code, traveller)
 
-    def build(self, *, title: str = "REACH", version: str = "6.45", preserve_aspect: bool = False) -> str:
-        """Build the graphical block string for the .catg file.
-        
-        Returns:
-        -------
-        str
-            The graphical block string for the .catg file.
-        """
-        self._replaceIDTags(self._nodeVector)
-        self._replaceIDTags(self._reachVector)
-        self._normalizeCoordinates(preserve_aspect=preserve_aspect)
-        if version == "6.45":
-            header = resources.rorb.GRAPHICAL_HEADER.replace("REACH\n", f"{title}\n", 1)
-        elif version == "002":
-            header = (
-                f"{title}\nC RORB_GE 002\nC\nC {title}\nC\n"
-                "C #FILE COMMENTS\nC   0\nC\nC #SUB-AREA AREA COMMENTS\nC   0\nC\n"
-                "C #IMPERVIOUS FRACTION COMMENTS\nC   0\nC\nC #BACKGROUND IMAGE\nC  T  F\nC\n"
-            )
-        else:
-            raise ValueError(f"Unknown graphical export version {version!r}")
+    def build(
+        self,
+        *,
+        title: str = "REACH",
+        version: str | None = None,
+        preserve_aspect: bool = False,
+        profile: CatgProfile | None = None,
+        background_reference: str | None = None,
+    ) -> str:
+        """Build a fresh graphical block without mutating the raw drawing.
 
-        graphicalStr = (
-            f"{header}"
-            f"{self._generateNodeString()}"
-            f"{resources.rorb.LEADING_TOKEN}\n"
-            f"{self._generateReachString()}"
-            f"{resources.rorb.GRAPHICAL_TAIL}"
+        The old version argument remains supported. Annotated profiles require
+        matching computational bindings supplied by the typed authoring owner;
+        this low-level block does not validate those computational semantics.
+        """
+        if profile is None:
+            if version is None or version == "6.45":
+                profile = CatgProfile.GE_645
+            elif version == "002":
+                profile = CatgProfile.GE_002
+            else:
+                raise ValueError(f"Unknown graphical export version {version!r}")
+        elif version is not None and version != profile.version:
+            raise ValueError("Graphical version and explicit profile disagree")
+        drawing = copy(self)
+        drawing._nodeVector = [dict(row) for row in self._nodeVector]
+        drawing._reachVector = [dict(row) for row in self._reachVector]
+        drawing._replaceIDTags(drawing._nodeVector)
+        drawing._replaceIDTags(drawing._reachVector)
+        drawing._validate_references()
+        drawing._normalizeCoordinates(preserve_aspect=preserve_aspect)
+        return (
+            graphical_header(title, profile, reference=background_reference)
+            + drawing._generateNodeString()
+            + f"{resources.rorb.LEADING_TOKEN}\n"
+            + drawing._generateReachString(profile)
+            + resources.rorb.GRAPHICAL_TAIL
         )
 
-        return graphicalStr
-
     def _replaceIDTags(self, vector: list) -> None:
-        """Replace the ID tags in the vector with the ID generated by the ID generator.
-        
-        Parameters
-        ----------
-        vector : list
-            The vector to replace the ID tags in.
-        """
-        for i, row in enumerate(vector):
-            for k, v in row.items():
-                if v in self._idMap:
-                    vector[i][k] = self._idMap[v]
+        """Resolve only typed legacy identity tags, never unrelated display values."""
+        for row in vector:
+            for key in ("id", "us", "ds"):
+                if key not in row:
+                    continue
+                value = row[key]
+                if isinstance(value, tuple):
+                    if value not in self._idMap:
+                        raise ValueError(f"Unknown graphical identity {value!r}")
+                    row[key] = self._idMap[value]
 
     def _normalizeCoordinates(self, scale: float = 90.0, shift: float = 2.5, *, preserve_aspect: bool = False) -> None:
-        """Normalize the coordinates of the catchment to fit within the RORB GE window.
+        """Normalize schematic coordinates only, including every reach midpoint."""
+        points = [(row["x"], row["y"]) for row in self._nodeVector]
+        for row in self._reachVector:
+            points.extend(((row["x"], row["y"]), *row.get("additional_midpoints", ())))
+        transformed = iter(normalize_points(points, preserve_aspect=preserve_aspect, scale=scale, shift=shift))
+        for row in self._nodeVector:
+            row["x"], row["y"] = next(transformed)
+        for row in self._reachVector:
+            row["x"], row["y"] = next(transformed)
+            if "additional_midpoints" in row:
+                row["additional_midpoints"] = tuple(next(transformed) for _ in row["additional_midpoints"])
 
-        Parameters
-        ----------
-        scale : float
-            The scale factor to apply to the coordinates.
-        shift : float
-            The shift factor to apply to the coordinates.
-        """
-        if not self._nodeVector:
-            return
-        xs = [row["x"] for row in self._nodeVector]
-        ys = [row["y"] for row in self._nodeVector]
-        min_x, min_y = min(xs), min(ys)
-        range_x, range_y = max(xs) - min_x, max(ys) - min_y
-        shared = max(range_x, range_y)
-        if shared <= 0:
-            raise ValueError("Graphical node coordinate extent must be nondegenerate")
-        denom_x = shared if preserve_aspect else range_x
-        denom_y = shared if preserve_aspect else range_y
-        for row in (*self._nodeVector, *self._reachVector):
-            row["x"] = (row["x"] - min_x) / denom_x * scale + shift if denom_x else shift
-            row["y"] = (row["y"] - min_y) / denom_y * scale + shift if denom_y else shift
+    def _validate_references(self) -> None:
+        """Check native ordinal domains and references, independently of display labels."""
+        for kind, rows in (("node", self._nodeVector), ("reach", self._reachVector)):
+            ids = [row["id"] for row in rows]
+            if any(type(identifier) is not int for identifier in ids) or sorted(ids) != list(range(1, len(rows) + 1)):
+                raise ValueError(f"Graphical {kind} IDs must be unique consecutive native ordinals")
+        nodes = {row["id"] for row in self._nodeVector}
+        for row in self._nodeVector:
+            if type(row["ds"]) is not int or (row["ds"] != 0 and row["ds"] not in nodes):
+                raise ValueError("Graphical node downstream reference is not a native node ordinal")
+        for row in self._reachVector:
+            if any(type(row[key]) is not int or row[key] not in nodes for key in ("us", "ds")):
+                raise ValueError("Graphical reach endpoint is not a native node ordinal")
 
     def _generateNodeString(self) -> str:
-        """Generates the display information string for the nodes.
-
-        Returns:
-            A formated display string of the node data, compatible with RORB GE.
-        """
-        nodeStr = resources.rorb.NODE_HEADER
-        nodeStr += f"{resources.rorb.LEADING_TOKEN}{len(self._nodeVector):>7}\n"
-
+        """Format checked node rows in the existing resource-schema order."""
+        schema = self._formattingOptions["node"]
+        validate_unique_names(tuple(row["name"].strip() for row in self._nodeVector), "node")
+        count = checked_field(len(self._nodeVector), ">7", "node count")
+        parts = [resources.rorb.NODE_HEADER, f"C{count}\n"]
         for row in self._nodeVector:
-            nodeStr += resources.rorb.LEADING_TOKEN
-            for item in row:
-                nodeStr += f"{row[item]:{self._formattingOptions['node'][item]}}"
-            nodeStr += f"\n{resources.rorb.LEADING_TOKEN}\n"
+            fields = {key: value for key, value in row.items() if key != "physical_print_label"}
+            attachment = row.get("physical_print_label")
+            if attachment is not None and row["print"] not in (70, 71, 72):
+                raise ValueError("An attached physical label requires native print flag 70/71/72")
+            parts.extend((fixed_record(fields, schema, section="node"), "\n",
+                          attached_print_record(attachment) if attachment is not None else "C\n"))
+        return "".join(parts)
 
-        return nodeStr
-
-    def _generateReachString(self) -> str:
-        """Generates the display information string for the reaches.
-
-        Returns:
-            A formated display string of the reach data, compatible with RORB GE.
-        """
-        reachStr = resources.rorb.REACH_HEADER
-        reachStr += f"{resources.rorb.LEADING_TOKEN}{len(self._reachVector):>7}\n"
-
+    def _generateReachString(self, profile: CatgProfile = CatgProfile.GE_645) -> str:
+        """Format checked reach rows and the corresponding X/Y continuation records."""
+        formatting = self._formattingOptions["reach"]
+        schema = {name: spec for name, spec in formatting.items() if name not in ("x", "y")}
+        validate_unique_names(tuple(row["name"].strip() for row in self._reachVector), "reach")
+        count = checked_field(len(self._reachVector), ">7", "reach count")
+        parts = [resources.rorb.REACH_HEADER, f"C{count}\n"]
         for row in self._reachVector:
-            reachStr += resources.rorb.LEADING_TOKEN
-            for item in row:
-                if (item == 'x') or (item == 'y'):
-                    reachStr += f"\n{resources.rorb.LEADING_TOKEN}"
-                reachStr += f"{row[item]:{self._formattingOptions['reach'][item]}}"
-            reachStr += "\n"
-
-        return reachStr
+            points = ((row["x"], row["y"]), *row.get("additional_midpoints", ()))
+            fields = {key: value for key, value in row.items() if key not in ("x", "y", "additional_midpoints")}
+            if fields["npoints"] != len(points):
+                raise ValueError("Graphical reach midpoint count does not match the supplied coordinates")
+            parts.extend((
+                fixed_record(fields, schema, section="reach"), "\n",
+                coordinate_records(points, profile, formatting["x"], formatting["y"]),
+            ))
+        return "".join(parts)
 
     def _nodeDisplay(self, code: tuple, traveller: Traveller) -> None:
         """Add display information for a node to the node vector.
@@ -535,18 +791,18 @@ class GraphicsBlock():
             prnt = 70 if isinstance(node, Confluence) and node.isOut else 0
 
             ds_node = traveller.getNode(traveller.down(pos))
-            ds_name = f"<{ds_node.name}>"
+            ds_name = ("node", ds_node.name)
 
             # Order according to the column order in the control vector.
             data = {
-                'id': f"<{node.name}>",
+                'id': ("node", node.name),
                 'x': x,
                 'y': y,
                 'icon': 1,
                 'basin': int(isinstance(node, Basin)),
                 'end': int(node.isOut) if isinstance(node, Confluence) else 0,
                 'ds': ds_name,
-                'name': f" {node.name}",
+                'name': graphical_name(node.name, "Graphical node name", 3),
                 'area': node.area if isinstance(node, Basin) else 0,
                 'fi': node.fi if isinstance(node, Basin) else 0,
                 'print': prnt,
@@ -554,6 +810,8 @@ class GraphicsBlock():
                 'comment': 0
             }
 
+            if data["id"] in self._idMap:
+                raise ValueError(f"Duplicate graphical node identity {node.name!r}")
             self._idMap[data['id']] = next(self._nodeID)
             self._nodeVector.append(data)
 
@@ -575,35 +833,37 @@ class GraphicsBlock():
         """
         pos = code[1]
         if code[0] in (1, 2, 5):
-            try:
-                reach = traveller.getReach(pos)
-                ep = reach.getEnd().coordinates()
-                sp = reach.getStart().coordinates()
-                x = (ep[0] - sp[0]) / 2 + sp[0]
-                y = (ep[1] - sp[1]) / 2 + sp[1]
+            reach = _legacy_reach(traveller, pos)
+            if reach is None:
+                return
+            operands = _legacy_reach_operands(reach)
+            ep = reach.getEnd().coordinates()
+            sp = reach.getStart().coordinates()
+            x = (ep[0] - sp[0]) / 2 + sp[0]
+            y = (ep[1] - sp[1]) / 2 + sp[1]
 
-                # Order according to the column order in the control vector.
-                data = {
-                    'id': f"<{reach.name}>",
-                    'name': f" {reach.name}",
-                    'us': f"<{traveller.getNode(pos).name}>",
-                    'ds': f"<{traveller.getNode(traveller.down(pos)).name}>",
-                    'translation': 0,
-                    'type': reach.type.value,
-                    'print': 0,
-                    'length': reach.length() / 1000,
-                    'slope': reach.slope,
-                    'npoints': 1,
-                    'comment': 0,
-                    'x': x,
-                    'y': y,
-                }
+            # Order according to the column order in the control vector.
+            data = {
+                'id': ("reach", reach.name),
+                'name': graphical_name(reach.name, "Graphical reach name", 9),
+                'us': ("node", traveller.getNode(pos).name),
+                'ds': ("node", traveller.getNode(traveller.down(pos)).name),
+                'translation': 0,
+                'type': reach.type.value,
+                'print': 0,
+                'length': reach.length() / 1000,
+                'slope': Decimal(operands[1]) if len(operands) == 2 else reach.slope,
+                'npoints': 1,
+                'comment': 0,
+                'x': x,
+                'y': y,
+            }
 
-                self._idMap[data['id']] = next(self._reachID)
-                self._reachVector.append(data)
+            if data["id"] in self._idMap:
+                raise ValueError(f"Duplicate graphical reach identity {reach.name!r}")
+            self._idMap[data['id']] = next(self._reachID)
+            self._reachVector.append(data)
 
-            except KeyError:
-                pass
 
     @staticmethod
     def _idGenerator():
@@ -632,6 +892,79 @@ class RORB(Model):
 
         return graphicBlock.build() + vectorBlock.build(traveller)
 
+def _effective_print_flag(node: OrderedNode) -> int:
+    return (70 if node.outlet else 0) if node.print_flag is None else node.print_flag
+
+
+def _validate_ordered_print_nodes(
+    controls: Sequence[OrderedControl], nodes: Sequence[OrderedNode], reaches: Sequence[OrderedReach],
+    *, annotated: bool = False, unprinted_outlet: bool = False,
+) -> None:
+    """Validate explicit control-to-node output binding and terminal closure."""
+    terminal_actual = any(control.code == "7.1" for control in controls) if annotated else False
+    terminal_flag = 0 if unprinted_outlet else 71 if terminal_actual else 70
+    points = {}
+    for node in nodes:
+        flag = _effective_print_flag(node)
+        allowed = (0, 70, 71) if annotated else (0, 70)
+        if type(flag) is not int or flag not in allowed or (node.outlet and flag != terminal_flag):
+            raise ValueError("Graphical node print flags disagree with the selected physical outlet/profile")
+        if flag:
+            points[node.identifier] = node
+    count = sum(control.code in (7, "7.1", "7.2") for control in controls)
+    if len(points) != count:
+        raise ValueError("Graphical print count differs from the ordinary code-7 vector")
+    if not annotated and count == 1:
+        return  # Preserve the historical single-print caller contract.
+    names = [
+        node.physical_print_label if annotated else node.name for node in points.values()
+        if _effective_print_flag(node) != 71
+    ]
+    if any(node.source for node in points.values()) or any(not name for name in names) or len(set(names)) != len(names):
+        raise ValueError("Graphical prints require distinct named non-source nodes")
+    if annotated and count not in (1, 2):
+        raise ValueError("Annotated ordinary profile supports one or two print nodes")
+    if unprinted_outlet and count != 1:
+        raise ValueError("Unprinted outlet requires exactly one intermediate ordinary print")
+    if not annotated and len({reach.length_km for reach in reaches}) != len(reaches):
+        raise ValueError("Multiple graphical prints require unique reach lengths in this profile")
+    by_id = {node.identifier: node for node in nodes}
+    current: int | None = None
+    stack: list[int] = []
+    reach_iter = iter(reaches)
+    for control in controls:
+        code = control.code
+        if code in (1, 2, 5):
+            reach = next(reach_iter)
+            start = by_id.get(reach.upstream)
+            if (start is None or start.downstream != reach.downstream
+                    or start.source != (code in (1, 2))
+                    or (code == 1 and current is not None)
+                    or (code != 1 and current != reach.upstream)):
+                raise ValueError("Computational route disagrees with its graphical endpoints or source role")
+            current = reach.downstream
+        elif code == 3:
+            if current is None:
+                raise ValueError("Graphical store requires a running hydrograph")
+            stack.append(current)
+            current = None
+        elif code == 4:
+            if current is None or not stack or stack.pop() != current:
+                raise ValueError("Graphical join requires both branches at the same node")
+        elif code in (7, "7.1", "7.2"):
+            point = points.pop(current, None) if current is not None else None
+            if point is None or _effective_print_flag(point) != graphical_print_flag(code):
+                raise ValueError("Control code does not bind its graphical print flag and physical node")
+            label = point.physical_print_label if annotated else point.name
+            if code == "7.1":
+                if control.physical_print:
+                    raise ValueError("Actual station name belongs to STM, not the computational CATG")
+            elif label != control.physical_print:
+                raise ValueError("Code-7 location does not match the graphical print node label")
+    if points or stack or current != next(node.identifier for node in nodes if node.outlet):
+        raise ValueError("Graphical multi-print vector does not close at its outlet")
+
+
 def render_ordered_catg(
     title: str,
     controls: Sequence[OrderedControl],
@@ -641,6 +974,11 @@ def render_ordered_catg(
     explicit_reach_types: bool,
     nodes: Sequence[OrderedNode] = (),
     reaches: Sequence[OrderedReach] = (),
+    reach_header: int | None = None,
+    impervious_table: ImperviousTableMode | None = None,
+    profile: CatgProfile | None = None,
+    background_reference: str | None = None,
+    unprinted_outlet: bool = False,
 ) -> str:
     """Public ordered RORB_GE writer, independent of GIS traversal.
 
@@ -648,15 +986,56 @@ def render_ordered_catg(
     ordered controls and explicit graphical-reach length fields. No generated
     control is inferred from normalized display coordinates.
     """
-    title = _ordered_label(title, "Catchment title")
-    if not title:
-        raise ValueError("Catchment title cannot be empty")
-    vector = VectorBlock().build_ordered(controls, areas_km2, impervious_fractions,
-                                         explicit_reach_types=explicit_reach_types)
-    if not nodes and not reaches and not explicit_reach_types:
+    title = validate_title(_ordered_label(title, "Catchment title"))
+    if profile is None:
+        profile = CatgProfile.GE_645 if explicit_reach_types else CatgProfile.GE_002
+    if not isinstance(profile, CatgProfile):
+        raise ValueError("Unknown graphical profile")
+    annotated = profile.requires_annotated_controls
+    background_record(profile, background_reference)
+    if annotated and (explicit_reach_types or _reach_header(explicit_reach_types, reach_header) != 1):
+        raise ValueError("The annotated profile requires implicit natural reach mode 1")
+    if type(unprinted_outlet) is not bool:
+        raise ValueError("Unprinted outlet selection must be boolean")
+    if unprinted_outlet and profile not in (CatgProfile.GE_652_TF, CatgProfile.GE_652_TT):
+        raise ValueError("Unprinted outlet requires GE 6.52 T F or T T")
+    allowed_controls = (1, 2, 3, 4, 5, 7, "7.1") if profile is CatgProfile.GE_652_TT else (1, 2, 3, 4, 5, 7)
+    if annotated and (not nodes or not reaches or any(c.code not in allowed_controls for c in controls)):
+        raise ValueError("Annotated authoring requires explicit evidenced graphical nodes, reaches and controls")
+    if annotated:
+        prints = tuple(c.code for c in controls if c.code in (7, "7.1", "7.2"))
+        if "7.1" in prints and (
+            profile is not CatgProfile.GE_652_TT or prints != ("7.1",)
+            or controls[-1].code != "7.1" or unprinted_outlet
+        ):
+            raise ValueError("GE 6.52 T T requires a single terminal actual gauge")
+        if unprinted_outlet and (prints != (7,) or controls[-1].code not in (1, 2, 5)):
+            raise ValueError("Unprinted outlet requires one intermediate ordinary print and final routing")
+    if profile is CatgProfile.GE_002 and explicit_reach_types:
+        raise ValueError("GE 002 ordered authoring does not support explicit reach types")
+    if (nodes or reaches) and any(control.code in (8, 18) for control in controls):
+        raise ValueError("Graphical translation bindings are not yet native-qualified")
+    if (nodes or reaches or explicit_reach_types) and any(control.code in (6, 16) for control in controls):
+        raise ValueError("Nonempty graphical storage encoding is not yet supported")
+    if (nodes or reaches) and any(control.transfer is not None for control in controls):
+        raise ValueError("Nonempty graphical transfer records are not characterised")
+    def build_vector(annotations: tuple[_AnnotatedRoute, ...] = ()) -> str:
+        return VectorBlock().build_ordered(
+            controls, areas_km2, impervious_fractions, explicit_reach_types=explicit_reach_types,
+            reach_header=reach_header, impervious_table=impervious_table, _annotated_routes=annotations,
+            _unprinted_outlet=unprinted_outlet,
+        )
+
+    # Preserve established legacy diagnostic ordering; annotated records need the
+    # actual validated drawing bindings before the vector can be constructed.
+    vector = None if annotated else build_vector()
+    if not areas_km2 and not nodes and not reaches and profile is CatgProfile.GE_002:
+        # The characterised prescribed-only source has the compact empty header.
+        return f"{title}\nC RORB_GE 002\nC END RORB_GE\n" + (vector if vector is not None else build_vector())
+    if not nodes and not reaches and profile is CatgProfile.GE_002:
         return (
             f"{title}\nC RORB_GE 002\nC #NODES\nC 0\nC #REACHES\nC 0\n"
-            "C #STORAGES\nC 0\nC #INFLOW/OUTFLOW\nC 0\nC END RORB_GE\nC\n" + vector
+            "C #STORAGES\nC 0\nC #INFLOW/OUTFLOW\nC 0\nC END RORB_GE\nC\n" + (vector if vector is not None else build_vector())
         )
     if not nodes or not reaches or len(reaches) != len(nodes) - 1:
         raise ValueError("Edited RORB_GE 6.45 requires explicit ordered graphical nodes and reaches")
@@ -673,15 +1052,53 @@ def render_ordered_catg(
         )
     ):
         raise ValueError("Graphical source order, area or FI disagrees with ordered computational sources")
-    control_lengths = [control.length_km for control in controls if control.code in (1, 2, 5)]
+    route_controls = [control for control in controls if control.code in (1, 2, 5)]
     if (
-        len(control_lengths) != len(reaches)
-        or any(reach.length_km != physical for reach, physical in zip(reaches, control_lengths, strict=True))
+        len(route_controls) != len(reaches)
+        or any(
+            (reach.length_km, reach.reach_type, reach.slope_percent)
+            != (control.length_km, control.reach_type, control.slope_percent)
+            for reach, control in zip(reaches, route_controls, strict=True)
+        )
     ):
-        raise ValueError("Graphical reach order or physical length disagrees with ordered controls")
+        raise ValueError("Graphical reach order, physical length, type or slope disagrees with ordered controls")
     if sum(n.outlet for n in nodes) != 1:
-        raise ValueError("Exactly one graphical outlet print 70 is supported")
+        raise ValueError("Exactly one graphical outlet is required")
+    _validate_ordered_print_nodes(controls, nodes, reaches, annotated=annotated,
+                                  unprinted_outlet=unprinted_outlet)
     ids = {n.identifier for n in nodes}
+    annotations: tuple[_AnnotatedRoute, ...] = ()
+    if annotated:
+        by_id = {node.identifier: node for node in nodes}
+        if any(r.upstream not in by_id or r.downstream not in by_id for r in reaches):
+            raise ValueError("Annotated reach has an invalid node reference")
+        if any(r.reach_type is not ReachType.NATURAL or r.slope_percent is not None for r in reaches):
+            raise ValueError("Annotated profile currently requires natural reaches without a slope operand")
+        if any(n.impervious_fraction != 0 for n in nodes):
+            raise ValueError("Annotated profile requires zero impervious fraction")
+        if any((n.outlet != (n.downstream == 0)) or (n.outlet and n.source) for n in nodes):
+            raise ValueError("Annotated terminal must be a non-source node with downstream ordinal zero")
+        if any((n.area_km2 <= 0 if n.source else n.area_km2 != 0) for n in nodes):
+            raise ValueError("Annotated source areas must be positive and non-source areas zero")
+        if tuple(r.upstream for r, ctrl in zip(reaches, route_controls, strict=True) if ctrl.code in (1, 2)) != tuple(
+            n.identifier for n in source_nodes
+        ):
+            raise ValueError("Annotated computational source order does not match graphical source ordinals")
+        if profile is CatgProfile.GE_652_TF:
+            raw_selected = any(n.raw_excess for n in source_nodes)
+            terminal = next(node for node in nodes if node.outlet)
+            if unprinted_outlet and raw_selected:
+                raise ValueError("Combined raw-excess selection and unprinted terminal is not characterised")
+            if not raw_selected and (
+                terminal.terminal_excess != 7
+                or sum(_effective_print_flag(n) != 0 for n in nodes) != (1 if unprinted_outlet else 2)
+            ):
+                raise ValueError("GE 6.52 T F requires explicitly selected raw excess or terminal excess 7 with the evidenced ordinary print population")
+            if any(not n.name for n in nodes if not n.outlet) or any(not r.name for r in reaches):
+                raise ValueError("GE 6.52 T F requires named nonterminal nodes and reaches")
+        elif any(r.name for r in reaches):
+            raise ValueError("The evidenced F F / T T profile requires blank graphical reach names")
+        annotations = tuple(_AnnotatedRoute(r, by_id[r.upstream]) for r in reaches)
     for node in nodes:
         if not math.isfinite(node.x) or not math.isfinite(node.y) or node.downstream not in (*ids, 0):
             raise ValueError(f"Graphical node {node.identifier} has invalid XY or downstream reference")
@@ -690,27 +1107,53 @@ def render_ordered_catg(
         if node.impervious_fraction > 1:
             raise ValueError("Graphical node impervious fraction exceeds 1")
         _ordered_graphical_name(node.name, "Graphical node name", 3)
+        if type(node.raw_excess) is not bool or (node.raw_excess and (
+            profile is not CatgProfile.GE_652_TF or not node.source
+        )):
+            raise ValueError("Raw excess requires an explicitly selected GE 6.52 T F source node")
+        if node.terminal_excess and profile is not CatgProfile.GE_652_TF:
+            raise ValueError("Terminal excess field 7 requires GE 6.52 T F")
+        flag = _effective_print_flag(node)
+        if type(flag) is not int or flag not in (0, 70, 71, 72):
+            raise ValueError("Invalid graphical print flag")
+        code = {0: None, 70: 7, 71: "7.1", 72: "7.2"}[flag]
+        graphical_output_fields(code, source=node.source, outlet=node.outlet,
+                                raw_excess=node.raw_excess, terminal_excess=node.terminal_excess)
+        if node.physical_print_label is not None:
+            if not annotated or flag not in (70, 71):
+                raise ValueError("Attached physical print label requires an annotated printed node")
+            attached_print_record(node.physical_print_label)
     for reach in reaches:
         if (reach.upstream not in ids or reach.downstream not in ids
                 or not math.isfinite(reach.x) or not math.isfinite(reach.y)):
             raise ValueError(f"Graphical reach {reach.identifier} has invalid endpoints or XY")
-        if reach.length_km <= 0:
-            raise ValueError("Graphical reach length must be positive")
-        _ordered_number(reach.length_km, "Graphical reach length", places=3)
+        _reach_operands(reach.reach_type, reach.length_km, reach.slope_percent, graphical=True)
         _ordered_graphical_name(reach.name, "Graphical reach name", 9)
+        if not isinstance(reach.additional_midpoints, tuple) or any(
+            not isinstance(point, tuple) or len(point) != 2 or any(
+                type(value) not in (int, float) or not math.isfinite(value) for value in point
+            ) for point in reach.additional_midpoints
+        ):
+            raise ValueError("Additional reach midpoints must be finite coordinate pairs in a tuple")
+        if len(reach.additional_midpoints) + 1 > profile.max_midpoints:
+            raise ValueError(f"{profile.value} permits at most {profile.max_midpoints} evidenced midpoint records")
+    if vector is None:
+        vector = build_vector(annotations)
     graphics = GraphicsBlock()
     graphics._nodeVector = [{
         "id": n.identifier, "x": n.x, "y": n.y, "icon": 1.0, "basin": int(n.source),
         "end": int(n.outlet), "ds": n.downstream, "name": _ordered_graphical_name(n.name, "Graphical node name", 3),
         "area": n.area_km2, "fi": n.impervious_fraction,
-        "print": 70 if n.outlet else 0, "excess": 0, "comment": 0,
+        "print": _effective_print_flag(n), "excess": 1 if n.raw_excess else n.terminal_excess, "comment": 0,
+        **({"physical_print_label": n.physical_print_label} if n.physical_print_label is not None else {}),
     } for n in nodes]
     graphics._reachVector = [{
         "id": r.identifier, "name": _ordered_graphical_name(r.name, "Graphical reach name", 9), "us": r.upstream,
-        "ds": r.downstream, "translation": 0, "type": 1, "print": 0,
-        "length": r.length_km, "slope": 0.0, "npoints": 1, "comment": 0,
-        "x": r.x, "y": r.y,
+        "ds": r.downstream, "translation": 0, "type": r.reach_type.value, "print": 0,
+        "length": r.length_km, "slope": r.slope_percent if r.slope_percent is not None else 0.0,
+        "npoints": 1 + len(r.additional_midpoints), "comment": 0,
+        "x": r.x, "y": r.y, "additional_midpoints": r.additional_midpoints,
     } for r in reaches]
-    return graphics.build(title=title, version="6.45" if explicit_reach_types else "002",
-                          preserve_aspect=True) + vector
+    return graphics.build(title=title, profile=profile, preserve_aspect=True,
+                          background_reference=background_reference) + vector
 
