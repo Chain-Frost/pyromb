@@ -1,4 +1,4 @@
-﻿# Bounded RORB GE 6.52 gauge and output-selection observations
+# Bounded RORB GE 6.52 gauge and output-selection observations
 
 The frozen writer was PyRomb [#30](https://github.com/Chain-Frost/pyromb/pull/30)
 at `bf5c4baea6b568240d0fd4c2a4a1d84d55cf2be3`, tree
@@ -40,7 +40,7 @@ Only editor operations were exercised.
 | --- | ---: | --- |
 | Three actual gauges | 5,513 | `b4683d8d59ded17d651f293bf12f8f6007464abb68cc86ee50e9d85e3baf59f3` |
 | Actual to design | 5,669 | `fcbec199879f7cd682c4da0fe798f050bbe8ebc1626cc635119740eafa267095` |
-| Mixed FI stations | 5,537 | `75fb5e04f92090bd6af80b169f720deee4092d1d2dfbfcaf30c51f01c003707` |
+| Mixed FI stations | 5,537 | `75fb5e04f92090bd6af80b169f720deeeb4092d1d2dfbfcaf30c51f01c003707` |
 | Raw source selection | 5,381 | `658d71b8d5730d3b7fe197f6deabb3f119515d1729d08e4aec3d5fb830eb3b67` |
 | Unprinted outlet | 5,093 | `d25d0eb112d7e4c66ac9cbe510542211b144f0935b40a8ecd0bf49e245b4bb31` |
 
