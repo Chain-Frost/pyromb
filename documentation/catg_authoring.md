@@ -7,6 +7,7 @@ check the physical bindings before exporting.
 - [Reach types and translation](catg-reaches.md)
 - [Gauges, diagnostics and subareas](catg_gauges_subareas.md)
 - [Drawing profiles and field limits](ge-format-contract.md)
+- [Storage and structures](storage_authoring.md)
 
 ## Example
 

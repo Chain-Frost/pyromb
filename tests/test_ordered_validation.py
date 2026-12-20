@@ -5,12 +5,14 @@ from decimal import Decimal as D
 import pytest
 
 from pyromb.models.rorb import OrderedControl, render_ordered_catg
+from pyromb.models.storage import CatgStorage, ParametricDischarge
 
 SOURCE = OrderedControl(1, D(1))
 ROUTE = OrderedControl(5, D(1))
 SAVE = OrderedControl(3)
 JOIN = OrderedControl(4)
 OUT = OrderedControl(7, physical_print="Outlet")
+STORAGE = CatgStorage("basin", "Reservoir", ParametricDischarge(D(1), D("0.8")))
 
 
 def render(*controls: OrderedControl, area: D = D(1)) -> str:
@@ -25,8 +27,8 @@ def test_source_area_must_be_positive_and_finite(area: D) -> None:
 
 
 @pytest.mark.parametrize("control", [
-    SAVE, ROUTE, OrderedControl(15, D(1)),
-    OrderedControl(2, D(1)), OrderedControl(12, D(1)),
+    SAVE, ROUTE, OrderedControl(15, D(1)), OrderedControl(6, storage=STORAGE),
+    OrderedControl(16, storage=STORAGE), OrderedControl(2, D(1)), OrderedControl(12, D(1)),
     OUT,
 ])
 def test_no_operation_on_absent_branch(control: OrderedControl) -> None:
