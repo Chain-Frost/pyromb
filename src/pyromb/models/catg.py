@@ -7,6 +7,7 @@ The schematic is display-only; this module does not infer hydraulics from XY.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from decimal import MAX_EMAX, MIN_EMIN, Context, Decimal, DecimalException, Inexact, localcontext
 from enum import StrEnum
@@ -17,18 +18,13 @@ from ..core.attributes.reach import ReachType
 from .catg_transfers import (
     CatgPrescribedAsset, CatgStoredHydrograph, CatgTransfer, CatgTransferBinding,
 )
+from .ge_format import CatgProfile, Point, background_record
+from .output_selection import graphical_print_flag, validate_station_name
 from .rorb import (
     ImperviousTableMode, OrderedCode, OrderedControl, OrderedNode, OrderedReach,
     native_slope_percent, render_ordered_catg, validate_translation_increments,
 )
 from .storage import CatgStorage
-
-
-class CatgProfile(StrEnum):
-    """Bounded native encodings, not numerical-engine acceptance claims."""
-
-    GE_002 = "002"
-    GE_645 = "6.45"
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +47,7 @@ class CatgNode:
     x: float | None = None
     y: float | None = None
     outlet: bool = False
+    terminal_excess: Literal[0, 7] = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +63,7 @@ class CatgReach:
     x: float | None = None
     y: float | None = None
     reach_type: ReachType = ReachType.NATURAL
+    additional_midpoints: tuple[Point, ...] = ()
 
 
 class CatgImperviousTable(StrEnum):
@@ -329,6 +327,7 @@ class CatgModel:
     # None preserves the historical defaults: 002 -> 1, 6.45 -> 0.
     reach_header: int | None = None
     impervious_table: CatgImperviousTable = CatgImperviousTable.PROFILE_DEFAULT
+    background_reference: str | None = None
 
     def __post_init__(self) -> None:
         """Snapshot element sequences so derived drafts do not share mutable lists."""
@@ -349,6 +348,7 @@ class CatgModel:
         units: CatgUnits | None = None,
         reach_header: int | None = None,
         impervious_table: CatgImperviousTable | None = None,
+        background_reference: str | None = None,
     ) -> CatgModel:
         """Return a new draft, preserving every unspecified field and identity."""
         return replace(
@@ -362,6 +362,7 @@ class CatgModel:
             units=self.units if units is None else units,
             reach_header=self.reach_header if reach_header is None else reach_header,
             impervious_table=self.impervious_table if impervious_table is None else impervious_table,
+            background_reference=self.background_reference if background_reference is None else background_reference,
         )
 
     def add_element(self, element: CatgElement) -> CatgModel:
@@ -478,6 +479,50 @@ class CatgModel:
         edited.preview()
         return edited
 
+    def convert_actual_stations_for_design(self, native_labels: Mapping[str, str]) -> CatgModel:
+        """Convert all actual stations in one validated, nonmutating CATG edit.
+
+        Every interior actual station becomes 7.2; a terminal actual station
+        becomes ordinary 7, not an unsupported terminal dummy station.
+        Require explicit native names keyed by stable output ID, with no
+        implicit labels or missing/extra stations. PAR/STM, adopted routing
+        parameters, losses and observed-flow data are not modified.
+        """
+        before = self.preview()
+        if not isinstance(native_labels, Mapping):
+            _fail("native_labels", "Expected explicit native names keyed by actual station output ID")
+        actual = {output.output_id: output for output in before.outputs if output.code == "7.1"}
+        if not actual:
+            _fail("native_labels", "No actual stations to convert")
+        for identifier in native_labels:
+            _identifier(identifier, "native_labels key")
+        if set(native_labels) != set(actual):
+            _fail("native_labels", "Provide exactly one native name for every actual station output ID")
+        replacements: dict[int, CatgOperation] = {}
+        for identifier, output in actual.items():
+            label = native_labels[identifier]
+            try:
+                validate_station_name(label)
+            except ValueError as exc:
+                _fail(f"native_labels[{identifier!r}]", str(exc))
+            index = output.control_ordinal - 1
+            operation = self.operations[index]
+            code: OrderedCode = 7 if index == len(self.operations) - 1 else "7.2"
+            replacements[index] = replace(operation, code=code, physical_print=label)
+        edited = self.derive(operations=tuple(
+            replacements.get(index, operation) for index, operation in enumerate(self.operations)
+        ))
+        after = edited.preview()
+        if (after.source_ordinals != before.source_ordinals or after.reach_ordinals != before.reach_ordinals
+                or after.node_ordinals != before.node_ordinals or after.interstation_areas != before.interstation_areas
+                or tuple((o.output_id, o.ordinal, o.control_ordinal, o.node_id, o.source_ids, o.reach_ids)
+                         for o in after.outputs) != tuple(
+                    (o.output_id, o.ordinal, o.control_ordinal, o.node_id, o.source_ids, o.reach_ids)
+                    for o in before.outputs
+                )):
+            _fail("native_labels", "Station conversion cannot change physical membership or native ordinals")
+        return edited
+
     def validate(self) -> tuple[CatgDiagnostic, ...]:
         """Return no diagnostics for a valid draft, or its first actionable failure."""
         try:
@@ -518,7 +563,11 @@ def _graph(
 ) -> tuple[dict[str, CatgNode], dict[str, CatgReach], dict[str, CatgSubarea],
            dict[str, CatgReach | _StorageEdge], str]:
     if not isinstance(model.profile, CatgProfile):
-        _fail("profile", f"Unsupported native profile {model.profile!r}; use GE_002 or GE_645", unsupported=True)
+        _fail("profile", f"Unsupported native profile {model.profile!r}; use CatgProfile", unsupported=True)
+    try:
+        background_record(model.profile, model.background_reference)
+    except ValueError as exc:
+        _fail("background_reference", str(exc), unsupported=True)
     if model.units != CatgUnits():
         _fail("units", "Use km, km2, m/m, impervious fraction and calculation increments; convert other units explicitly")
     if not isinstance(model.impervious_table, CatgImperviousTable):
@@ -533,11 +582,15 @@ def _graph(
     if set(nodes) & set(reaches):
         _fail("graph", "Node and reach IDs must be globally unique")
     for node in nodes.values():
-        _xy(node.x, node.y, f"node {node.identifier!r}", required=model.profile is CatgProfile.GE_645)
+        _xy(node.x, node.y, f"node {node.identifier!r}", required=model.profile is not CatgProfile.GE_002)
         _label(node.display_name, f"node {node.identifier!r} display_name",
                required=model.profile is CatgProfile.GE_645)
         if type(node.outlet) is not bool:
             _fail(f"node {node.identifier!r}", "Outlet flag must be boolean")
+        if type(node.terminal_excess) is not int or node.terminal_excess not in (0, 7):
+            _fail(f"node {node.identifier!r}", "Terminal excess must be explicit 0 or 7")
+        if node.terminal_excess and (not node.outlet or model.profile is not CatgProfile.GE_652_TF):
+            _fail(f"node {node.identifier!r}", "Terminal excess 7 requires the GE 6.52 T F physical outlet", unsupported=True)
     outlets = [node.identifier for node in nodes.values() if node.outlet]
     if len(outlets) != 1:
         _fail("graph", "Expected exactly one outlet node")
@@ -555,10 +608,20 @@ def _graph(
     adjacency: dict[str, list[CatgReach | _StorageEdge]] = {}
     for reach in reaches.values():
         location = f"reach {reach.identifier!r}"
-        _label(reach.display_name, location, required=model.profile is CatgProfile.GE_645)
+        _label(reach.display_name, location, required=model.profile in (CatgProfile.GE_645, CatgProfile.GE_652_TF))
         _identifier(reach.upstream, f"{location}.upstream")
         _identifier(reach.downstream, f"{location}.downstream")
-        _xy(reach.x, reach.y, location, required=model.profile is CatgProfile.GE_645)
+        _xy(reach.x, reach.y, location, required=model.profile is not CatgProfile.GE_002)
+        if not isinstance(reach.additional_midpoints, tuple):
+            _fail(location, "Additional midpoints must be an immutable tuple of coordinate pairs")
+        if reach.additional_midpoints and model.profile is CatgProfile.GE_002:
+            _fail(location, "Headless GE 002 cannot encode additional drawing midpoints", unsupported=True)
+        if len(reach.additional_midpoints) + 1 > model.profile.max_midpoints:
+            _fail(location, f"{model.profile.value} midpoint count exceeds evidenced limit", unsupported=True)
+        for point in reach.additional_midpoints:
+            if not isinstance(point, tuple) or len(point) != 2:
+                _fail(location, "Additional midpoint must be a coordinate pair")
+            _xy(*point, location, required=True)
         _number(reach.length_km, f"{location}.length_km", positive=True)
         _number(reach.slope_m_per_m, f"{location}.slope_m_per_m")
         if not isinstance(reach.reach_type, ReachType):
@@ -655,8 +718,8 @@ def _graph(
             _fail(location, "Area provenance requires a recognised origin and a nonempty geometry reference")
         if type(area.raw_excess) is not bool:
             _fail(location, "Raw excess selection must be boolean")
-        if area.raw_excess:
-            _fail(location, "Raw rainfall-excess CSV selection requires an annotated GE 6.52 profile (#16)",
+        if area.raw_excess and model.profile is not CatgProfile.GE_652_TF:
+            _fail(location, "Raw rainfall-excess CSV selection requires an annotated GE 6.52 T F profile (#16)",
                   unsupported=True)
         if model.impervious_table is CatgImperviousTable.NONE and area.impervious_fraction != 0:
             _fail(location, "Zero impervious table flag cannot discard nonzero per-source fractions")
@@ -727,8 +790,11 @@ def _diversion_recovery(model: CatgModel) -> int | None:
 
 def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
     nodes, reaches, areas, outgoing, outlet = _graph(model)
-    modern = model.profile is CatgProfile.GE_645
-    mode = (0 if modern else 1) if model.reach_header is None else model.reach_header
+    modern = model.profile is not CatgProfile.GE_002
+    annotated = model.profile.requires_annotated_controls
+    mode = (0 if model.profile is CatgProfile.GE_645 else 1) if model.reach_header is None else model.reach_header
+    if annotated and mode != 1:
+        _fail("reach_header", "Annotated profiles require implicit natural reach mode 1", unsupported=True)
     if type(mode) is not int or mode not in (0, 1, 2, 3, 4):
         _fail("reach_header", "Use 0 (mixed) or a homogeneous reach type 1–4")
     if mode and any(reach.reach_type.value != mode for reach in reaches.values()):
@@ -893,7 +959,7 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
             elif current != operation.node_id:
                 _fail(location, f"Code {code} must route from the running node {current!r}")
             if code in (1, 2, 11, 12):
-                if code == 2 and mode == 1 and modern:
+                if code == 2 and mode == 1 and modern and not annotated:
                     _fail(location, "Code 2 needs a characterised reach header", unsupported=True)
                 area = areas.get(operation.subarea_id or "")
                 if area is None or area.identifier in seen_sources or area.node_id != operation.node_id:
@@ -984,7 +1050,7 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                     output_labels.add(operation.physical_print)
                 outputs.append(CatgOutput(
                     len(outputs) + 1, ordinal, operation.node_id, operation.physical_print,
-                    70 if modern else None, identifier, code,
+                    graphical_print_flag(code) if modern else None, identifier, code,
                     tuple(a.identifier for a in ordered_sources if a.identifier in running_sources),
                     tuple(r.identifier for r in ordered_reaches if r.identifier in running_reaches),
                 ))
@@ -1031,9 +1097,13 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
         # follow their routed upstream positions, with the outlet last.
         source_by_node = {area.node_id: area for area in ordered_sources}
         print_nodes = {output.node_id for output in outputs}
+        print_labels = {output.node_id: output.physical_label for output in outputs}
+        print_flags = {output.node_id: output.graphical_flag for output in outputs}
         if len(print_nodes) != len(outputs):
             _fail("operations", "GE 6.45 supports at most one ordinary print per graphical node", unsupported=True)
-        if len(outputs) > 1 and any(
+        if annotated and any(output.node_id in source_by_node for output in outputs):
+            _fail("operations", "Annotated ordinary prints require non-source nodes", unsupported=True)
+        if not annotated and len(outputs) > 1 and any(
             output.node_id in source_by_node or output.physical_label != nodes[output.node_id].display_name
             for output in outputs
         ):
@@ -1051,7 +1121,10 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                 node_id in source_by_node, node_id == outlet,
                 source_by_node[node_id].area_km2 if node_id in source_by_node else Decimal(0),
                 source_by_node[node_id].impervious_fraction if node_id in source_by_node else Decimal(0),
-                70 if node_id in print_nodes else 0,
+                print_flags.get(node_id, 0),
+                physical_print_label=print_labels.get(node_id) if annotated else None,
+                raw_excess=source_by_node[node_id].raw_excess if node_id in source_by_node else False,
+                terminal_excess=nodes[node_id].terminal_excess,
             )
             for node_id in node_ids
         )
@@ -1059,29 +1132,9 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
         reach_records = tuple(
             OrderedReach(i, reach.display_name, numbers[reach.upstream], numbers[reach.downstream],
                          cast(float, reach.x), cast(float, reach.y), reach.length_km,
-                         control.reach_type, control.slope_percent)
+                         control.reach_type, control.slope_percent, reach.additional_midpoints)
             for i, (reach, control) in enumerate(zip(ordered_reaches, route_controls, strict=True), 1)
         )
-        # Transitional guards for the existing fixed-width writer; #16 owns
-        # moving these to the common checked graphical formatting path.
-        for record in node_records:
-            if record.area_km2.adjusted() > 25 or len(format(record.area_km2, ".6f")) > 33:
-                _fail(f"node {record.identifier}", "Area exceeds native graphical field width", unsupported=True)
-        for reach_record in reach_records:
-            if reach_record.length_km.adjusted() > 10 or len(format(reach_record.length_km, ".3f")) > 15:
-                _fail(f"reach {reach_record.identifier}", "Length exceeds native graphical field width",
-                      unsupported=True)
-        xs = [node.x for node in node_records]
-        ys = [node.y for node in node_records]
-        extent = max(max(xs) - min(xs), max(ys) - min(ys))
-        if not math.isfinite(extent) or extent <= 0:
-            _fail("drawing", "GE 6.45 requires a finite nondegenerate schematic extent")
-        for record in (*node_records, *reach_records):
-            for value, origin in ((record.x, min(xs)), (record.y, min(ys))):
-                normalized = (value - origin) / extent * 90.0 + 2.5
-                if not math.isfinite(normalized) or len(format(normalized, ".3f")) > 15:
-                    _fail("drawing", "Normalized schematic coordinate exceeds native field width",
-                          unsupported=True)
     table: ImperviousTableMode = (
         "per-source" if model.impervious_table is CatgImperviousTable.PER_SOURCE
         or (model.impervious_table is CatgImperviousTable.PROFILE_DEFAULT and modern and mode == 0) else "none"
@@ -1103,9 +1156,10 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                 model.title, preview.controls,
                 tuple(area.area_km2 for area in preview.sources),
                 tuple(area.impervious_fraction for area in preview.sources),
-                explicit_reach_types=modern, nodes=preview.nodes, reaches=preview.reaches,
-                reach_header=model.reach_header,
-                impervious_table=preview.impervious_table,
+                explicit_reach_types=modern and not annotated, nodes=preview.nodes, reaches=preview.reaches,
+                reach_header=mode,
+                impervious_table=preview.impervious_table, profile=model.profile,
+                background_reference=model.background_reference,
             )
     except (ValueError, DecimalException, OverflowError) as exc:
         raise CatgValidationError(CatgDiagnostic("unsupported", "native encoding", str(exc))) from exc

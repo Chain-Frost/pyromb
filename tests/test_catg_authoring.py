@@ -426,3 +426,104 @@ def test_mixed_fi_graphical_witness() -> None:
     assert [n.print_flag for n in preview.nodes] == [0, 0, 0, 70, 70]
     assert [output.output_id for output in preview.outputs] == ["mid-flow", "out-flow"]
     assert model.derive(subareas=model.subareas[::-1]).render() == model.render()
+
+
+def test_batch_actual_station_conversion_preserves_pending_branches_and_terminal() -> None:
+    model = branched().derive(
+        profile=CatgProfile.GE_002,
+        subareas=tuple(replace(a, impervious_fraction=D(0)) for a in branched().subareas),
+    ).add_element(CatgSubarea("local", "join", D("0.5"), D(0)))
+    model = model.derive(operations=(
+        *model.operations[:3], CatgOperation("7.1", "join", output_id="east-station"),
+        model.operations[3], CatgOperation(2, "join", "trunk", "local"),
+        CatgOperation("7.1", "outlet", output_id="terminal"),
+    ))
+    before = model.preview()
+    original = model.render()
+    edited = model.convert_actual_stations_for_design({"terminal": "Final Outlet", "east-station": "East Gauge"})
+    after = edited.preview()
+    assert model.render() == original
+    assert [o.code for o in before.outputs] == ["7.1", "7.1"]
+    assert [o.code for o in after.outputs] == ["7.2", 7]
+    assert [o.physical_label for o in after.outputs] == ["East Gauge", "Final Outlet"]
+    assert after.interstation_areas == before.interstation_areas
+    assert after.source_ordinals == before.source_ordinals
+    assert after.reach_ordinals == before.reach_ordinals
+    assert [o.output_id for o in after.outputs] == ["east-station", "terminal"]
+    assert "\n7.2\nEast Gauge\n4\n2," in edited.render()
+    assert "\n7\nFinal Outlet\n0\n" in edited.render()
+    for names in ({}, {"east-station": "East Gauge"}, {"east-station": "East Gauge", "terminal": "Final Outlet", "extra": "X"}):
+        with pytest.raises(CatgValidationError, match="exactly one native name"):
+            model.convert_actual_stations_for_design(names)
+    for label in ("", "123", "C reserved", "A,B", "X" * 29, "  Outlet", "é"):
+        with pytest.raises(CatgValidationError, match="Station name"):
+            model.convert_actual_stations_for_design({"east-station": "East Gauge", "terminal": label})
+    with pytest.raises(CatgValidationError, match="Duplicate native print label"):
+        model.convert_actual_stations_for_design({"east-station": "Same", "terminal": "Same"})
+    with pytest.raises(CatgValidationError, match="No actual stations"):
+        edited.convert_actual_stations_for_design({})
+
+
+@pytest.mark.parametrize(("code", "expected"), [(None, 0), (7, 70), ("7.1", 71), ("7.2", 72)])
+def test_native_graphical_output_flags_are_not_diagnostic_controls(code, expected) -> None:
+    from pyromb.models.output_selection import graphical_output_fields, graphical_print_flag
+
+    assert graphical_print_flag(code) == expected
+    assert graphical_output_fields(code, source=False, outlet=False).print_flag == expected
+
+
+@pytest.mark.parametrize("code", [7.1, 7.2, "7", 11, 12, 14, 15, 16, 18, 19, True])
+def test_invalid_native_graphical_print_code(code) -> None:
+    from pyromb.models.output_selection import graphical_print_flag
+
+    with pytest.raises(ValueError, match="not an ordinary or station print"):
+        graphical_print_flag(code)
+
+
+def test_graphical_raw_excess_and_unprinted_terminal_fields() -> None:
+    from pyromb.models.output_selection import GraphicalOutputFields, graphical_output_fields
+
+    assert graphical_output_fields(None, source=True, outlet=False, raw_excess=True) == GraphicalOutputFields(0, 1)
+    assert graphical_output_fields(None, source=False, outlet=True, terminal_excess=7) == GraphicalOutputFields(0, 7)
+    assert graphical_output_fields(7, source=False, outlet=True, terminal_excess=7) == GraphicalOutputFields(70, 7)
+    assert graphical_output_fields(7, source=False, outlet=True) == GraphicalOutputFields(70, 0)
+    assert graphical_output_fields(None, source=False, outlet=True) == GraphicalOutputFields(0, 0)
+    with pytest.raises(ValueError, match="requires a source"):
+        graphical_output_fields(None, source=False, outlet=False, raw_excess=True)
+    with pytest.raises(ValueError, match="requires the physical outlet"):
+        graphical_output_fields(None, source=False, outlet=False, terminal_excess=7)
+    with pytest.raises(ValueError, match="non-source"):
+        graphical_output_fields(7, source=True, outlet=False, raw_excess=True)
+    with pytest.raises(ValueError, match="Terminal dummy"):
+        graphical_output_fields("7.2", source=False, outlet=True)
+
+
+def test_gauge_editor_seeds_are_deterministic_and_exclusive(tmp_path: Path) -> None:
+    import hashlib
+    import json
+    import runpy
+
+    module = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/export_gauge_witnesses.py"))
+    exporter = module["export_editor_seeds"]
+    first = exporter(tmp_path / "first")
+    second = exporter(tmp_path / "second")
+    assert first.read_bytes() == second.read_bytes()
+    manifest = json.loads(first.read_text(encoding="utf-8"))
+    assert manifest["native_execution"] == "not_run"
+    assert len(manifest["seeds"]) == 3
+    assert len(manifest["cases"]) == 5
+    for seed in manifest["seeds"]:
+        data = (first.parent / seed["file"]).read_bytes()
+        assert data == (second.parent / seed["file"]).read_bytes()
+        assert hashlib.sha256(data).hexdigest() == seed["sha256"]
+        assert [s["id"] for s in seed["sources"]] == ["alpha", "beta", "gamma", "delta"]
+        assert [s["area_km2"] for s in seed["sources"]] == ["3", "5", "7", "11"]
+    pervious, mixed, raw = manifest["seeds"]
+    assert [s["fi"] for s in mixed["sources"]] == ["0", "0.25", "0.1", "0"]
+    assert [o["output_id"] for o in pervious["outputs"]] == ["upper-gauge", "lower-gauge", "outlet"]
+    assert pervious["outputs"][1]["source_ids"] == ["beta", "gamma"]
+    assert [o["output_id"] for o in raw["outputs"]] == ["upper-gauge", "outlet"]
+    before = first.read_bytes()
+    with pytest.raises(FileExistsError):
+        exporter(first.parent)
+    assert first.read_bytes() == before
