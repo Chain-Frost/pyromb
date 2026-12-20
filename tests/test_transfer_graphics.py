@@ -8,10 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from pyromb import CatgPrescribedAsset, CatgTransfer, CatgTransferFormula, CatgTransferTable
+from pyromb import (
+    CatgModel, CatgNode, CatgOperation, CatgPrescribedAsset, CatgReach, CatgSubarea,
+    CatgTransfer, CatgTransferDrawing, CatgTransferFormula, CatgTransferTable, CatgValidationError,
+)
 from pyromb.models.catg_transfers import CatgTransferBinding
 from pyromb.models.ge_format import CatgProfile, graphical_transfer_section
-from pyromb.models.transfer_graphics import CatgTransferDrawing, transfer_graphic_fields
+from pyromb.models.transfer_graphics import transfer_graphic_fields
 
 # Actual external-series identity from the public evidence receipt; no claim
 # that the editor bound or executed this asset. Location label is not STM label.
@@ -136,3 +139,71 @@ def test_native_witness_fields_and_hashes(filename, sha, pairs):
         (code, item.transfer.flag, item.transfer.reach_count, item.transfer.direction, 0)
         for item, _, code in ordered
     ]
+
+
+def graphical_case(case: str) -> CatgModel:
+    """Build a single-source three-reach chain with independent drawing order."""
+    nodes = tuple(CatgNode(name, name, x, y, outlet=name == "O")
+                  for name, x, y in (("A", 0., 0.), ("J1", 5., 4.), ("J2", 10., 2.), ("O", 17., 8.)))
+    reaches = tuple(CatgReach(f"r{i}", f"R{i}", a.identifier, b.identifier, D(length), D(0),
+                              float(i * 5 - 2), float(i * 2))
+                    for i, (a, b, length) in enumerate(zip(nodes[:-1], nodes[1:], ("1.25", "2.5", "4.75"), strict=True), 1))
+    ops = {
+        "point-in": (CatgOperation(19, "J1", transfer=point(1).transfer),),
+        "distributed": (CatgOperation(19, "J1", transfer=point(1).transfer),
+                        CatgOperation(19, "J1", transfer=lateral(0).transfer)),
+        "reversed": (CatgOperation(9, "J1", transfer=lateral(1).transfer),
+                     CatgOperation(19, "J1", transfer=point(0).transfer)),
+    }[case]
+    return CatgModel(
+        "Transfers", CatgProfile.GE_652_TF, nodes, reaches, (CatgSubarea("source", "A", D(2), D(0)),),
+        (CatgOperation(1, "A", "r1", "source"), *ops, CatgOperation(5, "J1", "r2"),
+         CatgOperation(5, "J2", "r3"), CatgOperation(7, "O", physical_print="Outlet")),
+        transfer_drawings=(POINT,) if case == "point-in" else (LATERAL, POINT),
+    )
+
+
+@pytest.mark.parametrize("case", ["point-in", "distributed", "reversed"])
+def test_render_transfer(case: str, tmp_path: Path) -> None:
+    model = graphical_case(case)
+    data = model.render().encode("ascii")
+    assert model.export(tmp_path / "case.catg").read_bytes() == data
+    assert model.derive(transfer_drawings=model.transfer_drawings[::-1]).render() == data.decode("ascii")
+    count = 1 if case == "point-in" else 2
+    assert f"C #INFLOW/OUTFLOW\nC      {count}\nC      1 Point".encode("ascii") in data
+    # External points are outside the network extent. Scale them in the same frame.
+    section = data.split(b"C #INFLOW/OUTFLOW\n")[1].splitlines()
+    assert max(float(x) for x in section[2].split()[1:]) == 92.5
+    assert next(b.transfer.definition for b in model.preview().transfers if b.transfer.flag == 0) == ASSET
+
+
+@pytest.mark.parametrize("drawings", [
+    (), (POINT,), (POINT, POINT), (POINT, replace(LATERAL, transfer_id="unused")),
+    (LATERAL, replace(POINT, graphical_ordinal=2)),
+    (replace(POINT, graphical_ordinal=2), replace(LATERAL, graphical_ordinal=1)),
+])
+def test_transfer_drawing_identity_refusal(drawings: tuple[CatgTransferDrawing, ...]) -> None:
+    with pytest.raises(CatgValidationError, match="drawing per transfer ID|transfer order"):
+        graphical_case("distributed").derive(transfer_drawings=drawings).render()
+
+
+def test_graphical_transfer_rejects_unsupported_edits(tmp_path: Path) -> None:
+    base = graphical_case("distributed")
+    point_op, lateral_op = base.operations[1:3]
+    assert lateral_op.transfer is not None
+    for change in (
+        replace(lateral_op, node_id="J2"),
+        replace(lateral_op, code=9),
+        replace(lateral_op, transfer=replace(lateral_op.transfer, reach_ids=("r3", "r2"))),
+        replace(lateral_op, transfer=replace(lateral_op.transfer, definition=replace(FORMULA, c=D("0.3751")))),
+    ):
+        invalid = base.derive(operations=(base.operations[0], point_op, change, *base.operations[3:]))
+        with pytest.raises(CatgValidationError):
+            invalid.export(tmp_path / "refused.catg")
+        assert not (tmp_path / "refused.catg").exists()
+    with pytest.raises(CatgValidationError, match="serial natural reaches"):
+        base.derive(subareas=(replace(base.subareas[0], raw_excess=True),)).render()
+    with pytest.raises(CatgValidationError, match="GE 6.52"):
+        base.derive(profile=CatgProfile.GE_645).render()
+    with pytest.raises(CatgValidationError, match="matching transfer"):
+        base.derive(operations=(base.operations[0], *base.operations[3:])).render()
