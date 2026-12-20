@@ -1,0 +1,66 @@
+name: CATG foundation checks
+
+on:
+  pull_request:
+    branches: [integration/romb1-catg]
+
+permissions:
+  contents: read
+
+jobs:
+  pure-python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Build and source checks without native GIS
+        run: |
+          python -m pip install build pytest
+          python -m pip install .
+          git rev-parse HEAD
+          python -m compileall -q src
+          PYTHONPATH=src python -m pytest -q tests/test_ordered_rorb.py tests/test_catg_authoring.py tests/test_topology_preflight.py tests/test_model_validation.py
+          python -m build
+          sha256sum dist/*
+          python -m pip install --force-reinstall --no-deps dist/*.whl
+      - name: Verify installed wheel outside checkout
+        run: |
+          python -m pip check
+          root="$PWD"
+          cd "$(mktemp -d)"
+          python -c "import importlib.util, pyromb; print(pyromb.__file__); assert importlib.util.find_spec('osgeo') is None; assert importlib.util.find_spec('qgis') is None; assert importlib.util.find_spec('pyrorb') is None"
+          python -m pytest -q "$root/tests/test_ordered_rorb.py" "$root/tests/test_catg_authoring.py" "$root/tests/test_topology_preflight.py" "$root/tests/test_model_validation.py"
+      - uses: actions/checkout@v4
+        with:
+          ref: ecd5caa45e5c9204233d9a793e4cae9656bbe778
+          path: baseline
+          persist-credentials: false
+      - name: Legacy RORB and URBS byte parity
+        run: |
+          root="$PWD"
+          PYTHONPATH="$root/baseline/src" python tests/legacy_writer_probe.py > "${RUNNER_TEMP}/baseline.json"
+          PYTHONPATH="$root/src" python tests/legacy_writer_probe.py > "${RUNNER_TEMP}/source.json"
+          cd "$(mktemp -d)"
+          python "$root/tests/legacy_writer_probe.py" > "${RUNNER_TEMP}/wheel.json"
+          cmp "${RUNNER_TEMP}/baseline.json" "${RUNNER_TEMP}/source.json"
+          cmp "${RUNNER_TEMP}/baseline.json" "${RUNNER_TEMP}/wheel.json"
+          cat "${RUNNER_TEMP}/baseline.json"
+      - uses: actions/checkout@v4
+        with:
+          repository: Chain-Frost/pyrorb
+          ref: 32f97b36962e9e739c6bbe3f1013079b7d8448da
+          path: consumer
+          persist-credentials: false
+      - name: Current PyRORB compatibility (acceptance only, no repin)
+        run: |
+          git -C consumer rev-parse HEAD
+          cat consumer/requirements-catg.txt
+          python -m pip install ./consumer
+          root="$PWD"
+          cd "$(mktemp -d)"
+          python -m pytest -q "$root/tests/test_catg_consumer.py" "$root/consumer/tests/test_rorb_ge_authoring.py"
