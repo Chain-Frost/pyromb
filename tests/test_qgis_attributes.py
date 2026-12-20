@@ -1,6 +1,6 @@
 """Exercise real QgsFeature values through the pinned upstream QVectorLayer.
 
-Set PYROMB_QGIS_ADAPTER to the unchanged upstream adapter file (see PR #4 note).
+Set PYROMB_QGIS_ADAPTER to the QGIS plugin's original QVectorLayer file.
 The same cases also run through an OGR shapefile, including field coercion/nulls.
 """
 
@@ -42,12 +42,15 @@ def layer_factory(request, tmp_path):
         # Both adapters read the very same shapefile storage representations.
         path = tmp_path / f"layer-{len(list(tmp_path.glob('*.shp')))}.shp"
         dataset = ogr.GetDriverByName("ESRI Shapefile").CreateDataSource(str(path))
-        layer = dataset.CreateLayer("layer", geom_type=ogr.wkbUnknown)
+        layer = dataset.CreateLayer(
+            "layer", geom_type=ogr.wkbPoint if geometry is None else ogr.wkbUnknown
+        )
         for name, kind in fields:
             layer.CreateField(ogr.FieldDefn(name, getattr(ogr, kind)))
         for values in records:
             feature = ogr.Feature(layer.GetLayerDefn())
-            feature.SetGeometry(ogr.CreateGeometryFromWkt(geometry))
+            if geometry is not None:
+                feature.SetGeometry(ogr.CreateGeometryFromWkt(geometry))
             for name, value in values.items():
                 if value is not None:
                     feature.SetField(name, value)
@@ -145,3 +148,99 @@ def test_qgis_public_output(qgis_adapter, model, expected):
     catchment.connect()
     output = Traveller(catchment).getVector(model())
     assert hashlib.sha256(output.encode()).hexdigest() == expected
+
+
+def test_adapter_coordinates_do_not_identify_source_type_or_crs(qgis_adapter):
+    core, adapter = qgis_adapter
+    ring = "(0 0,10 0,10 10,0 10,0 0)"
+    sources = []
+    for kind, crs, wkt in [
+        ("Polygon", "EPSG:28350", f"POLYGON ({ring})"),
+        ("LineString", "EPSG:28350", f"LINESTRING {ring}"),
+        ("Polygon", "EPSG:4326", f"POLYGON ({ring})"),
+    ]:
+        source = core.QgsVectorLayer(f"{kind}?crs={crs}", "source", "memory")
+        feature = core.QgsFeature()
+        feature.setGeometry(core.QgsGeometry.fromWkt(wkt))
+        assert source.dataProvider().addFeatures([feature])[0]
+        sources.append(source)
+    coordinates = [adapter(source).geometry(0) for source in sources]
+    assert coordinates[0] == coordinates[1] == coordinates[2]
+    assert sources[0].wkbType() != sources[1].wkbType()
+    assert sources[0].crs() != sources[2].crs()
+
+
+@pytest.mark.parametrize("kind,wkt,area", [
+    ("Polygon", "POLYGON ((0 0,10 0,10 10,0 10,0 0),(2 2,2 8,8 8,8 2,2 2))", 64),
+    ("MultiPolygon", "MULTIPOLYGON (((0 0,10 0,10 10,0 10,0 0)),((20 0,30 0,30 10,20 10,20 0)))", 200),
+])
+def test_flattened_hole_and_multipart_examples_are_rejected(qgis_adapter, kind, wkt, area):
+    from pyromb.math import geometry
+
+    core, adapter = qgis_adapter
+    source = core.QgsVectorLayer(f"{kind}?crs=EPSG:28350", "source", "memory")
+    feature = core.QgsFeature()
+    feature.setGeometry(core.QgsGeometry.fromWkt(wkt))
+    assert feature.geometry().area() == area
+    assert source.dataProvider().addFeatures([feature])[0]
+    # Additional flattened rings/parts must not produce an incorrect basin area.
+    with pytest.raises(ValueError, match=r"rings.*holes.*QGIS"):
+        geometry.ogr_polygon(adapter(source).geometry(0))
+
+
+@pytest.mark.parametrize(
+    "kind,wkt,fields,attributes,missing",
+    [
+        ("Reach", "LINESTRING (0 0,10 0)", [("id", "OFTString"), ("t", "OFTReal")],
+         {"id": "R1", "t": 1}, "s"),
+        ("Confluence", "POINT (10 0)", [("id", "OFTString")],
+         {"id": "OUT"}, "out"),
+        ("Centroid", "POINT (5 5)", [("id", "OFTString")],
+         {"id": "B1"}, "fi"),
+    ],
+)
+def test_missing_field_names_category_and_feature(
+    layer_factory, kind, wkt, fields, attributes, missing
+):
+    layer = layer_factory(wkt, fields, [attributes])
+    with pytest.raises(
+        ValueError, match=rf"{kind} feature 0.*missing required field '{missing}'"
+    ):
+        if kind == "Reach":
+            Builder().reach(layer)
+        elif kind == "Confluence":
+            Builder().confluence(layer)
+        else:
+            polygon = layer_factory("POLYGON ((0 0,10 0,10 10,0 10,0 0))", [], [{}])
+            Builder().basin(layer, polygon)
+
+
+def test_qgis_geometryless_confluence_is_actionable(qgis_adapter):
+    """Upstream issue #21: a real QgsFeature with no geometry is reported."""
+    core, adapter = qgis_adapter
+    source = core.QgsVectorLayer(
+        "Point?crs=EPSG:28350&field=id:string&field=out:integer",
+        "confluences", "memory",
+    )
+    assert source.isValid()
+    feature = core.QgsFeature(source.fields())
+    feature.setAttributes(["OUT", 1])
+    assert source.dataProvider().addFeatures([feature])[0]
+    assert not next(source.getFeatures()).hasGeometry()
+
+    with pytest.raises(
+        ValueError, match="Confluence feature 0 has no geometry.*QGIS"
+    ):
+        Builder().confluence(adapter(source))
+
+
+def test_ogr_geometryless_confluence_is_actionable(layer_factory):
+    """The standalone OGR adapter must handle a null feature geometry too."""
+    layer = layer_factory(
+        None, [("id", "OFTString"), ("out", "OFTInteger")],
+        [{"id": "OUT", "out": 1}],
+    )
+    with pytest.raises(
+        ValueError, match="Confluence feature 0 has no geometry.*QGIS"
+    ):
+        Builder().confluence(layer)

@@ -1,4 +1,4 @@
-"""Model-field, identifier, and outlet validations forward-ported from PR #2."""
+"""Validate model fields, globally unique identifiers and outlet selection."""
 
 from __future__ import annotations
 
@@ -14,16 +14,16 @@ from pyromb.core.attributes.reach import Reach
 
 
 class MemoryLayer(VectorLayer):
-    def __init__(self, features):
+    def __init__(self, features: list[tuple[list[tuple[float, float]], dict[str, object]]]) -> None:
         self.features = features
 
-    def geometry(self, i):
+    def geometry(self, i: int) -> list[tuple[float, float]]:
         return self.features[i][0]
 
-    def record(self, i):
+    def record(self, i: int) -> dict[str, object]:
         return self.features[i][1]
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.features)
 
 
@@ -135,3 +135,33 @@ def test_invalid_impervious_fraction_rejected(bad_fraction):
     )])
     with pytest.raises(ValueError, match="fi"):
         Builder().basin(centroid, basin)
+
+
+class QgisNullValue:
+    """Stand-in for a null QVariant returned by QGIS 3 feature attributes."""
+
+    def isNull(self) -> bool:
+        return True
+
+
+@pytest.mark.parametrize("field", ["id", "t", "s"])
+def test_qgis3_null_variant_rejected_as_missing_reach_attribute(field):
+    with pytest.raises(ValueError, match=rf"Reach feature 0.*empty required field '{field}'"):
+        Builder().reach(reaches(**{field: QgisNullValue()}))
+
+
+def test_qgis3_null_variant_rejected_as_missing_outlet_flag():
+    with pytest.raises(ValueError, match=r"Confluence feature 0.*empty required field 'out'"):
+        Builder().confluence(confluences(QgisNullValue()))
+
+
+def test_qgis3_null_variant_rejected_as_missing_centroid_attribute():
+    pytest.importorskip("osgeo.ogr")
+    polygon = MemoryLayer([(
+        [(0, 0), (10, 0), (10, 10), (0, 10), (0, 0)], {}
+    )])
+    centroid = MemoryLayer([(
+        [(5, 5)], {"id": "B1", "fi": QgisNullValue()}
+    )])
+    with pytest.raises(ValueError, match=r"Centroid feature 0.*empty required field 'fi'"):
+        Builder().basin(centroid, polygon)
