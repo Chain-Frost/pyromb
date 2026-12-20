@@ -92,9 +92,9 @@ def witness_models() -> dict[str, CatgModel]:
     return models
 
 
-def export_witnesses(destination: Path) -> Path:
+def export_witnesses(destination: Path, *, graphical: bool = False) -> Path:
     """Write deterministic CATGs and identity/hash manifest; never overwrite."""
-    models = witness_models()
+    models = graphical_models() if graphical else witness_models()
     previews = {name: model.preview() for name, model in models.items()}
     destination.mkdir(parents=True, exist_ok=True)
     manifest = destination / "manifest.json"
@@ -117,7 +117,8 @@ def export_witnesses(destination: Path) -> Path:
             ],
         })
     with manifest.open("x", encoding="utf-8", newline="\n") as stream:
-        json.dump({"profile": "RORB_GE 002", "native_execution": "not_run", "witnesses": entries},
+        json.dump({"profile": "RORB_GE 6.52 T F" if graphical else "RORB_GE 002",
+                   "native_execution": "not_run", "witnesses": entries},
                   stream, indent=2, sort_keys=True)
         stream.write("\n")
     return manifest
@@ -201,6 +202,27 @@ def _editor_seed(target: CatgModel, *, title: str) -> CatgModel:
         operations.append(CatgOperation(5, upstream, reach_id=identifier))
     return target.derive(title=title, profile=CatgProfile.GE_645, nodes=nodes,
                          reaches=tuple(reaches), operations=tuple(operations))
+
+
+def graphical_models() -> dict[str, CatgModel]:
+    """Place the fixed-storage controls directly on the editor witness geometry."""
+    models: dict[str, CatgModel] = {}
+    for case, target in _editor_cases().items():
+        seed = _editor_seed(target, title=target.title)
+        operations = target.operations
+        if case == "tabulated_hs_formula":
+            # The original requested label was too long. Explicitly select
+            # the observed 20-character editor spelling for this witness.
+            op = operations[1]
+            if op.storage is None:
+                raise ValueError("Missing tabulated storage")
+            operations = (operations[0], replace(op, storage=replace(op.storage, name="Table power elevatio")),
+                          *operations[2:])
+        models[case] = target.derive(
+            profile=CatgProfile.GE_652_TF, nodes=seed.nodes, operations=operations,
+            reaches=seed.reaches[:len(target.reaches)],
+        )
+    return models
 
 
 def export_editor_seeds(destination: Path) -> Path:
@@ -306,9 +328,12 @@ def main() -> None:
     """Generate the selected witness set in a non-clobbering directory."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
-    parser.add_argument("--editor-seeds", action="store_true", help="Export editing-only geometry and target specifications")
+    kind = parser.add_mutually_exclusive_group()
+    kind.add_argument("--graphical", action="store_true", help="Export the directed GE 6.52 storage witnesses")
+    kind.add_argument("--editor-seeds", action="store_true", help="Export geometry and target specifications")
     args = parser.parse_args()
-    print(export_editor_seeds(args.destination) if args.editor_seeds else export_witnesses(args.destination))
+    print(export_editor_seeds(args.destination) if args.editor_seeds
+          else export_witnesses(args.destination, graphical=args.graphical))
 
 
 if __name__ == "__main__":

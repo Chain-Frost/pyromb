@@ -904,8 +904,9 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
             storage = operation.storage
             if not isinstance(storage, CatgStorage):
                 _fail(location, "Code 6/16 requires typed CatgStorage operands")
-            if model.profile is not CatgProfile.GE_002:
-                _fail(location, "Nonempty graphical storage requires the evidenced shared profile and edge contract",
+            if modern and (model.profile is not CatgProfile.GE_652_TF
+                           or operation.storage_outlet_id is None or operation.label):
+                _fail(location, "Nonempty graphical storage requires GE 6.52 T F and a directed storage edge",
                       unsupported=True)
             if operation.reach_id is not None or operation.subarea_id is not None or current != operation.node_id:
                 _fail(location, "Storage requires the running hydrograph at its physical node and no reach/source operand")
@@ -1188,8 +1189,12 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
         ):
             _fail("operations", "Multiple GE 6.45 prints require distinct named non-source nodes with matching labels",
                   unsupported=True)
-        node_ids = (*source_by_node, *(reach.upstream for reach, _ in ordered_links
-                                      if reach.upstream not in source_by_node), outlet)
+        # A storage consumes a node ordinal but never a reach ordinal.
+        upstream_nodes = (
+            (op.node_id for op in model.operations if op.code in (1, 2, 5, 6, 16))
+            if storages else (reach.upstream for reach, _ in ordered_links)
+        )
+        node_ids = (*source_by_node, *(node for node in upstream_nodes if node not in source_by_node), outlet)
         numbers = {identifier: i for i, identifier in enumerate(node_ids, 1)}
         node_ordinals = tuple(numbers.items())
         node_records = tuple(

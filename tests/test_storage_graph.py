@@ -1,17 +1,31 @@
 """Directed storage binding and bounded graphical field handoff."""
+import hashlib
+import runpy
 from dataclasses import replace
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
-
-from pyromb.models.catg import (
-    CatgModel, CatgNode, CatgOperation, CatgProfile, CatgReach,
-    CatgSubarea, CatgValidationError,
-)
-from pyromb.models.storage import InitialElevation, UnsupportedStorageError
-from pyromb.models.storage_graphics import free_weir_graphic_fields
 from test_storage_authoring import parametric, tabulated
 from test_structure_authoring import outlet_storage
+
+from pyromb.models.catg import (
+    CatgModel,
+    CatgNode,
+    CatgOperation,
+    CatgProfile,
+    CatgReach,
+    CatgSubarea,
+    CatgValidationError,
+)
+from pyromb.models.storage import (
+    CatgStorage,
+    InitialElevation,
+    ParametricDischarge,
+    TabulatedDischarge,
+    UnsupportedStorageError,
+)
+from pyromb.models.storage_graphics import free_weir_graphic_fields, storage_annotated_rows, storage_graphic_rows
 
 D = Decimal
 
@@ -169,3 +183,124 @@ def test_editor_seeds_cover_storage_profiles_and_preserve_headless_witnesses(tmp
     assert hashlib.sha256((headless / "manifest.json").read_bytes()).hexdigest() == (
         "8fd3bb19519f7d0106480ffa2c133889c0f2ab4800d880e65b68b2adef2d6bfb"
     )
+
+
+def test_graphical_exporter_and_boundaries(tmp_path):
+    """Exercise public authoring and refusal paths without a reader or executable."""
+    tools = runpy.run_path(str(_SCRIPT))
+    models = tools["graphical_models"]()
+    assert len(models) == 11
+    destination = tmp_path / "graphical"
+    tools["export_witnesses"](destination, graphical=True)
+    for case, model in models.items():
+        raw = (destination / f"{case}.catg").read_bytes()
+        assert raw == model.render().encode("ascii")
+        count = 2 if case == "mixed_network" else 1
+        assert f"C #STORAGES\nC{count:7}\n" in model.render()
+        assert len(model.preview().reach_ordinals) == len(model.nodes) - 1 - count
+    with pytest.raises(FileExistsError):
+        tools["export_witnesses"](destination, graphical=True)
+    model = models["mixed_network"]
+    assert dict(model.preview().node_ordinals) == {
+        "alpha": 1, "beta": 2, "inlet": 3, "join": 4, "after": 5, "end": 6,
+    }
+    first, storage, *rest = model.operations
+    for change in (
+        replace(storage, code=6),
+        replace(storage, storage=replace(storage.storage, name="x" * 21)),
+        replace(storage, storage=replace(storage.storage, name="second basin")),
+        replace(storage, label="unsupported"),
+        replace(storage, storage_outlet_id=None),
+    ):
+        with pytest.raises(CatgValidationError):
+            model.derive(operations=(first, change, *rest)).render()
+    for profile in (CatgProfile.GE_645, CatgProfile.GE_652_TT):
+        with pytest.raises(CatgValidationError):
+            model.derive(profile=profile).render()
+
+
+# 73213d4c8c34f9b558557020a7e9431a353efe26, documentation/evidence/romb1-e-storage-ge652-exact/*-native.catg.
+# For each storage in native order, take its #STORAGES declaration including all continuations, then the
+# computational name through the end of the elevation relationship. Keep spaces, join rows with LF, no final LF.
+_NATIVE = {
+    "parametric": "4bf0660236c8c602bd82d5ea77b80e01e6471340da005259003b43dfd7efd1dc",
+    "tabulated": "028a68050472160338cafa5bbb83e6ec659f9f108340df68719a8a376e649de5",
+    "tabulated_initial": "442776b35d24052bd1c5724bf8d76560c2273c4c4efbd8fc04dbd5a617417f2a",
+    "free_weir": "a1ad23e5c33464c68754d5a461cd1a17df1627889bb3dd7ccb760a6ee487ecae",
+    "multiple_outlets": "4f00da52e00b061dbb90f4e767b4e1d9a81f7c48a45c6e2ea08fae412cfa25a8",
+    "formula_outlets": "3babef8bd80f78b09127797a25038d31cd5dd9d1db23d0bd69d42a7922419d3b",
+    "mixed_network": "200371d4c26585dbfb689a7737b272fad4db34ff31edfc9b1c3e35e8908f4b39",
+    "parametric_hs_table": "3b614d312b251550e356ea7568fe8c16b2eceaed02e23a0023e5b5e07f2fc91d",
+    "parametric_hs_formula": "39ab3cf925b27c66cd9e7d696871cc9dcebd896b563b8b7cbbd0a1c4c42128a2",
+    "tabulated_hs_formula": "cd56f73b6436b853f6a9b7a683b88c23acf176590613d4d0a988b9206b03095c",
+    "free_weir_hs_formula": "8ae01fae57902bbb11350625468fcbe587177e95e3c5ee8aa904d887374eff4d",
+}
+_SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "export_storage_witnesses.py"
+
+
+@pytest.fixture(scope="module")
+def editor_cases():
+    return runpy.run_path(str(_SCRIPT))["_editor_cases"]()
+
+
+@pytest.mark.parametrize("case", _NATIVE)
+def test_native_storage_rows(case, editor_cases):
+    model = editor_cases[case]
+    operations = [op for op in model.operations if op.storage is not None]
+    positions = (
+        ((3, 4, 36.328, 15.888), (4, 5, 58.730, 15.888))
+        if case == "mixed_network" else ((2, 3, 47.430, 22.339),)
+    )
+    rows = []
+    for ordinal, (op, (up, down, x, y)) in enumerate(zip(operations, positions, strict=True), 1):
+        storage = op.storage
+        if case == "tabulated_hs_formula":
+            # GE shortened this name. Callers must explicitly choose the representable spelling.
+            with pytest.raises(ValueError, match="width"):
+                storage_graphic_rows(storage, ordinal, up, down, x=x, y=y, code=op.code)
+            with pytest.raises(ValueError, match="width"):
+                storage_annotated_rows(storage)
+            storage = replace(storage, name="Table power elevatio")
+        graphical = storage_graphic_rows(storage, ordinal, up, down, x=x, y=y, code=op.code)
+        assert len(graphical[0]) == 125
+        rows.extend(graphical)
+        rows.extend(storage_annotated_rows(storage))
+    assert hashlib.sha256("\n".join(rows).encode("ascii")).hexdigest() == _NATIVE[case]
+
+
+@pytest.mark.parametrize("override", [
+    {"ordinal": 3}, {"ordinal": True}, {"upstream": 3}, {"downstream": 0},
+    {"downstream": 100000}, {"x": float("inf")}, {"y": float("nan")}, {"code": 7},
+])
+def test_invalid_storage_bindings(override):
+    args = dict(ordinal=1, upstream=2, downstream=3, x=20., y=21., code=16)
+    storage = CatgStorage("s", "Basin", ParametricDischarge(Decimal(2), Decimal(1)))
+    with pytest.raises(ValueError):
+        storage_graphic_rows(storage, **(args | override))
+
+
+@pytest.mark.parametrize("discharge", [
+    ParametricDischarge(Decimal("1.0001"), Decimal(1)),
+    ParametricDischarge(Decimal("1e3000"), Decimal(1)),
+    TabulatedDischarge(((Decimal(0), Decimal(0)), (Decimal(1), Decimal("0.001")))),
+    TabulatedDischarge(tuple((Decimal(i), Decimal(i)) for i in range(4))),
+])
+def test_no_rounding_or_unevidenced_continuations(discharge):
+    storage = CatgStorage("s", "Basin", discharge)
+    with pytest.raises(ValueError):
+        storage_graphic_rows(storage, 1, 2, 3, x=20, y=21, code=16)
+
+
+def test_no_excess_outlets_or_coefficient_rounding(editor_cases):
+    storage = editor_cases["multiple_outlets"].operations[1].storage
+    outlets = storage.discharge
+    for changed in (
+        replace(outlets, pipes=(*outlets.pipes, outlets.pipes[-1])),
+        replace(outlets, spillways=replace(
+            outlets.spillways, weirs=(*outlets.spillways.weirs, outlets.spillways.weirs[-1]))),
+    ):
+        with pytest.raises(ValueError, match="two"):
+            storage_graphic_rows(replace(storage, discharge=changed), 1, 2, 3, x=20, y=21, code=16)
+    weir = replace(outlets.spillways, coefficient=Decimal("1.707"))
+    with pytest.raises(ValueError, match="decimal"):
+        storage_annotated_rows(replace(storage, discharge=weir))
