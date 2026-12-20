@@ -21,6 +21,7 @@ from .rorb import (
     ImperviousTableMode, OrderedCode, OrderedControl, OrderedNode, OrderedReach,
     native_slope_percent, render_ordered_catg, validate_translation_increments,
 )
+from .storage import CatgStorage
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,7 +101,7 @@ class CatgOperation:
     Only 7/7.2 have a following CATG location record. Actual station names
     and observed hydrographs belong to STM, not the CATG.
     Codes 8/18 translate; a headless shift references a node, while a graphical
-    shift references the link it replaces.
+    shift references the link it replaces. Codes 6/16 route typed storage.
     """
 
     code: OrderedCode
@@ -111,6 +112,8 @@ class CatgOperation:
     physical_print: str = ""
     translation_increments: int | None = None
     output_id: str | None = None
+    storage: CatgStorage | None = None
+    storage_outlet_id: str | None = None
     graphical_station_label: str | None = None
 
 
@@ -197,6 +200,18 @@ class CatgDiagnosticTap:
 
 
 @dataclass(frozen=True, slots=True)
+class CatgStorageBinding:
+    """One-based native storage/control identity, separate from physical prints."""
+
+    storage_id: str
+    node_id: str
+    ordinal: int
+    control_ordinal: int
+    code: int
+    outlet_node_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class CatgPreview:
     """Validated effective ordered records and stable-ID/native mappings.
 
@@ -219,6 +234,7 @@ class CatgPreview:
     interstation_areas: tuple[CatgInterstationArea, ...] = ()
     diagnostic_taps: tuple[CatgDiagnosticTap, ...] = ()
     impervious_table: ImperviousTableMode = "none"
+    storages: tuple[CatgStorageBinding, ...] = ()
     unprinted_outlet_node_id: str | None = None
     graphical_reach_ordinals: tuple[tuple[str, int], ...] = ()
 
@@ -555,10 +571,18 @@ class CatgModel:
         return destination
 
 
+@dataclass(frozen=True, slots=True)
+class _StorageEdge:
+    """A directed physical storage edge, not an ordinary hydraulic reach."""
+
+    upstream: str
+    downstream: str
+
+
 def _graph(
     model: CatgModel,
 ) -> tuple[dict[str, CatgNode], dict[str, CatgReach], dict[str, CatgSubarea],
-           dict[str, CatgReach], str]:
+           dict[str, CatgReach | _StorageEdge], str]:
     if not isinstance(model.profile, CatgProfile):
         _fail("profile", f"Unsupported native profile {model.profile!r}; use CatgProfile", unsupported=True)
     try:
@@ -596,7 +620,7 @@ def _graph(
     if len(outlets) != 1:
         _fail("graph", "Expected exactly one outlet node")
     outlet = outlets[0]
-    adjacency: dict[str, list[CatgReach]] = {}
+    adjacency: dict[str, list[CatgReach | _StorageEdge]] = {}
     for reach in reaches.values():
         location = f"reach {reach.identifier!r}"
         _label(reach.display_name, location, required=model.profile in (CatgProfile.GE_645, CatgProfile.GE_652_TF))
@@ -625,9 +649,24 @@ def _graph(
         if reach.upstream == reach.downstream or reach.upstream == outlet:
             _fail(location, "Self-loop or outlet outflow is invalid")
         adjacency.setdefault(reach.upstream, []).append(reach)
+    # A directed storage edge is owned by its ordered operation. It has
+    # endpoints but no ordinary reach length/type and consumes no reach ID.
     for ordinal, operation in enumerate(model.operations, 1):
         if not isinstance(operation, CatgOperation):
             _fail(f"operation {ordinal}", "Expected CatgOperation")
+        target = operation.storage_outlet_id
+        if target is None:
+            continue
+        location = f"operation {ordinal}.storage_outlet_id"
+        if type(operation.code) is not int or operation.code not in (6, 16):
+            _fail(location, "Only fixed-storage controls may declare a storage outlet")
+        _identifier(operation.node_id, f"operation {ordinal}.node_id")
+        _identifier(target, location)
+        if operation.node_id not in nodes or target not in nodes:
+            _fail(location, "Unknown physical storage endpoint")
+        if target == operation.node_id or operation.node_id == outlet or operation.node_id in adjacency:
+            _fail(location, "Storage edge must be distinct and the only downstream edge from its inlet")
+        adjacency[operation.node_id] = [_StorageEdge(operation.node_id, target)]
     for node_id, edges in adjacency.items():
         if len(edges) > 1:
             _fail("graph", f"Multiple outgoing reaches at {node_id!r}")
@@ -707,6 +746,8 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
     outputs: list[CatgOutput] = []
     translation_outputs: list[CatgTranslationOutput] = []
     translation_ordinal = 0
+    storages: list[CatgStorageBinding] = []
+    seen_storages: set[str] = set()
     current: str | None = None
     stack: list[tuple[str, set[str], set[str]]] = []
     running_sources: set[str] = set()
@@ -719,7 +760,7 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
         if not isinstance(operation, CatgOperation):
             _fail(location, "Expected CatgOperation")
         code = operation.code
-        if not (type(code) is int and code in (1, 2, 3, 4, 5, 7, 8, 11, 12, 14, 15, 18)
+        if not (type(code) is int and code in (1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 14, 15, 16, 18)
                 or type(code) is str and code in ("7.1", "7.2")):
             _fail(location, f"Unsupported native code {code!r}; advanced families require explicit encoding",
                   unsupported=True)
@@ -757,6 +798,29 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                 _fail(location, "Only station/ordinary print operations carry an output ID")
         if code not in (8, 18) and operation.translation_increments is not None:
             _fail(location, "Only codes 8/18 carry translation increments")
+        if (code in (6, 16)) != (operation.storage is not None):
+            _fail(location, "Only code 6/16 may carry a storage payload; these codes require one")
+        if code in (6, 16):
+            storage = operation.storage
+            if not isinstance(storage, CatgStorage):
+                _fail(location, "Code 6/16 requires typed CatgStorage operands")
+            if modern and (model.profile is not CatgProfile.GE_652_TF
+                           or operation.storage_outlet_id is None or operation.label):
+                _fail(location, "Nonempty graphical storage requires GE 6.52 T F and a directed storage edge",
+                      unsupported=True)
+            if operation.reach_id is not None or operation.subarea_id is not None or current != operation.node_id:
+                _fail(location, "Storage requires the running hydrograph at its physical node and no reach/source operand")
+            _identifier(storage.identifier, f"{location}.storage.identifier")
+            if (storage.identifier in seen_storages or storage.identifier in nodes
+                    or storage.identifier in reaches or storage.identifier in areas):
+                _fail(location, f"Duplicate storage identifier {storage.identifier!r}")
+            seen_storages.add(storage.identifier)
+            storages.append(CatgStorageBinding(storage.identifier, operation.node_id, len(storages) + 1, ordinal,
+                                               code, operation.storage_outlet_id))
+            controls.append(OrderedControl(code, label=operation.label, storage=storage))
+            if operation.storage_outlet_id is not None:
+                current = operation.storage_outlet_id
+            continue
         if code in (1, 2, 5, 11, 12, 15):
             reach = reaches.get(operation.reach_id or "")
             if reach is None or reach.identifier in seen_reaches or reach.upstream != operation.node_id:
@@ -963,7 +1027,11 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
         ):
             _fail("operations", "Multiple GE 6.45 prints require distinct named non-source nodes with matching labels",
                   unsupported=True)
-        upstream_nodes = (reach.upstream for reach, _ in ordered_links)
+        # A storage consumes a node ordinal but never a reach ordinal.
+        upstream_nodes = (
+            (op.node_id for op in model.operations if op.code in (1, 2, 5, 6, 16))
+            if storages else (reach.upstream for reach, _ in ordered_links)
+        )
         node_ids = (*source_by_node, *(node for node in upstream_nodes if node not in source_by_node), outlet)
         numbers = {identifier: i for i, identifier in enumerate(node_ids, 1)}
         node_ordinals = tuple(numbers.items())
@@ -1007,7 +1075,7 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
         node_ordinals, tuple(outputs), node_records, reach_records,
         reach_header=mode, translation_outputs=tuple(translation_outputs),
         interstation_areas=tuple(interstation_areas), diagnostic_taps=tuple(diagnostic_taps),
-        impervious_table=table,
+        impervious_table=table, storages=tuple(storages),
         unprinted_outlet_node_id=outlet if model.unprinted_outlet else None,
         graphical_reach_ordinals=tuple((reach.identifier, i) for i, (reach, _) in enumerate(ordered_links, 1))
         if modern else (),
