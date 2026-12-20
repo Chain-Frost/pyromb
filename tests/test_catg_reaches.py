@@ -332,3 +332,22 @@ def test_graphical_translation_invalid_later_operation_has_structured_failure() 
     model = graphical_translation()
     bad = model.derive(operations=(*model.operations[:-1], cast(CatgOperation, None)))
     assert bad.validate()[0].kind == "invalid"
+
+
+def test_legacy_numeric_identifiers_render_like_text_without_changing_identity() -> None:
+    def render(source: str | int, outlet: str | int, link: str | int) -> str:
+        # GIS records can supply integer IDs despite the legacy string annotations.
+        basin = Basin(cast(str, source), 0.0, 0.0, 1.25, 0.2)
+        terminal = Confluence(cast(str, outlet), 1000.0, 0.0, True)
+        reach = Reach(cast(str, link), [(0.0, 0.0), (1000.0, 0.0)])
+        model = Catchment([terminal], [basin], [reach])
+        model.connect()
+        output = Traveller(model).getVector(RORB())
+        assert (basin.name, terminal.name, reach.name) == (source, outlet, link)
+        return output
+
+    assert render(1, 2, 3) == render("1", "2", "3")
+    with pytest.raises(ValueError, match="Graphical node name"):
+        render(123, 2, 3)
+    with pytest.raises(ValueError, match="Graphical reach name"):
+        render(1, 2, 123456789)
