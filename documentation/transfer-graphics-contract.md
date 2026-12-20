@@ -4,7 +4,7 @@ Evidence: [ROMB1-I/G native receipt and original bytes](https://github.com/Chain
 The three accepted original/resave pairs are byte-identical; the zeroed first
 mixed attempt remains adverse evidence, not an accepted formula/count witness.
 
-## F-owned semantic handoff
+## Physical and graphical bindings
 
 `pyromb.models.transfer_graphics` provides a typed drawing attachment, a
 checked semantic field payload and conservative schema for the existing G
@@ -16,9 +16,8 @@ diversion, other GE profiles or new solver support is asserted.
 
 A stable transfer ID identifies the operation; the graphical ordinal is
 explicitly assigned separately (1 or 2 in the observed cases). A caller
-supplies both external and midpoint schematic coordinates. G must normalize
-them with the whole drawing, then pass the actual physical node's ordinal
-and normalized XY. An inflow writes 0 -> node with external/midpoint/node
+supplies both external and midpoint schematic coordinates. The existing renderer normalizes
+them with the whole drawing, including the actual bound node. An inflow writes 0 -> node with external/midpoint/node
 coordinates; an outflow writes node -> 0 with the reverse orientation.
 Native row field order is retained, including all three unknown trailing zero
 columns; do not reinterpret them. The conservative schema is verified against
@@ -36,28 +35,36 @@ reach membership and CMD diagnostic roles in CatgTransferBinding; it must
 not be collapsed into the misleading native editor label "concentrated".
 No fresh native solver result is claimed.
 
-## Integration and reader admission (not yet performed)
+## Authoring a transfer drawing
 
-- Canonical PyRORB must admit the bounded nonempty section and the native
-  annotated computational controls together. Match control flag, direction,
-  count, reuse ID, print flag and formula parameters/location to a unique
-  graphical row at the currently bound physical node. Do not zip rows with
-  vector order: the reversed native witness is computationally [2,1].
-  Preserve native source spans and raw bytes. Require complete consumption,
-  endpoint consistency, matching header/continuation counts, valid finite
-  numeric fields, and explicit refusal of ambiguous or unsupported mappings.
-  For the formula continuation accept the observed comma-separated explanatory
-  suffix after -99 without treating it as another numeric operand. Flag 0
-  does not include a vector location or STM filename; its graphical label
-  is not the actual prescribed STM series label. Bind the external series
-  separately in computational order using the existing PAR/STM contract.
-- G and F must use the shared profile/annotated-control renderer, check
-  unique graphical ordinals and one-to-one attachment identity, and derive
-  no computational order from drawing position. G's existing reach
-  coordinate function is intentionally bounded to reach midpoint counts.
-  No new graphical profile is enabled by these payload primitives. The
-  existing public authoring refusal remains until reader admission and
-  shared renderer integration are reviewed.
+Use `CatgProfile.GE_652_TF` on a single-source chain of three natural reaches
+with a named outlet print, zero FI and no excess selections. Place transfers
+at the first junction after reach 1. Supply `CatgModel.transfer_drawings` as
+a tuple of `CatgTransferDrawing(transfer_id, graphical_ordinal, external, midpoint)`
+using the unscaled schematic XY frame of the nodes and reaches.
+
+| Variant | Computation at junction in order | Graphical ordinals in that order |
+| --- | --- | --- |
+| Point inflow | 19 prescribed inflow | 1 |
+| Distributed outflow | 19 prescribed inflow, 19 formula outflow over reaches 2 and 3 | 1, 2 |
+| Distributed inflow | 9 formula inflow over reaches 2 and 3, 19 prescribed outflow | 2, 1 |
+
+The [executable examples](../tests/test_transfer_graphics.py) build all three
+cases with explicit transfer identifiers and an external STM declaration.
+Use the existing `stage_prescribed_asset` helper to verify and stage the
+original STM separately. A CATG alone cannot identify the prescribed
+filename, digest, series or clock. The point label identifies its graphical
+record only. Native formula operands must fit the three-decimal fields.
+Invalid or extra drawings, unsupported combinations, and inconsistent
+ordered reach populations are refused before export.
+
+[PyRORB #437](https://github.com/Chain-Frost/pyrorb/issues/437) supports
+[consumer checks](../tests/test_catg_transfers.py) on 26.12.20.1 for
+original bytes, source spans, node and reach bindings, print flags, signed
+coefficients and graphical order. The earlier pinned reader explicitly
+refuses nonempty graphical transfers. Neither profile requires a solver.
+These newly generated files still need editor qualification before any
+claim of native interoperability.
 
 The focused tests use the exact evidence checkout as an acceptance-only
 dependency and independently check all three SHA-256 hashes, byte-identical

@@ -26,6 +26,7 @@ from .models.catg import (
     CatgValidationError,
 )
 
+from .models.transfer_graphics import CatgTransferDrawing
 from .models.catg_transfers import (
     CatgDiversionPaths, CatgPrescribedAsset, CatgStoredHydrograph,
     CatgTransfer, CatgTransferBinding, CatgTransferFormula,
@@ -60,6 +61,7 @@ __all__ = [
     "CatgStoredHydrograph",
     "CatgPrescribedAsset",
     "CatgTransfer",
+    "CatgTransferDrawing",
     "CatgTransferBinding",
     "CatgTransferFormula",
     "CatgTransferTable",

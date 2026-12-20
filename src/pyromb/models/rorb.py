@@ -5,7 +5,7 @@ import math
 import os
 from collections.abc import Sequence
 from copy import copy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal, DecimalException
 from typing import Literal
 
@@ -25,6 +25,7 @@ from .ge_format import (
     fixed_record,
     graphical_header,
     graphical_name,
+    graphical_transfer_section,
     normalize_points,
     validate_decimal_places,
     validate_text,
@@ -34,6 +35,7 @@ from .ge_format import (
 from .output_selection import graphical_output_fields, graphical_print_flag, validate_station_name
 from .storage import CatgStorage
 from .storage_graphics import storage_annotated_rows, storage_graphic_rows
+from .transfer_graphics import GraphicalTransferFields
 from .catg_transfers import CatgPrescribedAsset, CatgTransfer, transfer_records
 
 
@@ -322,7 +324,7 @@ class VectorBlock():
             raise ValueError("An unprinted outlet requires explicit annotated graph binding")
         if annotated and (explicit_reach_types or mode != 1 or len(_annotated_routes) != sum(
             record.code in (1, 2, 5) for record in controls
-        ) or any(record.code not in (1, 2, 3, 4, 5, 6, 7, 16, "7.1") for record in controls)):
+        ) or any(record.code not in (1, 2, 3, 4, 5, 6, 7, 9, 16, 19, "7.1") for record in controls)):
             raise ValueError("Annotated routes require the bounded implicit-natural ordinary control sequence")
         lines = [str(mode)]
         running = False
@@ -685,6 +687,7 @@ class GraphicsBlock():
         profile: CatgProfile | None = None,
         background_reference: str | None = None,
         _storage_edges: tuple[_StorageDrawing, ...] = (),
+        transfer_rows: tuple[GraphicalTransferFields, ...] = (),
     ) -> str:
         """Build a fresh graphical block without mutating the raw drawing.
 
@@ -707,16 +710,23 @@ class GraphicsBlock():
         drawing._replaceIDTags(drawing._nodeVector)
         drawing._replaceIDTags(drawing._reachVector)
         drawing._validate_references()
-        drawing._normalizeCoordinates(preserve_aspect=preserve_aspect)
+        rows = drawing._normalizeCoordinates(preserve_aspect=preserve_aspect, transfer_rows=transfer_rows)
+        transfer_section = graphical_transfer_section(
+            rows, profile=profile, node_positions={r["id"]: (r["x"], r["y"]) for r in drawing._nodeVector},
+        ) if rows else ""
         return (
             graphical_header(title, profile, reference=background_reference)
             + drawing._generateNodeString()
             + f"{resources.rorb.LEADING_TOKEN}\n"
             + drawing._generateReachString(profile)
-            + drawing._graphical_tail(_storage_edges)
+            + drawing._graphical_tail(_storage_edges, transfer_section)
         )
 
-    def _graphical_tail(self, edges: tuple[_StorageDrawing, ...]) -> str:
+    def _graphical_tail(self, edges: tuple[_StorageDrawing, ...], transfer_section: str) -> str:
+        if transfer_section:
+            if edges:
+                raise ValueError("Combined graphical storage and transfers require separate evidence")
+            return "C\nC #STORAGES\nC      0\nC\n" + transfer_section + "C\nC END RORB_GE\nC\n"
         if not edges:
             return resources.rorb.GRAPHICAL_TAIL
         nodes = {node["id"]: node for node in self._nodeVector}
@@ -743,11 +753,15 @@ class GraphicsBlock():
                         raise ValueError(f"Unknown graphical identity {value!r}")
                     row[key] = self._idMap[value]
 
-    def _normalizeCoordinates(self, scale: float = 90.0, shift: float = 2.5, *, preserve_aspect: bool = False) -> None:
+    def _normalizeCoordinates(
+        self, scale: float = 90.0, shift: float = 2.5, *, preserve_aspect: bool = False,
+        transfer_rows: tuple[GraphicalTransferFields, ...] = (),
+    ) -> tuple[GraphicalTransferFields, ...]:
         """Normalize schematic coordinates only, including every reach midpoint."""
         points = [(row["x"], row["y"]) for row in self._nodeVector]
         for row in self._reachVector:
             points.extend(((row["x"], row["y"]), *row.get("additional_midpoints", ())))
+        points.extend(point for item in transfer_rows for point in item.points)
         transformed = iter(normalize_points(points, preserve_aspect=preserve_aspect, scale=scale, shift=shift))
         for row in self._nodeVector:
             row["x"], row["y"] = next(transformed)
@@ -755,6 +769,9 @@ class GraphicsBlock():
             row["x"], row["y"] = next(transformed)
             if "additional_midpoints" in row:
                 row["additional_midpoints"] = tuple(next(transformed) for _ in row["additional_midpoints"])
+
+        return tuple(replace(item, points=(next(transformed), next(transformed), next(transformed)))
+                     for item in transfer_rows)
 
     def _validate_references(self) -> None:
         """Check native ordinal domains and references, independently of display labels."""
@@ -980,15 +997,18 @@ def _validate_ordered_print_nodes(
                 raise ValueError("Computational route disagrees with its graphical endpoints or source role")
             current = reach.downstream
         elif code in (6, 16):
-            if current is None or control.storage is None:
+            if current is None or not isinstance(control.storage, CatgStorage):
                 raise ValueError("Storage needs a running hydrograph and typed operands")
+            storage = control.storage
+            if any(edge.storage.identifier == storage.identifier for edge in edges):
+                raise ValueError("Duplicate storage identifier")
             inlet = by_id.get(current)
             outlet = by_id.get(inlet.downstream) if inlet is not None else None
             if (inlet is None or outlet is None or inlet.source or inlet.outlet or outlet.source or outlet.outlet
                     or current == outlet.identifier or any(r.upstream == current for r in reaches)
                     or any(edge.inlet == current for edge in edges) or control.label):
                 raise ValueError("Storage must replace a distinct interior edge between non-source nodes")
-            edges.append(_StorageDrawing(control.storage, int(code), current, outlet.identifier))
+            edges.append(_StorageDrawing(storage, int(code), current, outlet.identifier))
             current = outlet.identifier
         elif code == 3:
             if current is None:
@@ -1033,6 +1053,7 @@ def render_ordered_catg(
     profile: CatgProfile | None = None,
     background_reference: str | None = None,
     unprinted_outlet: bool = False,
+    _transfer_rows: tuple[GraphicalTransferFields, ...] = (),
 ) -> str:
     """Public ordered RORB_GE writer, independent of GIS traversal.
 
@@ -1062,6 +1083,10 @@ def render_ordered_catg(
                 or any(n.raw_excess or n.terminal_excess for n in nodes)):
             raise ValueError("Unsupported graphical storage profile or control sequence")
         allowed_controls = (1, 3, 4, 5, 6, 7, 16)
+    if _transfer_rows:
+        if profile is not CatgProfile.GE_652_TF:
+            raise ValueError("Graphical transfers require GE 6.52 T F")
+        allowed_controls = (*allowed_controls, 9, 19)
     if annotated and (not nodes or not reaches or any(c.code not in allowed_controls for c in controls)):
         raise ValueError("Annotated authoring requires explicit evidenced graphical nodes, reaches and controls")
     if annotated:
@@ -1086,8 +1111,8 @@ def render_ordered_catg(
                 or tuple(c.code for c in controls if c.code == 7) != (7,)
                 or controls[-1].code != 7):
             raise ValueError("Graphical translation is bounded to one link in a mixed single-source serial tree with one terminal print")
-    if (nodes or reaches) and any(control.transfer is not None for control in controls):
-        raise ValueError("Nonempty graphical transfer records are not characterised")
+    if (nodes or reaches) and sum(c.transfer is not None for c in controls) != len(_transfer_rows):
+        raise ValueError("Nonempty graphical transfer records require typed drawing bindings")
     def build_vector(annotations: tuple[_AnnotatedRoute, ...] = ()) -> str:
         return VectorBlock().build_ordered(
             controls, areas_km2, impervious_fractions, explicit_reach_types=explicit_reach_types,
@@ -1186,7 +1211,7 @@ def render_ordered_catg(
             terminal = next(node for node in nodes if node.outlet)
             if unprinted_outlet and raw_selected:
                 raise ValueError("Combined raw-excess selection and unprinted terminal is not characterised")
-            if not raw_selected and not storage_edges:
+            if not raw_selected and not storage_edges and not _transfer_rows:
                 if terminal.terminal_excess != 7:
                     raise ValueError("GE 6.52 T F requires explicitly selected raw excess or explicit terminal excess 7 in this bounded writer")
                 if sum(_effective_print_flag(n) != 0 for n in nodes) != (1 if unprinted_outlet else 2):
@@ -1260,5 +1285,6 @@ def render_ordered_catg(
         "x": r.x, "y": r.y, "additional_midpoints": r.additional_midpoints,
     } for r in reaches]
     return graphics.build(title=title, profile=profile, preserve_aspect=True,
-                          background_reference=background_reference, _storage_edges=storage_edges) + vector
+                          background_reference=background_reference, _storage_edges=storage_edges,
+                          transfer_rows=_transfer_rows) + vector
 
