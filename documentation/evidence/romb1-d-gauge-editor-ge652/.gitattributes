@@ -1,0 +1,2 @@
+*.catg -text -whitespace
+editor_manifest.json -text
