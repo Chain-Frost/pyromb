@@ -126,3 +126,46 @@ def test_canonical_reader_semantics(definition, count):
     if definition is TABLE:
         assert step.channel_io_table.pairs == TABLE.pairs
     assert [r.length_km for r in parsed.reaches] == [D("0.65"), D("0.7"), D("1.4")]
+
+
+@pytest.mark.parametrize("case", ["point-in", "distributed", "reversed"])
+def test_render_transfer_reader(case: str, released_reader: bool) -> None:
+    from test_transfer_graphics import graphical_case
+
+    codec = pytest.importorskip("pyrorb.rorb_codec")
+    model = graphical_case(case)
+    # Vary a signed coefficient and label independently from the retained editor cases.
+    if case == "distributed":
+        op = model.operations[2]
+        assert op.transfer is not None
+        assert isinstance(op.transfer.definition, CatgTransferFormula)
+        formula = replace(op.transfer.definition, b=D("-0.375"))
+        update = replace(op.transfer, location_label="Withdrawal 2", definition=formula)
+        model = model.derive(operations=(*model.operations[:2], replace(op, transfer=update), *model.operations[3:]))
+    data = model.render().encode("ascii")
+    if not released_reader:
+        with pytest.raises(codec.RorbFormatError, match="Graphical #INFLOW/OUTFLOW") as error:
+            codec.parse_catg(data)
+        assert error.value.status == "unsupported"
+        return
+    parsed = codec.parse_catg(data)
+    assert codec.original_bytes(parsed) == data
+    assert tuple(c.code for c in parsed.model.controls) == tuple(o.code for o in model.operations)
+    assert [r.length_km for r in parsed.model.reaches] == [r.length_km for r in model.reaches]
+    assert parsed.model.print_locations[0].label == "Outlet"
+    for binding in model.preview().transfers:
+        transfer = binding.transfer
+        control = parsed.model.controls[binding.control_ordinal - 1]
+        assert (control.channel_io_type, control.channel_io_reaches) == (transfer.direction, transfer.reach_count)
+        key = f"control_{binding.control_ordinal}_graphical_transfer_"
+        fields = {s.field.removeprefix(key): s.source_text for s in parsed.source_map if s.field.startswith(key)}
+        assert fields["id"] == ("1" if transfer.identifier == "point" else "2")
+        assert fields["node_id"] == "2"
+        assert fields["label"] == transfer.location_label
+        assert fields["print_flag"] == str(int(control.code == 19))
+        if transfer.reach_count:
+            assert [s.source_text for s in parsed.source_map if s.field == key + "reach_id"] == ["2", "3"]
+            formula = transfer.definition
+            assert isinstance(formula, CatgTransferFormula)
+            f = control.channel_io_formula
+            assert (f.a, f.b, f.c, f.d) == (formula.a, formula.b, formula.c, formula.d)

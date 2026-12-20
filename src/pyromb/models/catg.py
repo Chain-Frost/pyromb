@@ -25,6 +25,7 @@ from .rorb import (
     native_slope_percent, render_ordered_catg, validate_translation_increments,
 )
 from .storage import CatgStorage
+from .transfer_graphics import CatgTransferDrawing, GraphicalTransferFields, transfer_graphic_fields
 
 
 @dataclass(frozen=True, slots=True)
@@ -340,6 +341,7 @@ class CatgModel:
     impervious_table: CatgImperviousTable = CatgImperviousTable.PROFILE_DEFAULT
     background_reference: str | None = None
     unprinted_outlet: bool = False
+    transfer_drawings: tuple[CatgTransferDrawing, ...] = ()
 
     def __post_init__(self) -> None:
         """Snapshot element sequences so derived drafts do not share mutable lists."""
@@ -347,6 +349,7 @@ class CatgModel:
         object.__setattr__(self, "reaches", tuple(self.reaches))
         object.__setattr__(self, "subareas", tuple(self.subareas))
         object.__setattr__(self, "operations", tuple(self.operations))
+        object.__setattr__(self, "transfer_drawings", tuple(self.transfer_drawings))
 
     def derive(
         self,
@@ -362,6 +365,7 @@ class CatgModel:
         impervious_table: CatgImperviousTable | None = None,
         background_reference: str | None = None,
         unprinted_outlet: bool | None = None,
+        transfer_drawings: tuple[CatgTransferDrawing, ...] | None = None,
     ) -> CatgModel:
         """Return a new draft, preserving every unspecified field and identity."""
         return replace(
@@ -377,6 +381,7 @@ class CatgModel:
             impervious_table=self.impervious_table if impervious_table is None else impervious_table,
             background_reference=self.background_reference if background_reference is None else background_reference,
             unprinted_outlet=self.unprinted_outlet if unprinted_outlet is None else unprinted_outlet,
+            transfer_drawings=self.transfer_drawings if transfer_drawings is None else transfer_drawings,
         )
 
     def add_element(self, element: CatgElement) -> CatgModel:
@@ -922,8 +927,8 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                 current = operation.storage_outlet_id
             continue
         if code in (9, 19):
-            if modern:
-                _fail(location, "Nonempty graphical I/O records are not characterised", unsupported=True)
+            if modern and model.profile is not CatgProfile.GE_652_TF:
+                _fail(location, "Nonempty graphical I/O requires GE 6.52 T F", unsupported=True)
             transfer = operation.transfer
             if not isinstance(transfer, CatgTransfer):
                 _fail(location, "Expected a typed CatgTransfer")
@@ -1254,7 +1259,49 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                 impervious_table=preview.impervious_table, profile=model.profile,
                 background_reference=model.background_reference,
                 unprinted_outlet=model.unprinted_outlet,
+                _transfer_rows=_transfer_rows(preview, model.transfer_drawings),
             )
     except (ValueError, DecimalException, OverflowError) as exc:
         raise CatgValidationError(CatgDiagnostic("unsupported", "native encoding", str(exc))) from exc
     return preview, result
+
+
+def _transfer_rows(
+    preview: CatgPreview, drawings: tuple[CatgTransferDrawing, ...],
+) -> tuple[GraphicalTransferFields, ...]:
+    """Bind the three evidenced GE 6.52 T F layouts to the validated computation."""
+    if not drawings and (not preview.transfers or preview.profile is CatgProfile.GE_002):
+        return ()
+    if preview.profile is not CatgProfile.GE_652_TF or not preview.transfers:
+        raise ValueError("Transfer drawings require GE 6.52 T F and matching transfer operations")
+    if preview.storages:
+        raise ValueError("Combined graphical storage and transfers require separate evidence")
+    if any(not isinstance(item, CatgTransferDrawing) for item in drawings):
+        raise ValueError("Expected typed transfer drawings")
+    by_id = {item.transfer_id: item for item in drawings}
+    if len(by_id) != len(drawings) or set(by_id) != {b.transfer.identifier for b in preview.transfers}:
+        raise ValueError("Require one drawing per transfer ID")
+    # Graphical record one is the prescribed point. In the reversed case
+    # the distributed formula runs first despite being graphical record two.
+    signature = tuple(
+        (by_id[b.transfer.identifier].graphical_ordinal, b.transfer.flag, b.transfer.direction)
+        for b in preview.transfers
+    )
+    if signature not in (((1, 0, 1),), ((1, 0, 1), (2, 1, 0)), ((2, 1, 1), (1, 0, 0))):
+        raise ValueError("Unsupported graphical transfer order or operands")
+    codes = tuple(c.code for c in preview.controls)
+    if (codes not in ((1, 19, 5, 5, 7), (1, 19, 19, 5, 5, 7), (1, 9, 19, 5, 5, 7))
+            or preview.impervious_table != "none"
+            or any(n.raw_excess or n.terminal_excess for n in preview.nodes)):
+        raise ValueError("Graphical transfers require three serial natural reaches and one terminal print")
+    numbers = dict(preview.node_ordinals)
+    fields: list[GraphicalTransferFields] = []
+    for binding in preview.transfers:
+        ordinal = numbers[binding.node_id]
+        node = preview.nodes[ordinal - 1]
+        code = preview.controls[binding.control_ordinal - 1].code
+        fields.append(transfer_graphic_fields(
+            binding, by_id[binding.transfer.identifier], node_ordinal=ordinal,
+            node_xy=(node.x, node.y), code=cast(Literal[9, 19], code),
+        ))
+    return tuple(fields)
