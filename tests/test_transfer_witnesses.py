@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -18,7 +19,7 @@ from pyromb import CatgPrescribedAsset
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from export_transfer_witnesses import prepare
+from export_transfer_witnesses import load_donors, prepare
 
 
 def test_native_witness_inputs_and_semantics(tmp_path: Path) -> None:
@@ -67,3 +68,72 @@ def test_native_witness_inputs_and_semantics(tmp_path: Path) -> None:
     assert refused.returncode != 0
     assert files == {path.relative_to(destinations[0]): path.read_bytes()
                      for path in destinations[0].rglob("*") if path.is_file()}
+
+
+def test_authored_transfer_execution_against_retained_reports(tmp_path: Path) -> None:
+    """Use only the two offline engines and the existing PyRORB print budget."""
+    raw_directory = os.environ.get("PYROMB_NATIVE_DONOR_DIR")
+    if raw_directory is None:
+        pytest.skip("Explicit pinned public donor directory not supplied")
+
+    from pyrorb.engine_execution import run_engine_project
+    from pyrorb.engine_types import EngineSelection
+    from pyrorb.parity_metrics import assess_printed_parity
+    from pyrorb.project_json import EmbeddedRun, Project, write_project
+
+    directory = Path(raw_directory)
+    donors = load_donors(directory)
+    for name, witness in prepare(directory).items():
+        case = donors[witness.donor_file][witness.donor_case]
+        run = parse_run_bytes(witness.parameter_bytes, witness.model.render().encode("ascii"),
+                              witness.storm_bytes).model
+        path = tmp_path / f"{name}.json"
+        write_project(path, Project(name, "explicit", EmbeddedRun(run)))
+        result = run_engine_project(path, selection=EngineSelection.for_engine("python-cmd"))
+        assert result.status == "computed_unvalidated", (name, result.diagnostics)
+        graphs = [item.discharge_m3_s for item in result.hydrographs]
+        flows = [item.flow_m3_s for item in result.diagnostic_flows]
+        dt = Decimal("0.25") if "rows" in case else Decimal("0.5")
+        if "rows" in case:
+            # The diversion report interleaves the first print and recovery diagnostics.
+            values = flows + graphs
+            if name.startswith("diversion-"):
+                values = flows[:2] + graphs[:1] + flows[2:] + graphs[1:]
+            rows = [row.split() for row in case["rows"]]
+            increments, clock, *columns = zip(*rows, strict=True)
+            assert list(map(int, increments)) == list(range(1, len(rows) + 1))
+            pairs = zip(values, columns, strict=True)
+        elif "series" in case:
+            clock = case["native_clock"]
+            by_id = {item.print_id: item.discharge_m3_s for item in result.hydrographs}
+            by_id.update((item.series_id, item.flow_m3_s) for item in result.diagnostic_flows)
+            assert by_id.keys() == case["series"].keys()
+            pairs = ((by_id[key], tokens.split()) for key, tokens in case["series"].items())
+        elif "hydrographs" in case:
+            clock = case["native_clock"]
+            assert result.control_order == tuple(case["order"])
+            network = {f"p{i}": values for i, values in enumerate(graphs, 1)}
+            storage_keys = {"storage_inflow": "s1i", "storage_outflow": "s1o"}
+            for item in result.diagnostic_flows:
+                network[storage_keys[item.quantity_kind]] = item.flow_m3_s
+            assert network.keys() == case["hydrographs"].keys()
+            pairs = ((network[key], tokens.split()) for key, tokens in case["hydrographs"].items())
+        else:
+            # The reservoir donor retains only the outflow and one-based peak increment.
+            clock = [dt * i for i in range(1, 50)]
+            inlet, outlet = graphs
+            assert flows == [outlet, inlet]
+            assert outlet.index(max(outlet)) + 1 == case["peak_increment"]
+            pairs = [(outlet, case["outflow"].split())]
+
+        assert tuple(map(Decimal, result.physical_time_hours)) == tuple(Decimal(t) - dt for t in clock)
+        for index, (discharge, tokens) in enumerate(pairs):
+            comparison = assess_printed_parity(discharge, tokens, dt_hours=float(dt))
+            assert comparison.within_print_budget, (name, index, comparison)
+            assert comparison.predicted_peak_index == comparison.native_peak_index, (name, index)
+            delta = abs(comparison.predicted_integral_m3 - comparison.native_integral_m3)
+            assert delta <= comparison.integral_rounding_bound_m3, (name, index, delta)
+
+        independent = run_engine_project(path, selection=EngineSelection.for_engine("python"))
+        assert independent.status == "unsupported_feature", (name, independent.diagnostics)
+        assert [item.code for item in independent.diagnostics] == ["unsupported_s2_profile"], name
