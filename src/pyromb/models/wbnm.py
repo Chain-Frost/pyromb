@@ -27,6 +27,7 @@ class WBNM(Model):
         self._subAreas: list[SubArea] = []
 
     def getVector(self, traveller: Traveller):
+        self._subAreas.clear()
         self._subAreaFactory(traveller)
         return \
             self._createCodeBlock("preamble")   + \
@@ -74,11 +75,11 @@ class WBNM(Model):
         Confluence are not considered subareas in WBNM and will be passed over. 
         """
         ds = traveller.down(i)
-        if isinstance(traveller.getNode(ds), Basin):
+        node = traveller.getNode(ds)
+        if isinstance(node, Basin):
             return ds
-        if isinstance(traveller.getNode(ds), Confluence):
-            if traveller.getNode(ds).isOut() == True:
-                return traveller._endSentinel
+        if isinstance(node, Confluence) and node.isOut:
+            return traveller._endSentinel
         return self._getDsIndex(traveller, ds)
 
     def _getDSSubArea(self, traveller: Traveller, index):
@@ -295,15 +296,11 @@ class SubArea(Basin):
     some additional attributes to the Basin used by WBNM.
     """
 
-    def __init__(self, basin: Basin):
-        self._x: float = basin._x
-        self._y:float = basin._y
-        self._type: int = basin._type
-        self._name: str = basin._name
+    def __init__(self, basin: Basin) -> None:
+        x, y = basin.coordinates()
+        super().__init__(name=basin.name, x=x, y=y, area=basin.area, fi=basin.fi)
         self._out: Point
         self._streamChannel: bool
-        self._area: float = basin._area
-        self._fi: float = basin._fi
         self._dsNodeIndex: int
         self._dsSubArea: SubArea
 
