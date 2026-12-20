@@ -18,6 +18,7 @@ from pyromb.models.catg import (
     CatgSubarea,
     CatgValidationError,
 )
+from pyromb.models.rorb import render_ordered_catg
 from pyromb.models.storage import (
     CatgStorage,
     InitialElevation,
@@ -304,3 +305,25 @@ def test_no_excess_outlets_or_coefficient_rounding(editor_cases):
     weir = replace(outlets.spillways, coefficient=Decimal("1.707"))
     with pytest.raises(ValueError, match="decimal"):
         storage_annotated_rows(replace(storage, discharge=weir))
+
+
+def test_ordered_graphical_storage_rejects_invalid_operands_and_duplicate_ids():
+    """The public ordered API must enforce identities even without CatgModel validation."""
+    model = runpy.run_path(str(_SCRIPT))["graphical_models"]()["mixed_network"]
+    preview = model.preview()
+    first, storage, *rest = preview.controls
+
+    def render(payload):
+        return render_ordered_catg(
+            model.title, (first, replace(storage, storage=payload), *rest),
+            tuple(area.area_km2 for area in preview.sources),
+            tuple(area.impervious_fraction for area in preview.sources),
+            explicit_reach_types=False, nodes=preview.nodes, reaches=preview.reaches,
+            impervious_table=preview.impervious_table, profile=model.profile,
+        )
+
+    assert render(storage.storage) == model.render()
+    with pytest.raises(ValueError, match="typed operands"):
+        render("invalid")
+    with pytest.raises(ValueError, match="Duplicate storage identifier"):
+        render(replace(storage.storage, identifier=preview.controls[5].storage.identifier))

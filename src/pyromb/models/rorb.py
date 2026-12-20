@@ -997,15 +997,18 @@ def _validate_ordered_print_nodes(
                 raise ValueError("Computational route disagrees with its graphical endpoints or source role")
             current = reach.downstream
         elif code in (6, 16):
-            if current is None or control.storage is None:
+            if current is None or not isinstance(control.storage, CatgStorage):
                 raise ValueError("Storage needs a running hydrograph and typed operands")
+            storage = control.storage
+            if any(edge.storage.identifier == storage.identifier for edge in edges):
+                raise ValueError("Duplicate storage identifier")
             inlet = by_id.get(current)
             outlet = by_id.get(inlet.downstream) if inlet is not None else None
             if (inlet is None or outlet is None or inlet.source or inlet.outlet or outlet.source or outlet.outlet
                     or current == outlet.identifier or any(r.upstream == current for r in reaches)
                     or any(edge.inlet == current for edge in edges) or control.label):
                 raise ValueError("Storage must replace a distinct interior edge between non-source nodes")
-            edges.append(_StorageDrawing(control.storage, int(code), current, outlet.identifier))
+            edges.append(_StorageDrawing(storage, int(code), current, outlet.identifier))
             current = outlet.identifier
         elif code == 3:
             if current is None:
