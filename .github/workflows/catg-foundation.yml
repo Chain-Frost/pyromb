@@ -131,13 +131,16 @@ jobs:
           git -C consumer rev-parse HEAD
           echo "de524015fa66963a458a3d747e251f2a6b3fbaadc58048423aeedba2fd1de5ce  adapter/runoff_model/custom_types/qvector_layer.py" | sha256sum -c -
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends python3-qgis python3-venv
+          sudo apt-get install -y --no-install-recommends python3-qgis python3-venv python3-pandas python3-matplotlib
           /usr/bin/python3 -m venv --system-site-packages "$RUNNER_TEMP/gis"
           source "$RUNNER_TEMP/gis/bin/activate"
           python -m pip install build pytest 'typing_extensions>=4.12'
           python -m build
           sha256sum dist/*
+          # Keep the distro NumPy ABI shared by GDAL, SciPy and the plotting stack.
           python -m pip install dist/*.whl
+          python -m pip check
+          python -c "import matplotlib, numpy, pandas, scipy, osgeo.gdal_array; print(numpy.__version__)"
       - name: Run all source and installed checks with QGIS, OGR and PyRORB main
         env:
           QT_QPA_PLATFORM: offscreen
