@@ -33,6 +33,7 @@ from .ge_format import (
 )
 from .output_selection import graphical_output_fields, graphical_print_flag, validate_station_name
 from .storage import CatgStorage
+from .storage_graphics import storage_annotated_rows, storage_graphic_rows
 from .catg_transfers import CatgPrescribedAsset, CatgTransfer, transfer_records
 
 
@@ -321,7 +322,7 @@ class VectorBlock():
             raise ValueError("An unprinted outlet requires explicit annotated graph binding")
         if annotated and (explicit_reach_types or mode != 1 or len(_annotated_routes) != sum(
             record.code in (1, 2, 5) for record in controls
-        ) or any(record.code not in (1, 2, 3, 4, 5, 7, "7.1") for record in controls)):
+        ) or any(record.code not in (1, 2, 3, 4, 5, 6, 7, 16, "7.1") for record in controls)):
             raise ValueError("Annotated routes require the bounded implicit-natural ordinary control sequence")
         lines = [str(mode)]
         running = False
@@ -367,8 +368,12 @@ class VectorBlock():
                     raise ValueError("Nonempty graphical storage encoding is not yet supported")
                 if not isinstance(record.storage, CatgStorage) or record.length_km is not None or record.physical_print:
                     raise ValueError("Storage requires typed operands and no reach or physical-print operand")
-                lines.append(f"{code}, {label}" if label else str(code))
-                lines.extend(record.storage.records())
+                if annotated:
+                    lines.append(f"{code}, Storage")
+                    lines.extend(storage_annotated_rows(record.storage))
+                else:
+                    lines.append(f"{code}, {label}" if label else str(code))
+                    lines.extend(record.storage.records())
                 continue
             if code in (1, 2, 5, 11, 12, 15):
                 if record.physical_print:
@@ -629,6 +634,16 @@ class VectorBlock():
     def state(self):
         raise AttributeError('State vector is generated not set')
 
+@dataclass(frozen=True)
+class _StorageDrawing:
+    """Native ordinal references resolved by the ordered control walk."""
+
+    storage: CatgStorage
+    code: int
+    inlet: int
+    outlet: int
+
+
 class GraphicsBlock():
     """Builds the graphics block for the RORB control file.
     """
@@ -669,6 +684,7 @@ class GraphicsBlock():
         preserve_aspect: bool = False,
         profile: CatgProfile | None = None,
         background_reference: str | None = None,
+        _storage_edges: tuple[_StorageDrawing, ...] = (),
     ) -> str:
         """Build a fresh graphical block without mutating the raw drawing.
 
@@ -697,8 +713,23 @@ class GraphicsBlock():
             + drawing._generateNodeString()
             + f"{resources.rorb.LEADING_TOKEN}\n"
             + drawing._generateReachString(profile)
-            + resources.rorb.GRAPHICAL_TAIL
+            + drawing._graphical_tail(_storage_edges)
         )
+
+    def _graphical_tail(self, edges: tuple[_StorageDrawing, ...]) -> str:
+        if not edges:
+            return resources.rorb.GRAPHICAL_TAIL
+        nodes = {node["id"]: node for node in self._nodeVector}
+        lines = ["C", "C #STORAGES", f"C{len(edges):7}"]
+        for ordinal, edge in enumerate(edges, 1):
+            # Schematic icon only. Use the midpoint of the already normalised
+            # physical endpoints. Never turn the edge into a routing reach.
+            start, end = nodes[edge.inlet], nodes[edge.outlet]
+            lines.extend(storage_graphic_rows(
+                edge.storage, ordinal, edge.inlet, edge.outlet,
+                x=(start["x"] + end["x"]) / 2, y=(start["y"] + end["y"]) / 2, code=edge.code,
+            ))
+        return "\n".join((*lines, "C", "C #INFLOW/OUTFLOW", "C      0", "C", "C END RORB_GE", "C", ""))
 
     def _replaceIDTags(self, vector: list) -> None:
         """Resolve only typed legacy identity tags, never unrelated display values."""
@@ -903,8 +934,9 @@ def _effective_print_flag(node: OrderedNode) -> int:
 def _validate_ordered_print_nodes(
     controls: Sequence[OrderedControl], nodes: Sequence[OrderedNode], reaches: Sequence[OrderedReach],
     *, annotated: bool = False, unprinted_outlet: bool = False,
-) -> None:
-    """Validate explicit control-to-node output binding and terminal closure."""
+) -> tuple[_StorageDrawing, ...]:
+    """Validate output binding and resolve directed storage edges while walking the controls."""
+    edges: list[_StorageDrawing] = []
     terminal_actual = any(control.code == "7.1" for control in controls) if annotated else False
     terminal_flag = 0 if unprinted_outlet else 71 if terminal_actual else 70
     points = {}
@@ -919,7 +951,7 @@ def _validate_ordered_print_nodes(
     if len(points) != count:
         raise ValueError("Graphical print count differs from the ordinary code-7 vector")
     if not annotated and count == 1:
-        return  # Preserve the historical single-print caller contract.
+        return ()  # Preserve the historical single-print caller contract.
     names = [
         node.physical_print_label if annotated else node.name for node in points.values()
         if _effective_print_flag(node) != 71
@@ -947,6 +979,17 @@ def _validate_ordered_print_nodes(
                     or (code != 1 and current != reach.upstream)):
                 raise ValueError("Computational route disagrees with its graphical endpoints or source role")
             current = reach.downstream
+        elif code in (6, 16):
+            if current is None or control.storage is None:
+                raise ValueError("Storage needs a running hydrograph and typed operands")
+            inlet = by_id.get(current)
+            outlet = by_id.get(inlet.downstream) if inlet is not None else None
+            if (inlet is None or outlet is None or inlet.source or inlet.outlet or outlet.source or outlet.outlet
+                    or current == outlet.identifier or any(r.upstream == current for r in reaches)
+                    or any(edge.inlet == current for edge in edges) or control.label):
+                raise ValueError("Storage must replace a distinct interior edge between non-source nodes")
+            edges.append(_StorageDrawing(control.storage, int(code), current, outlet.identifier))
+            current = outlet.identifier
         elif code == 3:
             if current is None:
                 raise ValueError("Graphical store requires a running hydrograph")
@@ -967,6 +1010,13 @@ def _validate_ordered_print_nodes(
                 raise ValueError("Code-7 location does not match the graphical print node label")
     if points or stack or current != next(node.identifier for node in nodes if node.outlet):
         raise ValueError("Graphical multi-print vector does not close at its outlet")
+    validate_unique_names(tuple(edge.storage.name for edge in edges), "storage")
+    if len(edges) == 2 and (
+        [(edge.storage.discharge_flag, edge.code) for edge in edges] != [(0, 16), (1, 6)]
+        or any(edge.storage.elevation_storage is not None for edge in edges)
+    ):
+        raise ValueError("Two-storage drawings require distinct parametric then tabulated basins without H-S")
+    return tuple(edges)
 
 
 def render_ordered_catg(
@@ -1004,6 +1054,14 @@ def render_ordered_catg(
     if unprinted_outlet and profile not in (CatgProfile.GE_652_TF, CatgProfile.GE_652_TT):
         raise ValueError("Unprinted outlet requires GE 6.52 T F or T T")
     allowed_controls = (1, 2, 3, 4, 5, 7, "7.1") if profile is CatgProfile.GE_652_TT else (1, 2, 3, 4, 5, 7)
+    storage_count = sum(c.code in (6, 16) for c in controls)
+    if storage_count and (nodes or reaches or explicit_reach_types):
+        codes = tuple(c.code for c in controls)
+        if (profile is not CatgProfile.GE_652_TF or unprinted_outlet
+                or codes not in ((1, 6, 5, 7), (1, 16, 5, 7), (1, 16, 3, 1, 4, 6, 5, 7))
+                or any(n.raw_excess or n.terminal_excess for n in nodes)):
+            raise ValueError("Unsupported graphical storage profile or control sequence")
+        allowed_controls = (1, 3, 4, 5, 6, 7, 16)
     if annotated and (not nodes or not reaches or any(c.code not in allowed_controls for c in controls)):
         raise ValueError("Annotated authoring requires explicit evidenced graphical nodes, reaches and controls")
     if annotated:
@@ -1028,8 +1086,6 @@ def render_ordered_catg(
                 or tuple(c.code for c in controls if c.code == 7) != (7,)
                 or controls[-1].code != 7):
             raise ValueError("Graphical translation is bounded to one link in a mixed single-source serial tree with one terminal print")
-    if (nodes or reaches or explicit_reach_types) and any(control.code in (6, 16) for control in controls):
-        raise ValueError("Nonempty graphical storage encoding is not yet supported")
     if (nodes or reaches) and any(control.transfer is not None for control in controls):
         raise ValueError("Nonempty graphical transfer records are not characterised")
     def build_vector(annotations: tuple[_AnnotatedRoute, ...] = ()) -> str:
@@ -1050,7 +1106,7 @@ def render_ordered_catg(
             f"{title}\nC RORB_GE 002\nC #NODES\nC 0\nC #REACHES\nC 0\n"
             "C #STORAGES\nC 0\nC #INFLOW/OUTFLOW\nC 0\nC END RORB_GE\nC\n" + (vector if vector is not None else build_vector())
         )
-    if not nodes or not reaches or len(reaches) != len(nodes) - 1:
+    if not nodes or not reaches or len(reaches) + storage_count != len(nodes) - 1:
         raise ValueError("Edited RORB_GE 6.45 requires explicit ordered graphical nodes and reaches")
     if [n.identifier for n in nodes] != list(range(1, len(nodes) + 1)):
         raise ValueError("Graphical node IDs must be consecutive and source ordered")
@@ -1104,8 +1160,9 @@ def render_ordered_catg(
             raise ValueError("Graphical translation link order must terminate at the actual outlet")
     if sum(n.outlet for n in nodes) != 1:
         raise ValueError("Exactly one graphical outlet is required")
-    _validate_ordered_print_nodes(controls, nodes, reaches, annotated=annotated,
-                                  unprinted_outlet=unprinted_outlet)
+    storage_edges = _validate_ordered_print_nodes(
+        controls, nodes, reaches, annotated=annotated, unprinted_outlet=unprinted_outlet,
+    )
     ids = {n.identifier for n in nodes}
     annotations: tuple[_AnnotatedRoute, ...] = ()
     if annotated:
@@ -1129,7 +1186,7 @@ def render_ordered_catg(
             terminal = next(node for node in nodes if node.outlet)
             if unprinted_outlet and raw_selected:
                 raise ValueError("Combined raw-excess selection and unprinted terminal is not characterised")
-            if not raw_selected:
+            if not raw_selected and not storage_edges:
                 if terminal.terminal_excess != 7:
                     raise ValueError("GE 6.52 T F requires explicitly selected raw excess or explicit terminal excess 7 in this bounded writer")
                 if sum(_effective_print_flag(n) != 0 for n in nodes) != (1 if unprinted_outlet else 2):
@@ -1203,5 +1260,5 @@ def render_ordered_catg(
         "x": r.x, "y": r.y, "additional_midpoints": r.additional_midpoints,
     } for r in reaches]
     return graphics.build(title=title, profile=profile, preserve_aspect=True,
-                          background_reference=background_reference) + vector
+                          background_reference=background_reference, _storage_edges=storage_edges) + vector
 

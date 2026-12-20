@@ -1,7 +1,7 @@
 # Fixed special-storage CATG authoring (#11)
 
 The existing ordered writer and typed CatgModel support **headless RORB_GE
-002** code 6/16. No GIS, PyRORB or native executable is required to construct
+002** and bounded **GE 6.52 T F** storage controls 6/16. No GIS, PyRORB or native executable is required to construct
 a model. PyRORB remains the reader and solver.
 
 ```python
@@ -39,12 +39,8 @@ encoded; the drawdown prefix -99 is allowed. Decimal operands are rendered
 without rounding or knot reordering.
 
 The headless profile intentionally has zero graphical storage declarations.
-A modern storage declaration is a directed inlet/outlet edge, not an
-ordinary reach or single node. Until the shared annotated profile and
-graph-edge contract are integrated and exact graphical payloads evidenced,
-graphical storage export is refused. PyRORB #412/#419 demonstrates one
-GE 6.52 free-weir table profile, not graphical flag 0/1/2 or multiple
-storages. No placeholder graphical records.
+The [directed graphical form](#ge-652-t-f-storage-export) uses explicit
+endpoints on the same typed operations.
 
 Evidence: PyRORB #336, #337, #340, #374, #381, #384 and #412; see the
 [feature matrix](https://github.com/Chain-Frost/pyrorb/blob/32f97b36962e9e739c6bbe3f1013079b7d8448da/docs/CMD_FEATURE_MATRIX.md)
@@ -136,20 +132,38 @@ ordinals, independently of ordinary reach/print ordinals. GE002 does not
 serialize these physical node IDs; its reader can verify the corresponding
 ordered storage and reach identities, not graphical geometry.
 
-`pyromb.models.storage_graphics.free_weir_graphic_fields` provides the
-bounded, immutable field payload for ROMB1-G's common checked formatting
-path: one GE 6.52 free-weir storage, H-S table, assigned inlet/outlet node
-ordinals, normalized XY, code-derived print flag, actual shared coefficient,
-original crest/length order, H and S continuation rows, and the observed
-reserved zero columns. It does not format a string or guess field widths.
-The exact token layout is established by the public synthetic reader
-fixture at PyRORB #419 (b8fe3d95c430bd94d44f29ffb768033486aef188,
-tests/test_ge_652_storage.py). All other graphical storage profiles and
-non-single ordinals are refused. This is a semantic handoff, not native
-editor admission. ROMB1-G/B/D/F must integrate it into the one accepted
-GraphicsBlock, with explicit annotated computation bindings, checked
-native widths and native editor readback before enabling modern exports.
+## GE 6.52 T F storage export
 
+Use `CatgProfile.GE_652_TF`, named nodes with XY, named natural reaches
+with display midpoints, zero impervious fraction and one named ordinary
+terminal print. Keep raw and terminal excess flags at zero. Assign the
+storage operation its own distinct interior inlet and outlet. The writer
+places the icon halfway between the normalised endpoints. Display
+coordinates have no hydraulic meaning.
+
+The supported single-storage vectors are 1, 6 or 16, 5, 7. All ten
+observed combinations of S-Q and H-S types are covered. The branched
+two-storage vector 1, 16, 3, 1, 4, 6, 5, 7 uses a parametric basin before
+the confluence and a tabulated basin after it, both without H-S data.
+Ordinals follow the storage control order. Use distinct storage names of
+up to 20 characters, at most three knots per table and at most two
+spillways and two pipe groups. Unrepresentable operands and unqualified
+profile combinations are refused. Existing headless limits remain unchanged.
+
+Generate all eleven public examples in a fresh directory with
+
+```sh
+python scripts/export_storage_witnesses.py --graphical scratch/storage-graphical
+```
+
+The [editor captures](https://github.com/Chain-Frost/pyromb/tree/73213d4c8c34f9b558557020a7e9431a353efe26/documentation/evidence/romb1-e-storage-ge652-exact)
+establish the graphical and annotated storage records. Tests compare
+these records using the original icon positions and independently verify
+authored files with PyRORB 26.12.20.1. The pinned historical reader
+continues to refuse graphical storage. The integrated writer still needs
+native editor verification of the newly exported CATGs. Preserve any
+changes to labels, diagnostics, ordinals, numeric operands or geometry.
+No new solver qualification is implied.
 
 ## Reproducible synthetic witnesses
 
@@ -172,7 +186,7 @@ receipts. These headless files do not establish modern graphical
 round-trip or graphical record widths.
 
 
-## Native editor acquisition before graphical integration
+## Historical native acquisition
 
 The [7 December native receipt](https://github.com/Chain-Frost/pyromb/pull/22#issuecomment-7462625404)
 qualified the three selected headless wet cases (847/847 discharge ordinates)
@@ -180,44 +194,7 @@ and all nine semantic exports at 994608b1d8d3e4159258f533f358d5ff83429134.
 The six unselected wet cases remain not_run. Reuse this receipt; do not
 repeat the underlying CMD campaign.
 
-Native graphical record acquisition need not wait for the composed writer.
-Use the existing standalone 6.45 renderer to prepare two ordinary
-geometry-only seeds and a machine-readable edit plan:
-
-```sh
-python scripts/export_storage_witnesses.py --editor-seeds scratch/storage-editor
-```
-
-The plan has eleven target cases covering the ten applicable discharge/H-S
-flag combinations, both storage codes, nonzero initial-state variants and
-one branched two-storage case. It uses the nine-witness source definitions
-and additional public #374/#384/#393 operands. No pipe-only or fractional
-design trial is included. The default headless exporter and its frozen
-manifest remain unchanged.
-
-**These seeds are not storage CATGs or numerical input models.** Temporary
-S1/S2 ordinary reaches reserve the intended storage endpoints for the
-native editor. Their 1 km lengths have no hydraulic significance. Starting
-from a fresh copy for each case, remove/replace the temporary reaches with
-actual storage declarations using the legitimate RORB GE 6.52 editor.
-Do not leave the temporary routing in the finished model. The manifest
-binds each expected code, storage ID, inlet/outlet node and seed reach,
-full typed computational operand records and target order. Seed ordinals
-are not assertions about post-edit native ordinals. Record the actual
-native mapping, including any changed computation order.
-
-For each supported combination, save a new CATG, close, reopen and save
-again in an isolated directory. Retain the original bytes, complete
-#STORAGES records and continuations (whitespace, precision, counts and
-line breaks), graphical node/reach references and annotated computational
-records, diagnostic-output selection and any native refusal or rewrite.
-Verify editor-entered values against the saved files, not merely text
-displayed in the editor. Freeze the two seed and plan hashes, executable
-identity, native output hashes and outcomes. Do not invent record widths
-from a single token's start position. If the editor cannot create a case,
-retain the adverse evidence and stop that case; no substitute outlet or
-solver trial is required. Only approved synthetic CATG captures may be
-committed to the fork evidence branch; keep restricted material private.
-ROMB1-G and ROMB1-E consume the resulting actual native records through
-the shared formatter. Reader admission and final integrated readback
-remain distinct checks, not prerequisites to acquiring native layouts.
+The original `--editor-seeds` option reproduces only the geometry and
+edit plan behind the retained captures. Its temporary S1 and S2 reaches
+are placeholders for editing. Never route these geometry seeds. Use
+`--graphical` for the complete directed models.
