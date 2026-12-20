@@ -9,6 +9,10 @@ from .core.traveller import Traveller
 from .models import RORB, URBS, WBNM
 from .models.catg import (
     CatgDiagnostic,
+    CatgImperviousTable,
+    CatgAreaProvenance,
+    CatgInterstationArea,
+    CatgDiagnosticTap,
     CatgModel,
     CatgNode,
     CatgOperation,
@@ -30,6 +34,10 @@ __all__ = [
     "WBNM",
     "URBS",
     "CatgDiagnostic",
+    "CatgImperviousTable",
+    "CatgAreaProvenance",
+    "CatgInterstationArea",
+    "CatgDiagnosticTap",
     "CatgModel",
     "CatgNode",
     "CatgOperation",
