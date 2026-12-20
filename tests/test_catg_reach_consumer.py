@@ -7,11 +7,11 @@ import pytest
 
 from pyromb import CatgProfile
 from pyromb.core.attributes.reach import ReachType
-from test_catg_reaches import mixed
+from test_catg_reaches import graphical_translation, mixed
 
 pytest.importorskip("pyrorb.rorb_codec")
 from pyrorb.integration import parse_run_bytes
-from pyrorb.rorb_codec import original_bytes, parse_catg
+from pyrorb.rorb_codec import RorbFormatError, original_bytes, parse_catg
 from pyrorb.rorb_model import from_json, to_json
 
 D = Decimal
@@ -63,3 +63,20 @@ def test_wet_mixed_translation_round_trip() -> None:
         (D("2.4"), 3, D("0.1")), (D("4.2"), 4, None),
     ]
     assert catg.subareas[0].area_km2 == D(2)
+
+
+@pytest.mark.parametrize("code", [8, 18])
+@pytest.mark.parametrize(("shift", "status", "message"), [
+    (-2, "invalid", r"Expected integer in \[0, 1000000\]: '-2'"),
+    (2, "unsupported", "Graphical reach translations/additional prints"),
+])
+def test_graphical_translation_preserves_explicit_reader_refusal(
+    code: int, shift: int, status: str, message: str,
+) -> None:
+    # The pinned reader misclassifies the observed negative field as invalid
+    # before reaching its unsupported-positive-translation guard.
+    # Neither refusal constitutes round-trip or editor acceptance.
+    raw = graphical_translation(code, shift).render().encode("ascii")
+    with pytest.raises(RorbFormatError, match=message) as error:
+        parse_catg(raw)
+    assert error.value.status == status

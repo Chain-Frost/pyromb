@@ -77,3 +77,19 @@ jobs:
           export PYROMB_GRAPHICAL_TRANSFER_EVIDENCE="$root/graphical-evidence/documentation/evidence/romb1-f-graphical-transfers"
           cd "$(mktemp -d)"
           python -m pytest -q "$root/tests/test_transfer_graphics.py" -k native_witness
+
+      - uses: actions/checkout@v4
+        with:
+          repository: Chain-Frost/pyrorb
+          ref: 73728dbc2ec96e5c7d5437018b44ceff8c787142
+          path: gauging-consumer
+          persist-credentials: false
+      - name: Bounded graphical actual gauge readback (acceptance only)
+        run: |
+          root="$PWD"
+          git -C gauging-consumer rev-parse HEAD
+          cd "$(mktemp -d)"
+          export PYTHONPATH="$root/gauging-consumer/src"
+          export PYROMB_GAUGE_READER_415=1
+          python -c "import pyrorb; print(pyrorb.__file__); assert 'gauging-consumer' in pyrorb.__file__"
+          python -m pytest -q "$root/tests/test_ge_annotated.py" -k terminal_actual_graphical_source_binding

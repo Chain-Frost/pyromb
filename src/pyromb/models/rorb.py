@@ -31,7 +31,7 @@ from .ge_format import (
     validate_title,
     validate_unique_names,
 )
-from .output_selection import graphical_output_fields, validate_station_name
+from .output_selection import graphical_output_fields, graphical_print_flag, validate_station_name
 from .storage import CatgStorage
 from .catg_transfers import CatgPrescribedAsset, CatgTransfer, transfer_records
 
@@ -89,6 +89,9 @@ class OrderedReach:
     reach_type: ReachType = ReachType.NATURAL
     slope_percent: Decimal | None = None
     additional_midpoints: tuple[Point, ...] = ()
+    # Translated links retain inactive editor length/type/slope fields.
+    translation_increments: int | None = None
+    translation_print: bool = False
 
 
 @dataclass(frozen=True)
@@ -295,6 +298,8 @@ class VectorBlock():
         reach_header: int | None = None,
         impervious_table: ImperviousTableMode | None = None,
         _annotated_routes: tuple[_AnnotatedRoute, ...] = (),
+        _unprinted_outlet: bool = False,
+        graphical_translation: bool = False,
     ) -> str:
         """Render ordered records without reconstructing their order from drawing XY."""
         if len(areas_km2) != len(impervious_fractions):
@@ -310,12 +315,14 @@ class VectorBlock():
         ):
             raise ValueError("Area-free ordered controls require the prescribed-only headless profile")
         mode = _reach_header(explicit_reach_types, reach_header)
+        natural_reaches = all(record.reach_type is ReachType.NATURAL for record in controls)
         annotated = bool(_annotated_routes)
+        if _unprinted_outlet and not annotated:
+            raise ValueError("An unprinted outlet requires explicit annotated graph binding")
         if annotated and (explicit_reach_types or mode != 1 or len(_annotated_routes) != sum(
             record.code in (1, 2, 5) for record in controls
-        ) or any(record.code not in (1, 2, 3, 4, 5, 7) for record in controls)):
+        ) or any(record.code not in (1, 2, 3, 4, 5, 7, "7.1") for record in controls)):
             raise ValueError("Annotated routes require the bounded implicit-natural ordinary control sequence")
-        natural_reaches = all(record.reach_type is ReachType.NATURAL for record in controls)
         lines = [str(mode)]
         running = False
         sources = 0
@@ -392,8 +399,8 @@ class VectorBlock():
                 if code in (1, 11):
                     running = True
             elif code in (8, 18):
-                if explicit_reach_types:
-                    raise ValueError("Graphical translation bindings are not yet native-qualified")
+                if explicit_reach_types and not graphical_translation:
+                    raise ValueError("Graphical translation requires a validated link binding")
                 if record.physical_print or not running:
                     raise ValueError("Translation requires a running hydrograph and no physical print operand")
                 shift = validate_translation_increments(record.translation_increments)
@@ -418,7 +425,8 @@ class VectorBlock():
             sources != len(areas_km2)
             or (not reaches and not (area_free and any(record.code in (6, 16) for record in controls)))
             or prints < 1
-            or controls[-1].code not in (7, "7.1")
+            or (controls[-1].code not in (1, 2, 5) if _unprinted_outlet
+                else controls[-1].code not in (7, "7.1"))
             or (controls[0].code == 11 and (prints != 1 or controls[-1].code != 7))
         ):
             raise ValueError("Ordered control/source/print counts are inconsistent")
@@ -740,8 +748,8 @@ class GraphicsBlock():
         for row in self._nodeVector:
             fields = {key: value for key, value in row.items() if key != "physical_print_label"}
             attachment = row.get("physical_print_label")
-            if attachment is not None and row["print"] != 70:
-                raise ValueError("An attached ordinary print label requires native print flag 70")
+            if attachment is not None and row["print"] not in (70, 71, 72):
+                raise ValueError("An attached physical label requires native print flag 70/71/72")
             parts.extend((fixed_record(fields, schema, section="node"), "\n",
                           attached_print_record(attachment) if attachment is not None else "C\n"))
         return "".join(parts)
@@ -894,26 +902,34 @@ def _effective_print_flag(node: OrderedNode) -> int:
 
 def _validate_ordered_print_nodes(
     controls: Sequence[OrderedControl], nodes: Sequence[OrderedNode], reaches: Sequence[OrderedReach],
-    *, annotated: bool = False,
+    *, annotated: bool = False, unprinted_outlet: bool = False,
 ) -> None:
-    """Validate ordinary print bindings; annotated profiles use the attached physical label."""
+    """Validate explicit control-to-node output binding and terminal closure."""
+    terminal_actual = any(control.code == "7.1" for control in controls) if annotated else False
+    terminal_flag = 0 if unprinted_outlet else 71 if terminal_actual else 70
     points = {}
     for node in nodes:
         flag = _effective_print_flag(node)
-        if type(flag) is not int or flag not in (0, 70) or (node.outlet and flag != 70):
-            raise ValueError("GE 6.45 supports only node print flags 0/70 with a printed outlet")
-        if flag == 70:
+        allowed = (0, 70, 71) if annotated else (0, 70)
+        if type(flag) is not int or flag not in allowed or (node.outlet and flag != terminal_flag):
+            raise ValueError("Graphical node print flags disagree with the selected physical outlet/profile")
+        if flag:
             points[node.identifier] = node
-    count = sum(control.code == 7 for control in controls)
+    count = sum(control.code in (7, "7.1", "7.2") for control in controls)
     if len(points) != count:
         raise ValueError("Graphical print count differs from the ordinary code-7 vector")
     if not annotated and count == 1:
         return  # Preserve the historical single-print caller contract.
-    names = [node.physical_print_label if annotated else node.name for node in points.values()]
-    if any(node.source for node in points.values()) or any(not name for name in names) or len(set(names)) != count:
+    names = [
+        node.physical_print_label if annotated else node.name for node in points.values()
+        if _effective_print_flag(node) != 71
+    ]
+    if any(node.source for node in points.values()) or any(not name for name in names) or len(set(names)) != len(names):
         raise ValueError("Graphical prints require distinct named non-source nodes")
     if annotated and count not in (1, 2):
         raise ValueError("Annotated ordinary profile supports one or two print nodes")
+    if unprinted_outlet and count != 1:
+        raise ValueError("Unprinted outlet requires exactly one intermediate ordinary print")
     if not annotated and len({reach.length_km for reach in reaches}) != len(reaches):
         raise ValueError("Multiple graphical prints require unique reach lengths in this profile")
     by_id = {node.identifier: node for node in nodes}
@@ -939,9 +955,15 @@ def _validate_ordered_print_nodes(
         elif code == 4:
             if current is None or not stack or stack.pop() != current:
                 raise ValueError("Graphical join requires both branches at the same node")
-        elif code == 7:
+        elif code in (7, "7.1", "7.2"):
             point = points.pop(current, None) if current is not None else None
-            if point is None or (point.physical_print_label if annotated else point.name) != control.physical_print:
+            if point is None or _effective_print_flag(point) != graphical_print_flag(code):
+                raise ValueError("Control code does not bind its graphical print flag and physical node")
+            label = point.physical_print_label if annotated else point.name
+            if code == "7.1":
+                if control.physical_print:
+                    raise ValueError("Actual station name belongs to STM, not the computational CATG")
+            elif label != control.physical_print:
                 raise ValueError("Code-7 location does not match the graphical print node label")
     if points or stack or current != next(node.identifier for node in nodes if node.outlet):
         raise ValueError("Graphical multi-print vector does not close at its outlet")
@@ -960,6 +982,7 @@ def render_ordered_catg(
     impervious_table: ImperviousTableMode | None = None,
     profile: CatgProfile | None = None,
     background_reference: str | None = None,
+    unprinted_outlet: bool = False,
 ) -> str:
     """Public ordered RORB_GE writer, independent of GIS traversal.
 
@@ -976,12 +999,35 @@ def render_ordered_catg(
     background_record(profile, background_reference)
     if annotated and (explicit_reach_types or _reach_header(explicit_reach_types, reach_header) != 1):
         raise ValueError("The annotated profile requires implicit natural reach mode 1")
-    if annotated and (not nodes or not reaches or any(c.code not in (1, 2, 3, 4, 5, 7) for c in controls)):
-        raise ValueError("Annotated authoring requires explicit ordinary graphical nodes, reaches and controls")
+    if type(unprinted_outlet) is not bool:
+        raise ValueError("Unprinted outlet selection must be boolean")
+    if unprinted_outlet and profile not in (CatgProfile.GE_652_TF, CatgProfile.GE_652_TT):
+        raise ValueError("Unprinted outlet requires GE 6.52 T F or T T")
+    allowed_controls = (1, 2, 3, 4, 5, 7, "7.1") if profile is CatgProfile.GE_652_TT else (1, 2, 3, 4, 5, 7)
+    if annotated and (not nodes or not reaches or any(c.code not in allowed_controls for c in controls)):
+        raise ValueError("Annotated authoring requires explicit evidenced graphical nodes, reaches and controls")
+    if annotated:
+        prints = tuple(c.code for c in controls if c.code in (7, "7.1", "7.2"))
+        if "7.1" in prints and (
+            profile is not CatgProfile.GE_652_TT or prints != ("7.1",)
+            or controls[-1].code != "7.1" or unprinted_outlet
+        ):
+            raise ValueError("GE 6.52 T T requires a single terminal actual gauge")
+        if unprinted_outlet and (prints != (7,) or controls[-1].code not in (1, 2, 5)):
+            raise ValueError("Unprinted outlet requires one intermediate ordinary print and final routing")
     if profile is CatgProfile.GE_002 and explicit_reach_types:
         raise ValueError("GE 002 ordered authoring does not support explicit reach types")
-    if (nodes or reaches) and any(control.code in (8, 18) for control in controls):
-        raise ValueError("Graphical translation bindings are not yet native-qualified")
+    translations = [control for control in controls if control.code in (8, 18)]
+    graphical_translation = bool((nodes or reaches) and translations)
+    if graphical_translation:
+        if (profile is not CatgProfile.GE_645 or not explicit_reach_types
+                or _reach_header(explicit_reach_types, reach_header) != 0
+                or len(areas_km2) != 1 or len(translations) != 1
+                or any(control.code not in (1, 5, 7, 8, 18) for control in controls)
+                or any(control.label for control in translations)
+                or tuple(c.code for c in controls if c.code == 7) != (7,)
+                or controls[-1].code != 7):
+            raise ValueError("Graphical translation is bounded to one link in a mixed single-source serial tree with one terminal print")
     if (nodes or reaches or explicit_reach_types) and any(control.code in (6, 16) for control in controls):
         raise ValueError("Nonempty graphical storage encoding is not yet supported")
     if (nodes or reaches) and any(control.transfer is not None for control in controls):
@@ -990,6 +1036,7 @@ def render_ordered_catg(
         return VectorBlock().build_ordered(
             controls, areas_km2, impervious_fractions, explicit_reach_types=explicit_reach_types,
             reach_header=reach_header, impervious_table=impervious_table, _annotated_routes=annotations,
+            _unprinted_outlet=unprinted_outlet, graphical_translation=graphical_translation,
         )
 
     # Preserve established legacy diagnostic ordering; annotated records need the
@@ -1019,18 +1066,46 @@ def render_ordered_catg(
     ):
         raise ValueError("Graphical source order, area or FI disagrees with ordered computational sources")
     route_controls = [control for control in controls if control.code in (1, 2, 5)]
-    if (
-        len(route_controls) != len(reaches)
-        or any(
-            (reach.length_km, reach.reach_type, reach.slope_percent)
-            != (control.length_km, control.reach_type, control.slope_percent)
-            for reach, control in zip(reaches, route_controls, strict=True)
-        )
-    ):
-        raise ValueError("Graphical reach order, physical length, type or slope disagrees with ordered controls")
+    link_controls = [
+        control for control in controls
+        if control.code in (1, 2, 5) or (graphical_translation and control.code in (8, 18))
+    ]
+    if len(link_controls) != len(reaches):
+        raise ValueError("Graphical reach order or count disagrees with ordered controls")
+    for reach, control in zip(reaches, link_controls, strict=True):
+        if type(reach.translation_print) is not bool:
+            raise ValueError("Graphical translation print selection must be boolean")
+        if control.code in (8, 18):
+            shift = validate_translation_increments(reach.translation_increments)
+            if shift != control.translation_increments or reach.translation_print != (control.code == 18):
+                raise ValueError("Graphical translation shift/print fields disagree with ordered control")
+        elif reach.translation_increments is not None or reach.translation_print:
+            raise ValueError("Graphical translation fields require a corresponding ordered translation control")
+        elif (reach.length_km, reach.reach_type, reach.slope_percent) != (
+            control.length_km, control.reach_type, control.slope_percent
+        ):
+            raise ValueError("Graphical reach order, physical length, type or slope disagrees with ordered controls")
+    if graphical_translation:
+        # Explicit directed ordering; neither display geometry nor equal lengths bind a shift.
+        outlet_id = next((node.identifier for node in nodes if node.outlet), None)
+        by_id = {node.identifier: node for node in nodes}
+        running = source_nodes[0].identifier
+        visited = {running}
+        for reach, control in zip(reaches, link_controls, strict=True):
+            if (reach.upstream != running or reach.downstream not in by_id
+                    or reach.downstream in visited or by_id[running].downstream != reach.downstream):
+                raise ValueError("Graphical translation requires a consistent directed serial link order")
+            if control.code in (8, 18) and (reach.upstream == source_nodes[0].identifier
+                                           or reach.downstream == outlet_id):
+                raise ValueError("Graphical translation must replace an interior non-source routing link")
+            running = reach.downstream
+            visited.add(running)
+        if running != outlet_id or visited != set(by_id) or by_id[running].downstream != 0:
+            raise ValueError("Graphical translation link order must terminate at the actual outlet")
     if sum(n.outlet for n in nodes) != 1:
         raise ValueError("Exactly one graphical outlet is required")
-    _validate_ordered_print_nodes(controls, nodes, reaches, annotated=annotated)
+    _validate_ordered_print_nodes(controls, nodes, reaches, annotated=annotated,
+                                  unprinted_outlet=unprinted_outlet)
     ids = {n.identifier for n in nodes}
     annotations: tuple[_AnnotatedRoute, ...] = ()
     if annotated:
@@ -1050,12 +1125,16 @@ def render_ordered_catg(
         ):
             raise ValueError("Annotated computational source order does not match graphical source ordinals")
         if profile is CatgProfile.GE_652_TF:
-            if not any(n.raw_excess for n in source_nodes):
-                terminal = next(n for n in nodes if n.outlet)
+            raw_selected = any(n.raw_excess for n in source_nodes)
+            terminal = next(node for node in nodes if node.outlet)
+            if unprinted_outlet and raw_selected:
+                raise ValueError("Combined raw-excess selection and unprinted terminal is not characterised")
+            if not raw_selected:
                 if terminal.terminal_excess != 7:
                     raise ValueError("GE 6.52 T F requires explicitly selected raw excess or explicit terminal excess 7 in this bounded writer")
-                if sum(c.code == 7 for c in controls) != 2:
-                    raise ValueError("GE 6.52 T F with terminal excess 7 and no raw excess requires two ordinary prints")
+                if sum(_effective_print_flag(n) != 0 for n in nodes) != (1 if unprinted_outlet else 2):
+                    raise ValueError("GE 6.52 T F with terminal excess 7 and no raw excess requires "
+                                     + ("one intermediate print" if unprinted_outlet else "two ordinary prints"))
             if any(not n.name for n in nodes if not n.outlet) or any(not r.name for r in reaches):
                 raise ValueError("GE 6.52 T F requires named nonterminal nodes and reaches")
         elif any(r.name for r in reaches):
@@ -1078,14 +1157,18 @@ def render_ordered_catg(
             node.terminal_excess and (profile is not CatgProfile.GE_652_TF or not node.outlet)
         ):
             raise ValueError("Terminal excess 7 requires the GE 6.52 T F physical outlet")
+        flag = _effective_print_flag(node)
+        if type(flag) is not int or flag not in (0, 70, 71, 72):
+            raise ValueError("Invalid graphical print flag")
+        code = {0: None, 70: 7, 71: "7.1", 72: "7.2"}[flag]
         excess_flags[node.identifier] = (
-            graphical_output_fields(7 if _effective_print_flag(node) == 70 else None,
-                                    source=node.source, outlet=node.outlet, raw_excess=node.raw_excess,
+            graphical_output_fields(code, source=node.source, outlet=node.outlet,
+                                    raw_excess=node.raw_excess,
                                     terminal_excess=node.terminal_excess).excess_flag if annotated else 0
         )
         if node.physical_print_label is not None:
-            if not annotated or _effective_print_flag(node) != 70:
-                raise ValueError("Attached physical print label requires an annotated ordinary printed node")
+            if not annotated or flag not in (70, 71):
+                raise ValueError("Attached physical print label requires an annotated printed node")
             attached_print_record(node.physical_print_label)
     for reach in reaches:
         if (reach.upstream not in ids or reach.downstream not in ids
@@ -1113,7 +1196,8 @@ def render_ordered_catg(
     } for n in nodes]
     graphics._reachVector = [{
         "id": r.identifier, "name": _ordered_graphical_name(r.name, "Graphical reach name", 9), "us": r.upstream,
-        "ds": r.downstream, "translation": 0, "type": r.reach_type.value, "print": 0,
+        "ds": r.downstream, "translation": r.translation_increments or 0, "type": r.reach_type.value,
+        "print": int(r.translation_print),
         "length": r.length_km, "slope": r.slope_percent if r.slope_percent is not None else 0.0,
         "npoints": 1 + len(r.additional_midpoints), "comment": 0,
         "x": r.x, "y": r.y, "additional_midpoints": r.additional_midpoints,
