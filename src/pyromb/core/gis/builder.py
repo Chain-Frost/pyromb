@@ -235,6 +235,8 @@ class Builder:
         unassigned = sorted(set(range(len(polygons))) - assigned)
         if unassigned:
             raise ValueError(f"Basin polygons without centroids: {unassigned}")
+        # Unique centroid assignments alone cannot exclude double-counted area.
+        geometry.validate_basin_interiors(polygons)
         return basins
 
     def catg_from_layers(

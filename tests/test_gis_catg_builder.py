@@ -8,7 +8,7 @@ import pytest
 from test_catg_mixed_topology import cross_station
 from test_catg_reaches import mixed
 from test_catg_topology import diversion
-from test_gis_authoring_witness import SPLIT_NODE, SPLIT_REACHES, Feature, layers_for, ogr_layers
+from test_gis_authoring_witness import SPLIT_NODE, SPLIT_REACHES, Feature, layers_for, ogr_layers, source
 from test_storage_graph import directed
 
 from pyromb import Builder, CatgAreaProvenance, CatgModel, CatgNode, CatgProfile, VectorLayer
@@ -101,6 +101,23 @@ def test_gis_import_rejects_inconsistent_rows(layer: str, field: str, value: str
     rows[layer] = (replace(first, fields={**first.fields, field: value}), *others)
     with pytest.raises(ValueError, match=message):
         build(cross_station(), {name: Layer(items) for name, items in rows.items()})
+
+
+@pytest.mark.parametrize("override", [False, True])
+def test_gis_import_rejects_double_counted_square_kilometre(override: bool) -> None:
+    pytest.importorskip("osgeo.osr")
+    rows = layers_for("cross_station")
+    # The original centroids at x=0 and x=2000 are each inside exactly one
+    # polygon. The two 2 km² rectangles cover only 3 km² between them.
+    _, first = source("a", "s1", 500, 0, 2000, 1000)
+    _, second = source("c", "s2", 1500, 0, 2000, 1000)
+    rows["basins"] = (second, first)
+    draft = cross_station()
+    if override:
+        provenance = CatgAreaProvenance("caller-supplied", "Engineering schedule")
+        draft = draft.derive(subareas=tuple(replace(a, area_provenance=provenance) for a in draft.subareas))
+    with pytest.raises(ValueError, match="features 1 and 0 overlap in area"):
+        build(draft, {name: Layer(items) for name, items in rows.items()})
 
 
 def test_gis_import_rejects_swapped_polygon_identities() -> None:
