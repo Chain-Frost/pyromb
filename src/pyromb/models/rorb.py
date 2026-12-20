@@ -861,7 +861,7 @@ class GraphicsBlock():
                 'basin': int(isinstance(node, Basin)),
                 'end': int(node.isOut) if isinstance(node, Confluence) else 0,
                 'ds': ds_name,
-                'name': graphical_name(node.name, "Graphical node name", 3),
+                'name': graphical_name(str(node.name), "Graphical node name", 3),
                 'area': node.area if isinstance(node, Basin) else 0,
                 'fi': node.fi if isinstance(node, Basin) else 0,
                 'print': prnt,
@@ -904,7 +904,7 @@ class GraphicsBlock():
             # Order according to the column order in the control vector.
             data = {
                 'id': ("reach", reach.name),
-                'name': graphical_name(reach.name, "Graphical reach name", 9),
+                'name': graphical_name(str(reach.name), "Graphical reach name", 9),
                 'us': ("node", traveller.getNode(pos).name),
                 'ds': ("node", traveller.getNode(traveller.down(pos)).name),
                 'translation': 0,
