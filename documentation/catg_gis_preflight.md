@@ -1,8 +1,9 @@
-# Advanced GIS authoring: pre-implementation boundary and witnesses (#17)
+# Advanced GIS authoring and projected witnesses (#17)
 
 The optional `Builder.catg_from_layers` and `Builder.insert_on_catg_reach`
-methods use the typed CATG implementation agreed in PR #20 at
-`4d7ee1fe6e6a338be80fa78e8e07f02fb1883fe8`.
+methods use the same typed CATG compiler as direct authoring. The
+[combined review](https://github.com/Chain-Frost/pyromb/pull/31) brings
+the GIS adapter from #27 together with the reconciled writer from #30.
 
 ## Bind projected layers to an ordered CATG draft
 
@@ -128,11 +129,9 @@ still the same four-layer Builder boundary, not another CATG writer.
 
 ## Reusable projected witnesses
 
-tests/test_gis_authoring_witness.py supplies four small EPSG:28350 synthetic
-layer collections, intentionally independent of provisional production class
-signatures. The attribute names are test-only, not a public schema.
-The direct reference factories at candidate #25
-87d584aa1c50a36c2b636dedf62c4f076fda90bc are:
+`tests/test_gis_authoring_witness.py` supplies four small EPSG:28350 synthetic
+layer collections. `tests/test_gis_catg_builder.py` checks six direct and
+OGR authoring combinations using these four sets of layers.
 
 | GIS case | Direct reference | Purpose |
 | --- | --- | --- |
@@ -153,39 +152,25 @@ The five pure fixture checks verify exact source areas, IDs, endpoint bindings
 and split length conservation. Four optional OGR tests materialise separate
 projected GeoPackages, check provider metadata and attributes/geometry readback,
 and exercise existing Builder area calculation and the legacy tree boundary.
-They do **not** establish that the future advanced adapter works. Run with
-the repository's existing Vector test adapter; no native hydrology run is
-necessary for fixture preparation.
+The six advanced checks compare the authored CATG bytes, ordered controls,
+outputs, interstation areas, ordinals, storages, transfers and translations
+with their direct typed counterparts. The split test compares the projected
+edit with the direct edit and rejects a changed vertex.
 
 ## Acceptance scope
 
-The projected witness tests compare direct and GIS-derived models with
-the same accepted profile and explicit operands.
-Check physical values/provenance, control sequence and all source/reach/output,
-ISA, diagnostic, transfer and storage bindings. Compare exact CATG bytes for
-headless witnesses and for graphical witnesses using the same explicit
-schematic data; otherwise compare the computational records separately from
-display geometry. Reuse direct fixtures for actual/dummy output, FI, free
-weirs and combined outlet payloads, area-free cases and supported graphical
-metadata; add GIS cases for these when the contract is accepted. Pipe-only
-and fractional design controls are deferred under #26, not H acceptance gates.
+The layer adapter consumes a complete typed draft. It does not read separate
+asset tables or infer hydraulic operations from spatial proximity. Provider
+metadata and original geometry type checks remain the caller's responsibility.
+The six combinations cover the cases above with both diversion flags and
+two mixed reach profiles. Direct authoring tests for additional structures,
+diagnostics and area-free cases do not establish GIS coverage for every
+combination. Native editor and solver qualification remain separate under #18.
 
-Negative cases: absent or duplicate IDs, unresolved or unused supplemental
-records, mismatched endpoints, ambiguous tolerances, missing/incompatible CRS
-or units, invalid or unsupported geometry, incomplete engineering attributes,
-unsafe split or ID collision, unsupported or lost operations, invalid explicit
-diversion/recovery order. Keep the four-layer path byte-compatible for valid
-RORB/URBS input; reuse unchanged PR16 native GIS acceptance rather than
-rerunning unrelated fixtures. For new adapter paths run focused OGR and,
-where actually exercised, QGIS tests and pinned canonical reader round-trip;
-record exact revision and installed-wheel results. ROMB1-I owns combined
-native editor and interoperability acceptance.
+## Validation inside Builder
 
-## Dependency-independent internal validation increment
-
-The private core/gis/_authoring_preflight.py module implements the checks
-that do not require provisional CATG feature signatures. It is deliberately
-not yet called by Builder and is not a new public API or schema.
+The private `core/gis/_authoring_preflight.py` module supplies these checks
+to the public Builder methods.
 
 - Exact named record indexing and complete one-to-one joins; no silent
   coercion, trimming, case-folding, row loss or duplicate identities.
@@ -208,13 +193,30 @@ not yet called by Builder and is not a new public API or schema.
   The typed edit path still owns physical operands, length conservation,
   stable IDs and operation re-binding.
 
-The combined isolated module/fixture test run on Python 3.13.5 passed 56
-checks with 11 skips (seven new OSR tests and four existing OGR fixture tests;
-Python GDAL bindings unavailable). Locally exercised the exact module and
-test blobs outside a full repository checkout; this is not a full source or
-wheel receipt. Add both GIS test files to the existing integrated CI
-selection once the dependency checkpoint is frozen. Run focused native GIS
-checks only for the new paths. No legacy Builder, Catchment, VectorLayer or
-CATG compiler code changed. The final public mapping, validation of actual
-provider metadata, engineering split/edit and semantic equivalence remain
-dependent on the accepted B–G composite and are still open under #17.
+## Combined verification on 20 December 2026
+
+[Commit 36103413](https://github.com/Chain-Frost/pyromb/commit/361034135d4ae8507c9121515288092fb3d2b6e4)
+passed [fork CI](https://github.com/Chain-Frost/pyromb/actions/runs/50608538878).
+Local Linux checks used CPython 3.13.5, GDAL 3.10.3, QGIS 3.40.6 and the
+[pinned upstream adapter](explainers/pr4_qgis_validation.md#reproduction).
+Source and the isolated installed wheel each passed 324 tests, including
+all 82 advanced GIS checks. The selection also included the QGIS attribute
+and topology tests, basin containment and fixtures, polygon holes, RORB,
+URBS, topology preflight and model validation.
+
+An additional local check opened each of the six GeoPackage combinations
+through QGIS and passed the pinned QVectorLayer objects to the same Builder
+helper as OGR. All six rendered CATGs matched the direct and OGR bytes in
+source and wheel. PyRORB v26.12.20.1 parsed all six and returned the original
+bytes. This checks interchange only. No RORB executable was run.
+
+The legacy `scripts/validate_qgis.py` comparison against
+`ecd5caa45e5c9204233d9a793e4cae9656bbe778` preserved RORB and URBS output
+byte for byte through both providers and both line directions. WBNM still
+raised the existing missing `Basin._type` error on both revisions.
+
+All 36 package modules matched across source, sdist, wheel and installation.
+The local archive SHA-256 values for the tested commit were
+
+- Wheel `b52f608b1ece3d8cea0873e95d749430298adafe442df5f84b280582a99e87c2`
+- Source archive `095ec98f171b7672906ad2b9628923860f1dee5156404b2a5f436a9f8e463a5c`
