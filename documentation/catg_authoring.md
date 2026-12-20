@@ -6,6 +6,12 @@ and OrderedControl/OrderedNode/OrderedReach/render_ordered_catg are unchanged.
 The model compiles to the existing ordered records and delegates all file
 formatting to that writer. No computation is inferred from the schematic.
 
+## Choose an entry point
+
+- To build, check, edit and run a complete synthetic example, use the [PyRORB walkthrough](#route-a-storm-before-and-after-an-edit).
+- For projected layers, follow the [GIS preflight](catg_gis_preflight.md). The adapter produces the same typed model used below.
+- For more complex models, consult [gauges and subareas](catg_gauges_subareas.md), [storage](storage_authoring.md), [transfers](catg-transfers.md) and [mixed topology](catg-mixed-topology.md). Check both the writer profile and the [reader and routing limits](https://github.com/Chain-Frost/pyrorb/blob/main/docs/CMD_FEATURE_MATRIX.md) for your combination.
+
 ## Example
 
     from decimal import Decimal as D
@@ -60,7 +66,7 @@ formatting to that writer. No computation is inferred from the schematic.
   rows, code 1/2, store/join 3/4, route 5, and final outlet print 7/flag 70.
   Existing fixed-width node (2 characters) and reach (8 characters) labels and
   exact three-/six-decimal physical precision apply. No independent route
-  label. Nonzero slope and non-natural reach types are refused until #9.
+  label. For explicit types, slopes and translations see [reach authoring](catg-reaches.md).
 - GE_002 is the existing headless natural-reach profile with code 1/3/4/5/7,
   zero impervious fractions, optional route annotations and intermediate
   prints. The model still requires an explicit physical graph; no graphics
@@ -122,3 +128,62 @@ replayed into this authoring slice. Its existing `Basin._type` failure is
 explicitly excluded from acceptance (as in PR16); no WBNM code or failure
 classification was changed. The previous 999-unit nearest-search cap fix
 is already present in the accepted PR16 continuation (infinite initial minima).
+
+
+## Route a storm before and after an edit
+
+Use this fork revision with PyRORB 26.12.20.1 in a clean directory. PyRORB is
+optional for authoring. This example supplies a synthetic 20 mm storm and
+fixed parameters directly in memory, so it needs no GIS, donor files or native
+executable. Each version gets its own ASCII CATG and embedded JSON project.
+Keep the output directory for inspection and use a new one for another run.
+
+```python
+from decimal import Decimal as D
+from pathlib import Path
+
+from pyromb import CatgModel, CatgNode, CatgOperation, CatgProfile, CatgReach, CatgSubarea
+from pyrorb.engine_execution import run_engine_project
+from pyrorb.integration import parse_run_bytes
+from pyrorb.project_json import EmbeddedRun, Project, write_project
+from pyrorb.rorb_codec import original_bytes
+
+catchment = CatgModel(
+    "One source", CatgProfile.GE_645,
+    nodes=(CatgNode("top", "A", 0, 0), CatgNode("end", "B", 2, 2, outlet=True)),
+    reaches=(CatgReach("river", "R1", "top", "end", D("2.0"), D(0), 1, 1),),
+    subareas=(CatgSubarea("basin", "top", D("2.0"), D(0)),),
+    operations=(CatgOperation(1, "top", "river", "basin"),
+                CatgOperation(7, "end", physical_print="Outlet")),
+)
+edited = catchment.replace_element(CatgSubarea("basin", "top", D("2.5"), D(0)))
+storm = (
+    b"Synthetic storm\nDESIGN\n0.25,68,1,1,1,-99\n0,4\n"
+    b"Temporal weights\n10,30,45,15,-99\n20,-99\n"
+)
+for name, draft in (("base", catchment), ("edited", edited)):
+    if errors := draft.validate():
+        raise ValueError(errors)
+    preview = draft.preview()
+    print(preview.source_ordinals, preview.reach_ordinals, preview.outputs)
+    raw = draft.export(Path(f"{name}.catg")).read_bytes()
+    parameters = (
+        f"# BEGIN\nCat file :{name}.catg\nStm file :storm.stm\nLumped kc:T\nVerbosity:3\n"
+        "Lossmodel:1\nNum ISA  :1\nISA 1    :2.5,0.8\nNum burst:1\nISA 1    :0,0\n# END\n"
+    ).encode("ascii")
+    parsed = parse_run_bytes(parameters, raw, storm)
+    assert original_bytes(parsed.catchment) == raw
+    assert parsed.model.catchment.subareas[0].area_km2 == draft.subareas[0].area_km2
+    path = Path(f"{name}.json")
+    write_project(path, Project(name, "explicit", EmbeddedRun(parsed.model)))
+    result = run_engine_project(path)
+    if result.status != "computed_unvalidated":
+        raise RuntimeError(result.diagnostics)
+    print(name, max(result.hydrographs[0].discharge_m3_s), "m³/s")
+```
+
+The two runs keep Kc = 2.5, m = 0.8 and zero losses. Only catchment area changes
+from 2.0 to 2.5 km². Expect peaks of about 4.683 and 6.120 m³/s respectively.
+The checked print is the outlet at control 2. These results demonstrate that
+the edited physical area reaches the Python routing engine. They do not
+establish native agreement or provide regional parameter recommendations.
