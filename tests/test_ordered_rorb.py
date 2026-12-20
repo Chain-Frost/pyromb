@@ -123,3 +123,44 @@ def test_conflicting_or_overwidth_graphical_records_fail_closed(kind: str, messa
             (Decimal("0.2"), Decimal("0.3")), explicit_reach_types=True,
             nodes=nodes, reaches=reaches,
         )
+
+
+@pytest.mark.parametrize("case", ["edge", "node", "outlet", "branch", "source-order", "duplicate"])
+def test_single_print_requires_a_consistent_directed_drawing(case: str) -> None:
+    from dataclasses import replace
+
+    title, controls, nodes, reaches = _modern()
+    a, j, b, outlet = nodes
+    left, right, trunk = reaches
+    if case == "edge":
+        left = replace(left, downstream=4)
+    elif case == "node":
+        a = replace(a, downstream=3)
+    elif case == "outlet":
+        outlet = replace(outlet, downstream=1)
+    elif case == "branch":
+        # Both records agree locally but the two stored branches cannot join.
+        a = replace(a, downstream=4)
+        left = replace(left, downstream=4)
+    elif case == "source-order":
+        left, right = replace(left, upstream=3), replace(right, upstream=1)
+    else:
+        right = replace(right, upstream=1)
+    with pytest.raises(ValueError, match="graphical|Graphical"):
+        render_ordered_catg(
+            title, controls, (a.area_km2, b.area_km2), (a.impervious_fraction, b.impervious_fraction),
+            explicit_reach_types=True, nodes=(a, j, b, outlet), reaches=(left, right, trunk),
+        )
+
+
+@pytest.mark.parametrize("field", ["area_km2", "impervious_fraction"])
+def test_outlet_cannot_contribute_runoff(field: str) -> None:
+    from dataclasses import replace
+
+    title, controls, nodes, reaches = _modern()
+    outlet = replace(nodes[-1], **{field: Decimal("0.5")})
+    with pytest.raises(ValueError, match="Non-source nodes"):
+        render_ordered_catg(
+            title, controls, (Decimal("1.25"), Decimal("2.5")), (Decimal("0.2"), Decimal("0.3")),
+            explicit_reach_types=True, nodes=(*nodes[:-1], outlet), reaches=reaches,
+        )
