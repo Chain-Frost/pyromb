@@ -105,13 +105,16 @@ order with the counted rows and final -99 terminators used in the
 published synthetic CMD witnesses. Exact source fields are distinct
 from numerical-engine eligibility; no hydrographs are computed here.
 
-**Explicit refusals:** pipe-only flag 2 (the unchanged original in #412
-failed CMD 6.44 before routing and had no H-S relation), independent
-outlet loss coefficients, graphical storage declarations outside the
-shared evidenced profile, and fractional design controls 6.1/16.1.
-The latter are recognized but the tested CMD input routine did not supply
-trial geometry (#341/#379/#398). Do not fabricate a weir, rating curve or
-trial input. Caller-defined fixed trials remain separate PyRORB projects.
+**Deferred authoring (#26):** pipe-only special storage and fractional design
+controls 6.1/16.1. The particular #412 original failed CMD 6.44 before
+routing and lacked a usable H-S relation; this does not invalidate all
+native pipe-only configurations. The tested CMD design input routine did
+not supply trial geometry (#341/#379/#398). Writer guards remain until the
+native declarations are implemented and qualified. Neither deferred family
+is a present acceptance gate. Independent per-group loss coefficients and
+unevidenced graphical layouts are also refused, rather than silently changed.
+Do not fabricate a weir, rating curve or trial input. Caller-defined fixed
+trials remain separate PyRORB projects.
 
 Evidence: PyRORB #338, #339, #381, #393, #398, #412 and the retained
 public tests/fixtures/cmd-prescribed-storage.json at
@@ -167,3 +170,54 @@ execution as not run. Freeze these inputs before selecting wet events;
 ROMB1-I owns matched native execution, editor readback and evidence
 receipts. These headless files do not establish modern graphical
 round-trip or graphical record widths.
+
+
+## Native editor acquisition before graphical integration
+
+The [7 December native receipt](https://github.com/Chain-Frost/pyromb/pull/22#issuecomment-7462625404)
+qualified the three selected headless wet cases (847/847 discharge ordinates)
+and all nine semantic exports at 994608b1d8d3e4159258f533f358d5ff83429134.
+The six unselected wet cases remain not_run. Reuse this receipt; do not
+repeat the underlying CMD campaign.
+
+Native graphical record acquisition need not wait for the composed writer.
+Use the existing standalone 6.45 renderer to prepare two ordinary
+geometry-only seeds and a machine-readable edit plan:
+
+```sh
+python scripts/export_storage_witnesses.py --editor-seeds scratch/storage-editor
+```
+
+The plan has eleven target cases covering the ten applicable discharge/H-S
+flag combinations, both storage codes, nonzero initial-state variants and
+one branched two-storage case. It uses the nine-witness source definitions
+and additional public #374/#384/#393 operands. No pipe-only or fractional
+design trial is included. The default headless exporter and its frozen
+manifest remain unchanged.
+
+**These seeds are not storage CATGs or numerical input models.** Temporary
+S1/S2 ordinary reaches reserve the intended storage endpoints for the
+native editor. Their 1 km lengths have no hydraulic significance. Starting
+from a fresh copy for each case, remove/replace the temporary reaches with
+actual storage declarations using the legitimate RORB GE 6.52 editor.
+Do not leave the temporary routing in the finished model. The manifest
+binds each expected code, storage ID, inlet/outlet node and seed reach,
+full typed computational operand records and target order. Seed ordinals
+are not assertions about post-edit native ordinals. Record the actual
+native mapping, including any changed computation order.
+
+For each supported combination, save a new CATG, close, reopen and save
+again in an isolated directory. Retain the original bytes, complete
+#STORAGES records and continuations (whitespace, precision, counts and
+line breaks), graphical node/reach references and annotated computational
+records, diagnostic-output selection and any native refusal or rewrite.
+Verify editor-entered values against the saved files, not merely text
+displayed in the editor. Freeze the two seed and plan hashes, executable
+identity, native output hashes and outcomes. Do not invent record widths
+from a single token's start position. If the editor cannot create a case,
+retain the adverse evidence and stop that case; no substitute outlet or
+solver trial is required. Only approved synthetic CATG captures may be
+committed to the fork evidence branch; keep restricted material private.
+ROMB1-G and ROMB1-E consume the resulting actual native records through
+the shared formatter. Reader admission and final integrated readback
+remain distinct checks, not prerequisites to acquiring native layouts.

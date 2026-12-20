@@ -112,3 +112,22 @@ def test_directed_storage_computational_readback():
     # Headless native source has no graphical node ordinals; only the
     # authored preview retains both explicit physical endpoints.
     assert draft.preview().storages[0].outlet_node_id == "join"
+
+
+def test_editor_geometry_seeds_reader_admission(tmp_path):
+    import json
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[1] / "scripts" / "export_storage_witnesses.py"
+    subprocess.run([sys.executable, str(script), "--editor-seeds", str(tmp_path)],
+                   check=True, capture_output=True)
+    manifest = json.loads((tmp_path / "editor_manifest.json").read_text(encoding="utf-8"))
+    for seed in manifest["seeds"]:
+        doc = parse_catg((tmp_path / seed["file"]).read_bytes())
+        assert doc.dialect == "rorb_ge_645"
+        assert [int(c.code) for c in doc.model.controls] == seed["codes"]
+        assert [r.length_km for r in doc.model.reaches] == [Decimal(x) for x in seed["reach_lengths_km"]]
+        assert not doc.model.storages
+        assert [p.label for p in doc.model.print_locations] == ["Outlet"]

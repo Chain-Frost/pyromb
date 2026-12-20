@@ -1,11 +1,11 @@
-"""Export bounded synthetic headless CATG witnesses for ROMB1-I."""
+"""Export bounded headless CATG witnesses or graphical editor acquisition seeds."""
 
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -123,12 +123,192 @@ def export_witnesses(destination: Path) -> Path:
     return manifest
 
 
+def _editor_cases() -> dict[str, CatgModel]:
+    """Cover the missing GE storage layouts with the existing typed operands."""
+    witnesses = witness_models()
+    cases = {
+        name: witnesses[name]
+        for name in (
+            "parametric", "tabulated", "tabulated_initial", "free_weir",
+            "multiple_outlets", "formula_outlets", "mixed_network",
+        )
+    }
+    # Exact public computational operands already exercised in PyRORB
+    # #374/#384/#393. These are editor acquisition targets, not new wet cases.
+    signed = ElevationStorageTable(((D(50), D(-10000)), (D(51), D(0)), (D(60), D(3000000))))
+    formula = ElevationStorageFormula(D(3780), D("2.3"), D(65))
+    specs = (
+        ("parametric_hs_table", CatgStorage(
+            "s", "Parametric H-S table", ParametricDischarge(D(4), D(1)),
+            signed, VolumeDrawdown(D(10000)), "Synthetic datum")),
+        ("parametric_hs_formula", CatgStorage(
+            "s", "Power elevation", ParametricDischarge(D(4), D("0.8")),
+            formula, datum="Synthetic datum")),
+        ("tabulated_hs_formula", CatgStorage(
+            "s", "Table power elevation", TabulatedDischarge(
+                ((D(0), D(0)), (D(12000), D(3)), (D(200000), D(60)))),
+            formula, datum="Synthetic datum")),
+        ("free_weir_hs_formula", CatgStorage(
+            "s", "Weir formula", FreeWeirDischarge((WeirOutlet(D(100), D(6)),), D("1.7")),
+            ElevationStorageFormula(D(5100), D("1.75"), D("98.4")),
+            InitialElevation(D("99.15")), "Synthetic datum")),
+    )
+    cases.update({name: _single(name, storage, 16) for name, storage in specs})
+    return cases
+
+
+def _editor_seed(target: CatgModel, *, title: str) -> CatgModel:
+    """Use the ordinary 6.45 writer for an editing-only scaffold.
+
+    Temporary S1/S2 reaches reserve the exact intended storage endpoints
+    and must be replaced in the editor, not routed as part of a storage model.
+    """
+    layout = {
+        "alpha": ("A", 0, 0), "beta": ("B", 4, 4),
+        "inlet": ("I", 2, 0), "join": ("J", 4, 0),
+        "after": ("D", 6, 0), "end": ("O", 8, 0),
+    }
+    nodes = tuple(
+        replace(node, display_name=layout[node.identifier][0],
+                x=layout[node.identifier][1], y=layout[node.identifier][2])
+        for node in target.nodes
+    )
+
+    def midpoint(upstream: str, downstream: str) -> tuple[float, float]:
+        _, x0, y0 = layout[upstream]
+        _, x1, y1 = layout[downstream]
+        return (x0 + x1) / 2, (y0 + y1) / 2
+
+    reaches: list[CatgReach] = []
+    for reach in target.reaches:
+        x, y = midpoint(reach.upstream, reach.downstream)
+        reaches.append(replace(reach, x=x, y=y))
+    operations: list[CatgOperation] = []
+    slot = 0
+    for operation in target.operations:
+        if operation.storage is None:
+            operations.append(operation)
+            continue
+        slot += 1
+        downstream = operation.storage_outlet_id
+        if downstream is None:
+            raise ValueError("Editor witness requires distinct storage endpoints")
+        upstream = operation.node_id
+        x, y = midpoint(upstream, downstream)
+        identifier = f"editor-slot-{slot}"
+        reaches.append(CatgReach(identifier, f"S{slot}", upstream, downstream,
+                                 D(1), D(0), x, y))
+        operations.append(CatgOperation(5, upstream, reach_id=identifier))
+    return target.derive(title=title, profile=CatgProfile.GE_645, nodes=nodes,
+                         reaches=tuple(reaches), operations=tuple(operations))
+
+
+def export_editor_seeds(destination: Path) -> Path:
+    """Export two geometry seeds and eleven bounded native edit specifications."""
+    cases = _editor_cases()
+    seeds = {
+        "single": _editor_seed(cases["parametric"], title="Storage editor seed single"),
+        "branched": _editor_seed(cases["mixed_network"], title="Storage editor seed branched"),
+    }
+    previews = {name: seed.preview() for name, seed in seeds.items()}
+    plans: list[dict[str, object]] = []
+    for name, target in cases.items():
+        target_preview = target.preview()
+        seed_key = "branched" if name == "mixed_network" else "single"
+        seed = seeds[seed_key]
+        preview = previews[seed_key]
+        node_ordinals = dict(preview.node_ordinals)
+        reach_ordinals = dict(preview.reach_ordinals)
+        node_names = {node.identifier: node.display_name for node in seed.nodes}
+        edits = []
+        for binding in target_preview.storages:
+            operation = target.operations[binding.control_ordinal - 1]
+            storage, downstream = operation.storage, binding.outlet_node_id
+            if storage is None or downstream is None:
+                raise ValueError("Editor witness lost its typed storage binding")
+            slot_id = f"editor-slot-{binding.ordinal}"
+            slot = next(reach for reach in seed.reaches if reach.identifier == slot_id)
+            if (slot.upstream, slot.downstream) != (binding.node_id, downstream):
+                raise ValueError("Editor seed and target storage endpoints disagree")
+            edits.append({
+                "storage_id": storage.identifier,
+                "storage_name": storage.name,
+                "computational_storage_ordinal": binding.ordinal,
+                "control_ordinal": binding.control_ordinal,
+                "code": binding.code,
+                "seed_reach_id": slot_id,
+                "seed_reach_name": slot.display_name,
+                "seed_reach_ordinal": reach_ordinals[slot_id],
+                "inlet_node_id": binding.node_id,
+                "outlet_node_id": downstream,
+                "inlet_display_name": node_names[binding.node_id],
+                "outlet_display_name": node_names[downstream],
+                "seed_inlet_node_ordinal": node_ordinals[binding.node_id],
+                "seed_outlet_node_ordinal": node_ordinals[downstream],
+                "discharge_flag": storage.discharge_flag,
+                "elevation_flag": storage.elevation_flag,
+                "initial_operand": str(storage.initial_operand),
+                "datum": storage.datum,
+                "expected_operand_records": list(storage.records()),
+            })
+        plans.append({
+            "case": name,
+            "seed": seed_key,
+            "intended_codes": [op.code for op in target.operations],
+            "intended_reach_lengths_km": [
+                str(c.length_km) for c in target_preview.controls if c.length_km is not None
+            ],
+            "storage_edits": edits,
+            "native_editor_status": "not_run",
+        })
+
+    destination.mkdir(parents=True, exist_ok=True)
+    paths = {name: destination / f"seed_{name}.catg" for name in seeds}
+    manifest = destination / "editor_manifest.json"
+    for path in (*paths.values(), manifest):
+        if path.exists() or path.is_symlink():
+            raise FileExistsError(path)
+    seed_records: list[dict[str, object]] = []
+    for name, seed in seeds.items():
+        path = seed.export(paths[name])
+        preview = previews[name]
+        seed_records.append({
+            "id": name,
+            "file": path.name,
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "codes": [op.code for op in seed.operations],
+            "reach_lengths_km": [str(r.length_km) for r in preview.reaches],
+            "node_ordinals": dict(preview.node_ordinals),
+            "reach_ordinals": dict(preview.reach_ordinals),
+        })
+    with manifest.open("x", encoding="utf-8", newline="\n") as stream:
+        json.dump({
+            "purpose": "editor_geometry_seed_only",
+            "seed_profile": "RORB_GE 6.45",
+            "target_profile": "RORB_GE 6.52 T/F",
+            "native_execution": "not_run",
+            "seeds": seed_records,
+            "cases": plans,
+            "instructions": (
+                "Open a fresh copy of the named seed for each case; replace each S1/S2 "
+                "temporary reach with the specified directed storage, not an additional reach. "
+                "The temporary 1 km reaches are schematic acquisition aids, not hydraulic inputs. "
+                "Do not run the seed or treat it as storage acceptance. Record actual native "
+                "ordinals, fields, continuation rows, annotations, input echoes, and output order. "
+                "Retain native save and reopen/resave bytes and any rejected or rewritten operands."
+            ),
+        }, stream, indent=2, sort_keys=True)
+        stream.write("\n")
+    return manifest
+
+
 def main() -> None:
-    """Generate witnesses in a caller-selected, non-clobbering directory."""
+    """Generate the selected witness set in a non-clobbering directory."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
+    parser.add_argument("--editor-seeds", action="store_true", help="Export editing-only geometry and target specifications")
     args = parser.parse_args()
-    print(export_witnesses(args.destination))
+    print(export_editor_seeds(args.destination) if args.editor_seeds else export_witnesses(args.destination))
 
 
 if __name__ == "__main__":
