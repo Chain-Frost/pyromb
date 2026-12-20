@@ -6,6 +6,8 @@ from pathlib import Path
 from typing import Literal, cast
 
 import pytest
+from test_catg_topology import diversion
+from test_catg_transfers import FORMULA, transfer_model
 
 from pyromb.models.catg import (
     CatgModel,
@@ -17,6 +19,7 @@ from pyromb.models.catg import (
     CatgUnits,
     CatgValidationError,
 )
+from pyromb.models.catg_transfers import CatgTransfer
 from pyromb.models.rorb import render_ordered_catg
 
 D = Decimal
@@ -68,6 +71,80 @@ def test_branched_preview_export_and_writer_contract(tmp_path: Path) -> None:
     with pytest.raises(FileExistsError):
         model.export(path)
     assert path.read_bytes() == original
+
+
+def _split(model: CatgModel, reach_id: str, *, retain: str = "upstream") -> CatgModel:
+    reach = next(r for r in model.reaches if r.identifier == reach_id)
+    return model.insert_on_reach(
+        reach_id, CatgNode("mid", "M"),
+        replace(reach, identifier=reach_id if retain == "upstream" else "head", downstream="mid", length_km=D("0.2")),
+        replace(reach, identifier=reach_id if retain == "downstream" else "end", upstream="mid",
+                length_km=reach.length_km - D("0.2")),
+    )
+
+
+@pytest.mark.parametrize("retain", ["upstream", "downstream", "neither"])
+@pytest.mark.parametrize("code", [9, 19])
+def test_split_requires_explicit_distributed_membership(retain: str, code: int) -> None:
+    model = transfer_model(CatgTransfer("loss", 0, "Loss", FORMULA, 1, ("r2",)), code)
+    original = model.render()
+    with pytest.raises(CatgValidationError, match="distributed transfer 'loss'") as failure:
+        _split(model, "r2", retain=retain)
+    assert failure.value.diagnostic.kind == "unsupported"
+    assert model.render() == original
+    # The next unbound reach can still be split without changing the transfer.
+    assert _split(model, "r3", retain=retain).preview().transfers == model.preview().transfers
+
+
+def test_explicit_transfer_rebinding_covers_both_segments() -> None:
+    loss = CatgTransfer("loss", 0, "Loss", FORMULA, 1, ("r2",))
+    model = transfer_model(loss)
+    first, original, last = model.reaches
+    source, transfer, route, *rest = model.operations
+    edited = model.derive(
+        nodes=(*model.nodes, CatgNode("mid", "M")),
+        reaches=(
+            first,
+            replace(original, identifier="head", downstream="mid", length_km=D("0.2")),
+            replace(original, identifier="tail", upstream="mid", length_km=D("0.5")),
+            last,
+        ),
+        operations=(
+            source,
+            replace(transfer, transfer=replace(loss, reach_count=2, reach_ids=("head", "tail"))),
+            replace(route, reach_id="head"),
+            CatgOperation(5, "mid", "tail"),
+            *rest,
+        ),
+    )
+    assert edited.preview().transfers[0].diagnostic_sites == (
+        ("head", "downstream"), ("head", "transfer"), ("tail", "downstream"), ("tail", "transfer"),
+    )
+    assert "\n19,1,2,0,0\nLoss\n" in edited.render()
+
+
+@pytest.mark.parametrize("code", [11, 12, 15])
+def test_split_cannot_move_reach_diagnostics(code: int) -> None:
+    model = transfer_model(CatgTransfer("point", 1, "Site", FORMULA))
+    if code == 12:
+        model = model.add_element(CatgSubarea("local", "b", D("1"), D(0)))
+    target = "r1" if code == 11 else "r2"
+    model = model.derive(operations=tuple(
+        replace(op, code=code, subarea_id="local" if code == 12 else op.subarea_id)
+        if op.reach_id == target else op for op in model.operations
+    ))
+    taps = model.preview().diagnostic_taps
+    with pytest.raises(CatgValidationError, match=f"code {code} diagnostic"):
+        _split(model, target)
+    assert _split(model, "r3").preview().diagnostic_taps == taps
+
+
+@pytest.mark.parametrize("branch", ["main", "effluent"])
+def test_split_requires_explicit_diversion_paths(branch: str) -> None:
+    model = diversion()
+    with pytest.raises(CatgValidationError, match="diversion 'split'"):
+        _split(model, branch)
+    assert _split(model, "tail").preview().transfers == model.preview().transfers
 
 
 def test_edit_and_explicit_split(tmp_path: Path) -> None:

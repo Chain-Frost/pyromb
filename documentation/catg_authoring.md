@@ -8,6 +8,7 @@ check the physical bindings before exporting.
 - [Gauges, diagnostics and subareas](catg_gauges_subareas.md)
 - [Drawing profiles and field limits](ge-format-contract.md)
 - [Storage and structures](storage_authoring.md)
+- [Transfers and topology](catg-transfers.md)
 
 ## Example
 
@@ -106,3 +107,20 @@ order and confirm that the reach split preserved total length.
 The optional reader checks in `tests/test_catg_consumer.py` also verify
 physical values, ordered source and reach bindings and print locations.
 Native editor and solver compatibility require separate checks.
+
+## Splitting a reach with dependent controls
+
+`insert_on_reach()` refuses automatic insertion on
+translated links (8/18), diagnostic routes (11/12/15), members of a
+distributed transfer (9/19), and either path of a diversion. The original
+reach ID alone cannot preserve a physical binding. For example, if the
+upstream segment keeps the ID, a one-reach channel loss on a 700 m reach
+could silently apply only to the first 200 m after a split.
+
+For these edits, use `model.derive(nodes=..., reaches=..., operations=...)`
+to supply the complete revised network. Check directed endpoints and total
+length explicitly. To retain the full transfer extent in the example, set
+`reach_count=2` and `reach_ids=("head", "tail")` on the transfer and route both
+segments in that order. Update any affected diversion path, select diagnostic
+locations deliberately and check the new bindings in `preview()` before export.
+Recheck routing results after splitting even if total length is unchanged.
