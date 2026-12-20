@@ -422,14 +422,33 @@ class CatgModel:
         Both segment endpoints, lengths, slopes and schematic points must be
         supplied explicitly. Preserve total length and unaffected operation order.
         One segment may retain the original reach ID; other IDs must be new.
+        Use derive() to rebind diagnostics, transfers, diversions or translated
+        links explicitly when the split would change their physical extent.
         """
         self.preview()
         _identifier(reach_id, "insert.reach_id")
-        if any(operation.reach_id == reach_id and operation.code in (8, 18)
-               for operation in self.operations):
-            _fail("insert", "A translated link must be edited explicitly, not split as a routed reach",
-                  unsupported=True)
-        if not isinstance(node, CatgNode) or not isinstance(upstream, CatgReach) or not isinstance(downstream, CatgReach):
+        # Check the original bindings. If the upstream segment keeps the ID,
+        # a valid post-edit population can cover only part of the original reach.
+        for operation in self.operations:
+            if operation.reach_id == reach_id:
+                if operation.code in (8, 18):
+                    _fail("insert", "A translated link must be edited explicitly, not split as a routed reach",
+                          unsupported=True)
+                if operation.code in (11, 12, 15):
+                    _fail("insert", f"Rebind code {operation.code} diagnostics on reach {reach_id!r} explicitly",
+                          unsupported=True)
+            transfer = operation.transfer
+            if transfer is None:
+                continue
+            if reach_id in transfer.reach_ids:
+                _fail("insert", f"Rebind distributed transfer {transfer.identifier!r} on reach {reach_id!r} explicitly",
+                      unsupported=True)
+            paths = transfer.diversion
+            if paths and (reach_id in paths.main_reach_ids or reach_id in paths.effluent_reach_ids):
+                _fail("insert", f"Rebind diversion {transfer.identifier!r} on reach {reach_id!r} explicitly",
+                      unsupported=True)
+        if (not isinstance(node, CatgNode) or not isinstance(upstream, CatgReach)
+                or not isinstance(downstream, CatgReach)):
             _fail("insert", "Expected a CatgNode and two CatgReach segment records")
         original = next((reach for reach in self.reaches if reach.identifier == reach_id), None)
         if original is None:
