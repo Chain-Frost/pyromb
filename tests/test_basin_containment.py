@@ -1,4 +1,4 @@
-"""Regression tests for the upstream centroid/basin review (PR #16)."""
+"""Regression tests for robust centroid-to-basin assignment."""
 
 from __future__ import annotations
 
@@ -8,13 +8,13 @@ from pyromb import Builder, VectorLayer
 
 
 class MemoryLayer(VectorLayer):
-    def __init__(self, features):
+    def __init__(self, features: list[tuple[list[tuple[float, float]], dict[str, object]]]) -> None:
         self.features = features
 
     def geometry(self, i: int) -> list[tuple[float, float]]:
         return self.features[i][0]
 
-    def record(self, i: int) -> dict:
+    def record(self, i: int) -> dict[str, object]:
         return self.features[i][1]
 
     def __len__(self) -> int:
@@ -131,6 +131,16 @@ def test_zero_length_reach_is_error():
         ]))
 
 
+@pytest.mark.parametrize("point", [
+    (float("nan"), 0), (float("inf"), 0), ("invalid", 0), (0,),
+])
+def test_invalid_reach_coordinates_are_rejected_by_builder(point):
+    with pytest.raises(ValueError, match="Reach feature 0.*coordinates"):
+        Builder().reach(MemoryLayer([
+            ([(0, 0), point, (10, 0)], {"id": "R", "t": 1, "s": 0.01}),
+        ]))
+
+
 def test_duplicate_catchment_ids_are_error(ogr_backend):
     with pytest.raises(ValueError, match="duplicate.*id"):
         Builder().basin(
@@ -139,4 +149,42 @@ def test_duplicate_catchment_ids_are_error(ogr_backend):
                 ([(25, 5)], {"id": "A", "fi": 0.0}),
             ]),
             MemoryLayer([(rectangle(0, 10), {}), (rectangle(20, 30), {})]),
+        )
+
+
+@pytest.mark.parametrize(
+    "category,geometry,record,expected",
+    [
+        ("Confluence", [], {"id": "OUT", "out": 1}, "Confluence feature 0"),
+        ("Reach", [], {"id": "R", "t": 1, "s": 0.01}, "Reach feature 0"),
+        ("Centroid", [], {"id": "B1", "fi": 0.0}, "Centroid feature 0"),
+        ("Basin", [], {}, "Basin polygon feature 0"),
+    ],
+)
+def test_geometryless_features_raise_actionable_errors(
+    category, geometry, record, expected
+):
+    """Missing feature geometry is not an IndexError (issues #13, #21)."""
+    layer = MemoryLayer([(geometry, record)])
+    builder = Builder()
+    with pytest.raises(ValueError, match=rf"{expected} has no geometry.*QGIS"):
+        if category == "Confluence":
+            builder.confluence(layer)
+        elif category == "Reach":
+            builder.reach(layer)
+        elif category == "Centroid":
+            pytest.importorskip("osgeo.ogr")
+            builder.basin(layer, MemoryLayer([(rectangle(0, 10), {})]))
+        else:
+            builder.basin(
+                MemoryLayer([([(5, 5)], {"id": "B1", "fi": 0.0})]),
+                layer,
+            )
+
+
+@pytest.mark.parametrize("coordinates", [[None], [(0,)], [3]])
+def test_malformed_single_point_reports_valueerror(coordinates):
+    with pytest.raises(ValueError, match="Confluence feature 0 has invalid coordinates"):
+        Builder().confluence(
+            MemoryLayer([(coordinates, {"id": "OUT", "out": True})])
         )

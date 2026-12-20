@@ -66,8 +66,7 @@ Line digitisation direction does not define flow: the existing traversal roots
 the tree at the designated outlet and derives downstream connections from it.
 Reversed reaches remain supported. All node and reach-vertex coordinates must
 be finite. Endpoint matching includes the tolerance boundary, reports distances
-for ambiguous candidates, and never changes the input coordinates. The legacy
-nearest-node search has no separate 999-unit limit on explicitly allowed joins.
+for ambiguous candidates, and never changes the input coordinates.
 
 ### Basin geometry matching (QGIS and standalone use)
 
@@ -80,12 +79,36 @@ which are included with QGIS/OSGeo4W. Standalone Python installations must
 provide compatible GDAL bindings separately. This does **not** add Shapely or
 Matplotlib to the spatial matching code.
 
-Input polygons must be valid, single exterior rings with coordinates in a
-projected CRS measured in metres (the calculated area is reported in km²).
-The existing `VectorLayer.geometry()` API flattens polygon vertices; it cannot
-faithfully represent holes or multipart polygons. Such inputs require an
-extended vector-layer interface and must not be treated as supported by this
-change. Centroid points on polygon boundaries are considered unmatched.
+All input layers must share a projected CRS measured in metres (the calculated
+basin area is reported in km²). Basin polygons must be single-part and have
+one exterior ring without holes. When the QGIS adapter exposes additional
+rings or parts, the Builder raises a `ValueError` identifying the basin feature.
+Remove the holes or split multipart polygons in QGIS, check the centroid
+assignments, then rebuild. Pyromb does not remove or repair geometry.
+
+A single exterior ring may be open or explicitly closed; repeated opening or
+closing vertices are accepted when OGR considers the polygon valid. Centroids
+on basin boundaries are unmatched.
+
+The existing `VectorLayer.geometry()` interface exposes only XY coordinates,
+not source feature geometry type or CRS. It cannot detect holes or parts if
+an adapter omits their coordinates or boundaries. Calling adapters must
+verify source geometry type and CRS before passing features to Pyromb.
+
+### Running validation tests
+
+Use a Python environment with GDAL/OGR and pytest. To exercise genuine QGIS
+records as well, set `PYROMB_QGIS_ADAPTER` to a local copy of the unchanged
+[QVectorLayer adapter](https://github.com/norman-tom/runoff-model/blob/6d18b7419c4b6b3b28b398ac64840ef14fb9932c/runoff_model/custom_types/qvector_layer.py).
+For an OSGeo4W installation at `C:\OSGeo4W`:
+
+```powershell
+$env:PYROMB_QGIS_ADAPTER = 'C:\Temp\qvector_layer.py'
+& C:\OSGeo4W\bin\python-qgis.bat -c "import sys; sys.path.insert(0,'src'); import pytest; raise SystemExit(pytest.main(['-q','-ra']))"
+```
+
+GDAL is required for the full suite. Without the adapter, QGIS-specific tests
+skip; a full QGIS validation run must execute them without skips.
 
 ### Installing python package 
 
@@ -292,3 +315,21 @@ Carroll D.G. (1995), Assessment of the Effects of Urbanisation, Proceedings, 2nd
 Management Conference, IE Aust, Melbourne July 1995.
 Carroll D.G. (2008) Enhanced Rainfall Event Generation for Monte Carlo Simulation Technique
 of Design Flood Estimation. IE Aust Conf: Water Down Under, Adelaide, Apr 2008.
+
+## Python compatibility
+
+Python 3.11–3.14 is supported; Python 3.14 remains preferred for development.
+The compatibility update on this ordered-CATG PR changes packaging metadata only.
+On Windows CPython 3.11.11, source compilation, wheel/sdist construction and
+199 tests pass; 55 QGIS-dependent cases skip because QGIS is not installed in
+that isolated environment. GDAL/OGR is installed there. The unchanged baseline
+has 279 Ruff findings; this update does not rewrite upstream style or methods.
+ArcGIS Pro execution and native RORB equivalence remain separate acceptance.
+
+## Direct CATG authoring
+
+Construct and edit typed physical catchments without GIS using the ordered writer.
+See [direct CATG authoring](documentation/catg_authoring.md) for the public API,
+explicit units, native profile limits, validation and an export/edit example.
+Use [GIS-backed CATG authoring](documentation/catg_gis_preflight.md) to bind
+projected source, basin, confluence and reach layers to an ordered CATG draft.
