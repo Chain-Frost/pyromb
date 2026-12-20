@@ -4,10 +4,10 @@ from dataclasses import replace
 from decimal import Decimal
 
 import pytest
+from test_catg_reaches import graphical_translation, mixed
 
 from pyromb import CatgProfile
 from pyromb.core.attributes.reach import ReachType
-from test_catg_reaches import graphical_translation, mixed
 
 pytest.importorskip("pyrorb.rorb_codec")
 from pyrorb.integration import parse_run_bytes
@@ -66,17 +66,40 @@ def test_wet_mixed_translation_round_trip() -> None:
 
 
 @pytest.mark.parametrize("code", [8, 18])
-@pytest.mark.parametrize(("shift", "status", "message"), [
-    (-2, "invalid", r"Expected integer in \[0, 1000000\]: '-2'"),
-    (2, "unsupported", "Graphical reach translations/additional prints"),
-])
-def test_graphical_translation_preserves_explicit_reader_refusal(
-    code: int, shift: int, status: str, message: str,
-) -> None:
-    # The pinned reader misclassifies the observed negative field as invalid
-    # before reaching its unsupported-positive-translation guard.
-    # Neither refusal constitutes round-trip or editor acceptance.
+@pytest.mark.parametrize("shift", [-2, 2])
+def test_graphical_translation_contract(code: int, shift: int, released_reader: bool) -> None:
     raw = graphical_translation(code, shift).render().encode("ascii")
-    with pytest.raises(RorbFormatError, match=message) as error:
-        parse_catg(raw)
-    assert error.value.status == status
+    if not released_reader:
+        # The frozen consumer rejects a negative field before reaching its flag guard.
+        status, message = (
+            ("invalid", r"Expected integer in \[0, 1000000\]: '-2'")
+            if shift < 0 else ("unsupported", "Graphical reach translations/additional prints")
+        )
+        with pytest.raises(RorbFormatError, match=message) as error:
+            parse_catg(raw)
+        assert error.value.status == status
+        return
+
+    if shift > 0:
+        with pytest.raises(RorbFormatError, match="signed shift") as error:
+            parse_catg(raw)
+        assert error.value.status == "unsupported"
+        return
+
+    document = parse_catg(raw)
+    assert original_bytes(document) == raw
+    assert [c.code for c in document.model.controls] == [1, code, 5, 5, 7]
+    assert document.model.controls[1].translation_increments == -2
+    assert len(document.model.reaches) == 3
+    prefix = "control_2_graphical_translation_"
+    fields = {s.field.removeprefix(prefix): s.source_text for s in document.source_map if s.field.startswith(prefix)}
+    assert fields == {
+        "reach_id": "2",
+        "upstream_node_id": "2",
+        "downstream_node_id": "3",
+        "shift": "-2",
+        "inactive_reach_type": "2",
+        "print_flag": "1" if code == 18 else "0",
+        "inactive_length_km": "2.100",
+        "inactive_slope_percent": "0.150",
+    }

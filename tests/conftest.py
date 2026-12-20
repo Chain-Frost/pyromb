@@ -1,9 +1,30 @@
 import os
 from collections import namedtuple
+from importlib.metadata import PackageNotFoundError, distribution
+from pathlib import Path
 
 import pytest
 
 from pyromb import VectorLayer
+
+
+@pytest.fixture(scope="session")
+def released_reader() -> bool:
+    """Choose the expected contract independently of the parser result."""
+    override = os.environ.get("PYROMB_PYRORB_READER")
+    if override is not None:
+        if override not in ("pinned", "26.12.20.1"):
+            pytest.fail("PYROMB_PYRORB_READER must be pinned or 26.12.20.1")
+        return override == "26.12.20.1"
+    try:
+        package = distribution("pyrorb")
+    except PackageNotFoundError:
+        return False
+    reader = pytest.importorskip("pyrorb")
+    # A source checkout can shadow a different installed distribution.
+    return package.version == "26.12.20.1" and Path(reader.__file__).resolve() == Path(
+        package.locate_file("pyrorb/__init__.py")
+    ).resolve()
 
 
 class Vector(VectorLayer):

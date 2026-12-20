@@ -6,9 +6,9 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from test_catg_authoring import branched
 
 from pyromb.models.catg import CatgModel, CatgOperation, CatgProfile, CatgSubarea, CatgValidationError
-from test_catg_authoring import branched
 
 D = Decimal
 _PROFILES = (CatgProfile.GE_645_FF, CatgProfile.GE_652_TF, CatgProfile.GE_652_TT)
@@ -93,11 +93,33 @@ def test_annotated_canonical_binding(profile: CatgProfile) -> None:
         (CatgProfile.GE_652_TT, lambda m: replace(m, background_reference=None), "WMF"),
         (CatgProfile.GE_652_TT, lambda m: replace(m, background_reference=r"..\map.wmf"), "absolute Windows"),
         (CatgProfile.GE_645_FF, lambda m: replace(m, background_reference=r"C:\map.wmf"), "requires"),
-        (CatgProfile.GE_645_FF, lambda m: replace(m, reaches=(replace(m.reaches[0], display_name="R3"), *m.reaches[1:])), "blank"),
-        (CatgProfile.GE_645_FF, lambda m: replace(m, reaches=(replace(m.reaches[0], additional_midpoints=((0, 1), (1, 0))), *m.reaches[1:])), "midpoint"),
-        (CatgProfile.GE_645_FF, lambda m: replace(m, subareas=(replace(m.subareas[0], area_km2=D("1.000001")), *m.subareas[1:])), "5-decimal"),
-        (CatgProfile.GE_645_FF, lambda m: replace(m, subareas=(replace(m.subareas[0], raw_excess=True), *m.subareas[1:])), "annotated GE 6.52"),
-        (CatgProfile.GE_652_TF, lambda m: replace(m, subareas=tuple(replace(a, raw_excess=False) for a in m.subareas)), "explicitly selected raw excess"),
+        (
+            CatgProfile.GE_645_FF,
+            lambda m: replace(m, reaches=(replace(m.reaches[0], display_name="R3"), *m.reaches[1:])),
+            "blank",
+        ),
+        (
+            CatgProfile.GE_645_FF,
+            lambda m: replace(
+                m, reaches=(replace(m.reaches[0], additional_midpoints=((0, 1), (1, 0))), *m.reaches[1:])
+            ),
+            "midpoint",
+        ),
+        (
+            CatgProfile.GE_645_FF,
+            lambda m: replace(m, subareas=(replace(m.subareas[0], area_km2=D("1.000001")), *m.subareas[1:])),
+            "5-decimal",
+        ),
+        (
+            CatgProfile.GE_645_FF,
+            lambda m: replace(m, subareas=(replace(m.subareas[0], raw_excess=True), *m.subareas[1:])),
+            "annotated GE 6.52",
+        ),
+        (
+            CatgProfile.GE_652_TF,
+            lambda m: replace(m, subareas=tuple(replace(a, raw_excess=False) for a in m.subareas)),
+            "explicitly selected raw excess",
+        ),
         (CatgProfile.GE_645_FF, lambda m: replace(m, reach_header=0), "implicit natural"),
     ],
 )
@@ -177,7 +199,7 @@ def test_raw_and_unprinted_cross_product_is_explicitly_refused() -> None:
 
 
 @pytest.mark.parametrize("drawing_label", ["Drawing gauge", None])
-def test_terminal_actual_graphical_source_binding(drawing_label: str | None) -> None:
+def test_terminal_actual_graphical_source_binding(drawing_label: str | None, released_reader: bool) -> None:
     import os
 
     base = model_for(CatgProfile.GE_652_TT)
@@ -201,8 +223,9 @@ def test_terminal_actual_graphical_source_binding(drawing_label: str | None) -> 
     with pytest.raises(CatgValidationError, match="single terminal actual"):
         replace(base, operations=(*base.operations[:-1], model.operations[-1])).preview()
     codec = pytest.importorskip("pyrorb.rorb_codec")
-    if os.environ.get("PYROMB_GAUGE_READER_415") == "1":
+    if released_reader or os.environ.get("PYROMB_GAUGE_READER_415") == "1":
         parsed = codec.parse_catg(data.encode("ascii"))
+        assert codec.original_bytes(parsed) == data.encode("ascii")
         assert parsed.model.print_locations[0].label == ""
         assert parsed.model.controls[-1].code == "7.1"
         assert [s.source_text for s in parsed.source_map if s.field == "print_1_graphical_node_id"] == ["4"]

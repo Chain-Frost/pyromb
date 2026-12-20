@@ -70,14 +70,35 @@ single-source serial tree is supported; other graphical combinations
 remain refused. The negative shift is observed in GE 6.52; positive signed
 values are supported in the same candidate encoding, not claimed as
 native editor-qualified. No new graphical formatter or 6.52 profile is
-introduced. The canonical reader at the existing consumer pin explicitly
-refuses these flags: the observed negative shift fails its nonnegative
-integer parser, and a positive shift reaches the explicit unsupported
-flag guard. Tests assert both refusals rather than misrepresenting it as a pass of semantic
-re-import. Use GE 002 headless for the already native-executed mixed shift
-witness. G owns the final shared 6.52 envelope, and D owns the composed
-output bindings; native editor verification of the new authored candidate
-and reader admission remain integration requirements.
+introduced.
+
+## Canonical reader checks
+
+The frozen reader at `32f97b36962e9e739c6bbe3f1013079b7d8448da` rejects
+−2 as invalid and +2 as unsupported. PyRORB 26.12.20.1
+(`4ba15ad53a242f31cd04372263d955354389e2f1`) reads the −2 link for
+codes 8 and 18. The tests check the original bytes, control sequence,
+three remaining routed reaches, directed endpoints, signed shift, print
+flag and inactive attributes. The +2 graphical replacement still raises
+an unsupported signed-shift diagnostic. GE 002 headless insertion is a
+different operation. These checks establish reader behaviour only.
+
+To run the six changed expectations, install the PyRomb checkout and the
+published `pyrorb==26.12.20.1` in an isolated environment with pytest.
+From the PyRomb checkout run
+
+```sh
+python -m pytest -q tests/test_ge_annotated.py tests/test_catg_reach_consumer.py \
+  -k 'terminal_actual_graphical_source_binding or graphical_translation_contract'
+```
+
+The published wheel selects the release expectations for both directed
+links and terminal actual gauges. For a source checkout of this release,
+set `PYROMB_PYRORB_READER=26.12.20.1` and put its `src` on `PYTHONPATH`.
+For the historical consumer use `PYROMB_PYRORB_READER=pinned` or retain
+the existing CI default. The separate #415 gauge-only check still uses
+`PYROMB_GAUGE_READER_415=1`. No test detects support by trying the parser
+and accepting whichever result occurs.
 
 ## Evidence and qualification
 
