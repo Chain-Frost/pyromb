@@ -9,6 +9,7 @@ check the physical bindings before exporting.
 - [Drawing profiles and field limits](ge-format-contract.md)
 - [Storage and structures](storage_authoring.md)
 - [Transfers and topology](catg-transfers.md)
+- [GIS construction](catg_gis_preflight.md)
 
 ## Example
 
