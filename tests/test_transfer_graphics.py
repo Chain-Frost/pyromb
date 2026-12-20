@@ -207,3 +207,19 @@ def test_graphical_transfer_rejects_unsupported_edits(tmp_path: Path) -> None:
         base.derive(profile=CatgProfile.GE_645).render()
     with pytest.raises(CatgValidationError, match="matching transfer"):
         base.derive(operations=(base.operations[0], *base.operations[3:])).render()
+
+
+def test_combined_graphical_sections_refused_before_export(tmp_path: Path) -> None:
+    from test_storage_authoring import parametric
+
+    model = graphical_case("point-in")
+    first, transfer, _, last, outlet = model.operations
+    storage = CatgOperation(6, "J1", storage=parametric(), storage_outlet_id="J2")
+    mixed = model.derive(
+        reaches=(model.reaches[0], model.reaches[2]),
+        operations=(first, transfer, storage, last, outlet),
+    )
+    path = tmp_path / "mixed.catg"
+    with pytest.raises(CatgValidationError, match="Combined graphical storage and transfers"):
+        mixed.export(path)
+    assert not path.exists()

@@ -131,3 +131,41 @@ def test_editor_geometry_seeds_reader_admission(tmp_path):
         assert [r.length_km for r in doc.model.reaches] == [Decimal(x) for x in seed["reach_lengths_km"]]
         assert not doc.model.storages
         assert [p.label for p in doc.model.print_locations] == ["Outlet"]
+
+
+
+def test_graphical_storage_readback(released_reader):
+    import runpy
+    from pathlib import Path
+
+    from pyrorb.rorb_codec import RorbFormatError, original_bytes
+
+    script = Path(__file__).resolve().parents[1] / "scripts" / "export_storage_witnesses.py"
+    models = runpy.run_path(str(script))["graphical_models"]()
+    for model in models.values():
+        raw = model.render().encode("ascii")
+        if not released_reader:
+            with pytest.raises(RorbFormatError, match="#STORAGES") as error:
+                parse_catg(raw)
+            assert error.value.status == "unsupported"
+            continue
+        document = parse_catg(raw)
+        assert original_bytes(document) == raw
+        preview = model.preview()
+        parsed = document.model
+        assert [int(c.code) for c in parsed.controls] == [op.code for op in model.operations]
+        assert [r.length_km for r in parsed.reaches] == [r.length_km for r in model.reaches]
+        assert [a.area_km2 for a in parsed.subareas] == [a.area_km2 for a in model.subareas]
+        assert [p.label for p in parsed.print_locations] == ["Outlet"]
+        fields = {span.field: span.source_text for span in document.source_map}
+        nodes = dict(preview.node_ordinals)
+        for edge, actual in zip(preview.storages, parsed.storages, strict=True):
+            authored = model.operations[edge.control_ordinal - 1].storage
+            assert actual.label == authored.name
+            assert parsed.controls[edge.control_ordinal - 1].storage_id == actual.identifier
+            prefix = f"storage_{edge.ordinal}_graphical_"
+            assert fields[prefix + "id"] == str(edge.ordinal)
+            assert fields[prefix + "inlet_node_id"] == str(nodes[edge.node_id])
+            assert fields[prefix + "outlet_node_id"] == str(nodes[edge.outlet_node_id])
+            assert fields[prefix + "discharge_flag"] == str(authored.discharge_flag)
+            assert fields[prefix + "print_flag"] == str(int(edge.code == 16))
