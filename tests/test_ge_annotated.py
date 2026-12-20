@@ -1,5 +1,6 @@
 """Bounded annotated-profile authoring and independent canonical reader checks."""
 
+import runpy
 from collections.abc import Callable
 from dataclasses import replace
 from decimal import Decimal
@@ -9,6 +10,7 @@ import pytest
 from test_catg_authoring import branched
 
 from pyromb.models.catg import CatgModel, CatgOperation, CatgProfile, CatgSubarea, CatgValidationError
+from pyromb.models.rorb import render_ordered_catg
 
 D = Decimal
 _PROFILES = (CatgProfile.GE_645_FF, CatgProfile.GE_652_TF, CatgProfile.GE_652_TT)
@@ -329,3 +331,158 @@ def test_terminal_excess_canonical_readback() -> None:
     assert parsed.model.raw_excess_subarea_ids == ()
     assert [p.label for p in parsed.model.print_locations] == ["Mid station", "Outlet"]
     assert [span.source_text for span in parsed.source_map if span.field == "graphical_excess_flag"] == ["7"]
+
+
+def mixed_stations() -> CatgModel:
+    script = Path(__file__).resolve().parents[1] / "scripts/export_gauge_witnesses.py"
+    return runpy.run_path(str(script))["station_models"]()["mixed_fi_stations"]
+
+
+def test_annotated_station_fi_table_and_export(tmp_path: Path) -> None:
+    from pyromb import CatgImperviousTable
+
+    model = mixed_stations()
+    preview = model.preview()
+    assert [a.identifier for a in preview.sources] == ["beta", "gamma", "alpha", "delta"]
+    assert preview.impervious_table == "per-source"
+    data = model.render()
+    assert data.split("C Impervious Fraction Data\n")[1].split() == [
+        "1", "0.25000,", "0.10000,", "0.00000,", "0.00000,", "-99",
+    ]
+    assert model.derive(impervious_table=CatgImperviousTable.PROFILE_DEFAULT).render() == data
+    with pytest.raises(CatgValidationError, match="cannot discard"):
+        model.derive(impervious_table=CatgImperviousTable.NONE).preview()
+    path = model.export(tmp_path / "mixed.catg")
+    for value in ("-0.01", "1.1", "0.123456"):
+        invalid = replace(model.subareas[0], impervious_fraction=D(value))
+        with pytest.raises(CatgValidationError):
+            model.derive(subareas=(invalid, *model.subareas[1:])).export(path, overwrite=True)
+        assert path.read_bytes() == data.encode("ascii")
+    ops = tuple(replace(op, code="7.1", physical_print="") if op.output_id else op for op in model.operations)
+    with pytest.raises(CatgValidationError, match="zero impervious"):
+        model.derive(operations=ops).preview()
+
+
+@pytest.mark.parametrize("editor_order", [True, False])
+def test_station_fraction_binding(editor_order: bool, released_reader: bool) -> None:
+    if not released_reader:
+        pytest.skip("Annotated FI readback requires PyRORB 26.12.20.1")
+    from pyrorb.rorb_codec import original_bytes, parse_catg
+
+    model = mixed_stations()
+    if not editor_order:
+        ops = model.operations
+        model = model.derive(operations=(*ops[5:8], ops[4], *ops[:4], *ops[8:]))
+    data = model.render().encode("ascii")
+    parsed = parse_catg(data)
+    assert original_bytes(parsed) == data
+    areas = parsed.model.subareas
+    assert [a.label for a in areas] == list("BCAJ" if editor_order else "ABCJ")
+    assert {a.label: (a.area_km2, a.impervious_fraction) for a in areas} == {
+        "A": (3, 0), "B": (5, D("0.25")), "C": (7, D("0.1")), "J": (11, 0),
+    }
+    assert [D(s.source_text) for s in parsed.source_map if s.field.endswith("_graphical_impervious_fraction")] == [
+        a.impervious_fraction for a in areas
+    ]
+
+
+LABELS = {"upper-gauge": "Upper Gauge", "lower-gauge": "Lower Gauge", "outlet": "Outlet"}
+
+
+def actual_stations(*, editor_order: bool = False) -> CatgModel:
+    module = runpy.run_path(str(Path(__file__).resolve().parents[1] / "scripts/export_gauge_witnesses.py"))
+    if editor_order:
+        models: dict[str, CatgModel] = module["station_models"]()
+        return models["actual_three"]
+    seed: CatgModel = module["station_seed"]()
+    return seed.derive(
+        profile=CatgProfile.GE_652_TF,
+        operations=tuple(replace(op, code="7.1", physical_print="") if op.output_id else op for op in seed.operations),
+    )
+
+
+@pytest.mark.parametrize("editor_order", [False, True])
+def test_station_conversion_preserves_local_areas_and_records(editor_order: bool) -> None:
+    actual = actual_stations(editor_order=editor_order)
+    design = actual.convert_actual_stations_for_design(LABELS)
+    before, after = actual.preview(), design.preview()
+    assert before.interstation_areas == after.interstation_areas
+    assert {a.boundary_output_id: (a.source_ids, set(a.reach_ids)) for a in before.interstation_areas} == {
+        "upper-gauge": (("alpha",), {"r1"}),
+        "lower-gauge": (("beta", "gamma"), {"r3", "r4"}),
+        "outlet": (("delta",), {"r2", "r5", "r6"}),
+    }
+    assert before.node_ordinals == after.node_ordinals
+    assert before.reach_ordinals == after.reach_ordinals
+    assert before.source_ordinals == after.source_ordinals
+    assert [n.print_flag for n in before.nodes if n.print_flag] == [71, 71, 71]
+    assert [n.print_flag for n in after.nodes if n.print_flag] == [72, 72, 70]
+    assert all(n.physical_print_label is None for n in before.nodes)
+    names = ["Lower Gauge", "Upper Gauge", "Outlet"] if editor_order else list(LABELS.values())
+    assert [n.physical_print_label for n in after.nodes if n.print_flag] == names
+    lines = actual.render().splitlines()
+    assert [lines[i + 1].split(",")[0] for i, line in enumerate(lines) if line == "7.1"] == ["5", "5", "0"]
+    lines = design.render().splitlines()
+    assert [lines[i + 1] for i, line in enumerate(lines) if line in ("7.2", "7")] == names
+
+
+@pytest.mark.parametrize("editor_order", [False, True])
+def test_graphical_station_reader_bindings(editor_order: bool, released_reader: bool) -> None:
+    if not released_reader:
+        pytest.skip("Graphical multi-gauge binding requires the released PyRORB reader")
+    codec = pytest.importorskip("pyrorb.rorb_codec")
+    actual = actual_stations(editor_order=editor_order)
+    design = actual.convert_actual_stations_for_design(LABELS)
+    for model in (actual, design):
+        preview = model.preview()
+        data = model.render().encode("ascii")
+        parsed = codec.parse_catg(data)
+        assert codec.original_bytes(parsed) == data
+        assert [c.code for c in parsed.model.controls] == [op.code for op in model.operations]
+        assert [p.label for p in parsed.model.print_locations] == [o.physical_label for o in preview.outputs]
+        assert [a.area_km2 for a in parsed.model.subareas] == [a.area_km2 for a in preview.sources]
+        ordinals = dict(preview.node_ordinals)
+        bindings = [
+            s.source_text for s in parsed.source_map
+            if s.field.startswith("print_") and s.field.endswith("_graphical_node_id")
+        ]
+        assert bindings == [str(ordinals[o.node_id]) for o in preview.outputs]
+        for field in ("graphical_print_label", "print_location"):
+            assert [s.source_text for s in parsed.source_map if s.field == field] == [
+                o.physical_label for o in preview.outputs if o.physical_label
+            ]
+
+
+def test_refuse_unwitnessed_graphical_station_combinations() -> None:
+    actual = actual_stations()
+    with pytest.raises(CatgValidationError, match="three actual"):
+        actual.convert_actual_to_dummy("upper-gauge", "Upper Gauge")
+    with pytest.raises(CatgValidationError, match="three actual"):
+        actual.derive(operations=tuple(op for op in actual.operations if op.output_id != "upper-gauge")).preview()
+    with pytest.raises(CatgValidationError, match="without excess"):
+        actual.derive(subareas=(replace(actual.subareas[0], raw_excess=True), *actual.subareas[1:])).preview()
+    with pytest.raises(CatgValidationError, match="without excess"):
+        actual.derive(nodes=tuple(replace(n, terminal_excess=7) if n.outlet else n for n in actual.nodes)).preview()
+    with pytest.raises(CatgValidationError, match="Duplicate native print label"):
+        actual.convert_actual_stations_for_design({**LABELS, "lower-gauge": "Upper Gauge"})
+
+
+@pytest.mark.parametrize("design", [False, True])
+@pytest.mark.parametrize("wrong_flag", [False, True])
+def test_ordered_writer_rejects_mismatched_station_fields(design: bool, wrong_flag: bool) -> None:
+    actual = actual_stations()
+    model = actual.convert_actual_stations_for_design(LABELS) if design else actual
+    preview = model.preview()
+    upper = next(n for n in preview.nodes if n.name == "U")
+    invalid = replace(upper, print_flag=71 if design else 72) if wrong_flag else replace(
+        upper, physical_print_label="Other",
+    )
+    nodes = tuple(invalid if n is upper else n for n in preview.nodes)
+    message = "does not bind|distinct named" if wrong_flag else "does not match|blank graphical labels"
+    with pytest.raises(ValueError, match=message):
+        render_ordered_catg(
+            model.title, preview.controls, tuple(a.area_km2 for a in preview.sources),
+            tuple(a.impervious_fraction for a in preview.sources), explicit_reach_types=False,
+            nodes=nodes, reaches=preview.reaches, profile=model.profile,
+            reach_header=preview.reach_header, impervious_table=preview.impervious_table,
+        )

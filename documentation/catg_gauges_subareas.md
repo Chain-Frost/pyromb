@@ -293,5 +293,34 @@ design = actual.convert_actual_stations_for_design({"gauge": "Design Outlet"})
 
 GE 6.45 F F mixed gauge/translation requires C's directed translation
 edge and the exact #415 control populations, not a guessed ordinary
-reach. Annotated mixed FI and DCIA/ICIA remain unsupported pending
-authorised field evidence. No solver or PAR/STM additions.
+reach.
+
+## GE 6.52 T F multi-station authoring
+
+Run `python scripts/export_gauge_witnesses.py --stations scratch/stations`
+with the writer installed. The directory must be new. Without `--stations`
+the command still produces the original GE 6.45 editor seeds.
+The new manifest records file hashes, local interstation membership,
+physical IDs and source order for three authored models.
+
+| Model | Branch stations | Outlet | Impervious fractions |
+| --- | --- | --- | --- |
+| actual_three | actual 7.1, flag 71 | actual 7.1 | zero |
+| actual_to_design | dummy 7.2, flag 72 | ordinary 7, flag 70 | zero |
+| mixed_fi_stations | dummy 7.2, flag 72 | ordinary 7, flag 70 | per source |
+
+Use `convert_actual_stations_for_design` with all three explicit labels.
+Actual locations are blank. The design drawing and computational labels
+must agree. Upper Gauge receives A, Lower Gauge receives B and C, and
+the outlet adds J. The editor visits B/C before A. The seed visits A
+first. Both orders keep J last and bind its area to the join.
+
+In the [retained editor captures](https://github.com/Chain-Frost/pyromb/tree/8326ba00da620e7bcbd19d12c6e119039507bc59/documentation/evidence/romb1-d-gauge-editor-ge652)
+the mixed case has B/C/A/J areas 5/7/3/11 km² and fractions
+0.25/0.10/0/0. Nonzero fractions select a per-source table by default.
+An explicit absent table cannot discard a fraction. The computational
+table requires exact five-place representation. Other annotated layouts
+still require zero FI. DCIA and ICIA fields remain unverified and
+unsupported. Loss settings, station observations and rainfall assignment
+belong in PAR or STM. Test authored files separately in the editor under
+[the Windows handoff](https://github.com/Chain-Frost/pyrorb/issues/451).

@@ -1,43 +1,140 @@
 # Shared GE formatting contract (#16)
 
-This is the first, bounded ROMB1-G implementation slice. It does not qualify the native editor or claim full annotated-profile authoring. The sole existing writer remains `pyromb.models.rorb`; `pyromb.models.ge_format` supplies checked formatting and profile primitives. B owns the typed model, stable physical IDs, native ordinal allocation and computational dispatch. Family owners supply typed flags and payloads rather than another renderer.
+Choose a `CatgProfile` explicitly when building a [typed model](catg_authoring.md).
+`pyromb.models.ge_format` defines the shared profiles and field checks.
+`pyromb.models.rorb` writes the ordered records. A stable physical ID identifies
+a model object even if its native ordinal, drawing position or display label changes.
+Preview the bindings before export. The writer never upgrades a profile implicitly.
 
-| Profile | Bounded background record | Bounded reach midpoint count | Binding requirement |
+| Profile | Version and flags | Maximum authored midpoints per drawn reach | Scope |
 | --- | --- | ---: | --- |
-| 002 | T F (or existing empty scaffold) | 1 | Existing ordered legacy contract |
-| 6.45/T F | T F | 1 | Existing fixed-width explicit/implicit ordinary records |
-| 6.45/F F | F F | 2 | Annotated implicit-mode controls, blank reach name in admitted reader profile |
-| 6.52/T F | T F | 1 | Annotated implicit-mode controls, attached physical print labels and explicit terminal/excess flags |
-| 6.52/T T | T T plus absolute-drive WMF reference | 5 | Annotated implicit-mode controls, blank reach names in admitted reader profile |
+| `GE_002` | 002 T F or legacy empty scaffold | 1 | Legacy ordered records, including the prescribed-only compact headless case |
+| `GE_645` | 6.45 T F | 1 | Existing ordinary records, mixed reach types and bounded replacement translations |
+| `GE_645_FF` | 6.45 F F | 2 | Annotated natural reaches with blank reach names |
+| `GE_652_TF` | 6.52 T F | 1 | Annotated natural reaches with named reaches and nonterminal nodes, including the separate families below |
+| `GE_652_TT` | 6.52 T T | 5 | Annotated natural reaches with blank reach names and an explicit WMF reference |
 
-Evidence: frozen ordered writer `ecd5caa45e5c9204233d9a793e4cae9656bbe778`, existing formatting.json and the public native 6.45 fixture in PyRORB; canonical reader `Chain-Frost/pyrorb@32f97b36962e9e739c6bbe3f1013079b7d8448da` (`rorb_codec.py`, `tests/test_ge_652_profile.py`); original-profile work records 2026-12-02 and 2026-12-06. R1 manual §§6.1, 6.6 and 6.8.1 describes editor roles, up to 200 reach midpoints, up to 50 comments of 256 characters per node/reach, reach/print labels shorter than 29 characters and WMF background display/save settings. These UI limits do not establish the later fixed-record widths, counted comment layout or asset portability. The bounded continuation counts above reflect reader/evidence constraints, not native maxima.
-
-## Profile API
-
-The single `CatgProfile` enum is defined in `pyromb.models.ge_format` and re-exported by `pyromb.models.catg`. Existing `GE_002` and `GE_645` values are unchanged. `GE_645_FF`, `GE_652_TF` and `GE_652_TT` represent explicit annotated variants. The bounded ordinary authoring implementation below uses actual native ordinal/source/output bindings; no inferred profile upgrades.
+The midpoint count includes the first `x`, `y` pair followed by
+`CatgReach.additional_midpoints`. The limits reflect demonstrated record
+layouts. R1 §§6.1, 6.6 and 6.8.1 describe editor limits of 200 midpoints,
+50 comments of 256 characters per node or reach and labels shorter than
+29 characters. A GUI limit alone cannot establish a fixed-column width.
 
 ## Policy
 
-Existing node/reach fields use `formatting.json` widths (name payload 2 and 8 ASCII characters respectively). A separator is reserved for every field, and rendered length must match the schema. No silent truncation, overflow, controls, Unicode replacement or display-name collision. Decimal physical fields reject loss of precision, independently of Decimal context; legacy GIS floats retain their historical formatting precision. Native node/reach ordinals and their downstream/endpoint references are checked before normalization. General title and record text must be printable ASCII. Drawing normalization is independent of physical area, slope and length; includes all supplied drawing coordinates, preserves aspect by default, handles coincident/straight and very large finite extents. The historical GIS independent-axis output is retained where necessary to preserve existing valid bytes.
+Use printable ASCII for titles and records. The `formatting.json` fields
+reserve a separator and allow two characters for a node name and eight for
+a reach name. Reject overflow, ambiguous display names and control characters.
+The writer never truncates labels. Decimal physical fields reject precision
+loss independently of the Decimal context. Legacy GIS floats retain their
+historical precision.
 
-The optional 6.52 T T reference is strictly a caller-supplied, opaque absolute Windows drive WMF string. No filesystem resolution, copying, native display or portable relative asset semantics are established. Reject traversal, UNC, drive-relative, alternate stream, device names and record delimiters. Do not infer background flags from asset existence. GE 6.49 and other flags remain unsupported. Counted comments remain zero until native record evidence is obtained; all ten public retained regression CATG objects were checked for counted comment sections and none has a nonzero count. Title and attached physical print labels are distinct records, not interchangeable comments. `attached_print_record(label)` supports the observed `C <physical location>` immediately after a node; a low-level node row may explicitly supply `physical_print_label` with native ordinary print flag 70. D/B own the association with control 7 and its other variants; the graphical serializer never infers this association.
+Check node and reach ordinals and their endpoint references before
+normalisation. Scale all supplied drawing points together, preserving aspect
+by default even for straight lines and handling coincident points and large
+finite extents. Drawing scale has no effect on physical area, slope or length.
+Legacy GIS output retains its independent axes for byte compatibility.
 
-## Native witness and acceptance requirements
+In 6.52 T T supply `background_reference` explicitly, for example
+`C:\maps\model.wmf`. The reference is an opaque absolute Windows drive path
+with a lowercase `.wmf` extension.
+The writer checks its form, rejects traversal, UNC and drive-relative paths,
+device names, alternate streams and record delimiters, and never looks up
+or copies the asset. All other profiles refuse a reference.
 
-Reuse retained native and canonical reader evidence; do not republish private inputs. On a legitimate local Windows installation, freeze a minimal authored ordinary tree for each supported profile, including a straight and bent reach where supported, distinct physical IDs/display names/print labels, and an optional harmless WMF with explicit reference. Retain input hashes, executable/version hashes, screen or structured open/save/reopen evidence, original and saved bytes, diagnostics, and a semantic comparison of physical graph/source/reach/print bindings, areas, lengths, slopes, drawing coordinates and ordered operations. R1 §6.1 warns native editor save may reorder computational data; report that and require explicit remapping rather than interpreting it as byte-equivalence. Use only a separate scratch copy, no hosted native execution. Do not call a reader-only pass native display qualification.
-
-## Provisional B–F composition
-
-The qualified G topic `8f08bf5cfe192ff4114063b5906fe03c353428bc` is retained as a parent. This reconciliation consumes corrected B/C/D/E/F composition `32d08abfe3ccc8ad6a6e428f6ca097a2ade6f727` (#25; CI 47689045499). Preserve its typed dispatch (including I-01/I-02 payload-exclusivity corrections), reach types/active native percent slopes, explicit reach header and impervious table, output identities, area-free compact header, and historical legacy reach termination safeguards. Only the existing graphical formatter and duplicate graphical guards are reconciled; no family feature is promoted to graphical acceptance merely by composing. F's later independently reviewed I-03 authoring correction is retained at 17a710dd175fc111e4c79f29165c40d8340f65d1; the unchanged pinned reader's header-0 actual-station refusal remains a separate external boundary. Coordinator integration still requires review and qualification; no upstream or release action.
+Counted file, area, FI, node and reach comments remain zero. All ten retained
+public regression CATGs inspected for these fields had zero counts. A title
+and an attached `C <location>` record immediately after a node are separate
+records. Supply the location through its bound output operation. Do not
+substitute the drawing name or inject a comment into a label.
 
 ## Ordinary annotated authoring
 
-`CatgModel(profile=CatgProfile.GE_645_FF | GE_652_TF | GE_652_TT, ...)` uses the implicit-natural reach header 1, code 1/2/3/4/5/7 only, zero FI, one or two distinct named ordinary print locations at non-source nodes (including the terminal), and explicit source labels at their bound nodes. The existing single ordered renderer writes the observed reach/node/source annotation using the validated ordinals, not names or XY as identity. Computation areas have exactly five decimal places and graphical areas six; values that would lose physical precision are refused rather than rounded. Additional reach midpoints are immutable coordinate pairs in `CatgReach.additional_midpoints` / `OrderedReach.additional_midpoints`, appended after the existing x/y midpoint. All drawing points normalize together. F F allows at most 2 and T T at most 5 evidenced midpoints; T F remains 1. F F and T T require blank reach display labels; T F requires named nonterminal nodes and named reaches. Existing conservative name widths apply.
+The three annotated profiles use implicit natural header 1 and ordinary
+controls 1/2/3/4/5/7. Source labels bind to their actual nodes. Computational
+areas have five decimal places and graphical areas six. The ordinary case
+has one or two distinct named non-source prints including the outlet.
 
-For 6.52 T F, select either at least one explicit `CatgSubarea.raw_excess=True` (source excess flag 1), or explicitly set the physical outlet's `CatgNode.terminal_excess=7` with two ordinary prints. Both fields are validated by D's shared output-selection contract; neither is inferred. The pinned canonical reader refuses the unqualified zero-excess variant. This does not imply that all valid native asset-free files require raw excess: the native transfer witnesses at cc696f638793a9ac3db4cf7a1b9de5a505cb5a5d show a zero-excess ordinary terminal and blank print location in a different native profile; the current canonical reader refuses it. Never add diagnostic selection to force admission. 6.52 T T requires `background_reference` (opaque absolute-drive WMF, no file access or asset copying); set it explicitly when constructing/deriving the model and use dataclasses.replace to clear it. All other profiles refuse a reference. Attached print locations come from the actual ordinary control, not display names. Nonempty storage/transfer, graphical translations, fractional gauges, other diagnostic combinations, intermediate-only outputs, nonzero counted comments and portable/background display semantics remain explicitly unqualified. No claim of native editor acceptance for these newly authored witnesses. See the canonical PyRORB reader and synthetic witnesses at `32f97b36962e9e739c6bbe3f1013079b7d8448da` (tests/test_ge_652_profile.py). Native editor save/reopen still requires I's coordinated campaign.
+- In 6.52 T F choose raw excess on at least one source
+  (`CatgSubarea.raw_excess=True`) or explicitly set
+  `CatgNode.terminal_excess=7` at the physical outlet with two ordinary prints.
+  This is a bound on this writer. Native zero-excess cases exist.
+- In 6.52 T F and T T, `unprinted_outlet=True` keeps one intermediate
+  ordinary print and ends on a routing control at the physical outlet.
+  T F requires terminal excess 7 for this variant. Raw excess is excluded.
+- In 6.52 T T a single terminal actual gauge (7.1) can have a separate
+  graphical label. The computational location stays blank.
 
-The output-selection contract and nonmutating actual-to-DESIGN edit from D `23aaeca89c6ba4cf1fc7b081764c4892c1457066` are retained in the combined topic, including its bounded editor seed generator. The `terminal_excess` field is appended to both typed and ordered node records; it is a literal native field, not an inferred model action. Explicit nonzero values are refused outside the characterised GE 6.52 T F physical terminal. Fractional and intermediate-only annotated outputs still require the separately qualified family population/ISA contracts.
+Never add a diagnostic or a print to obtain a reader pass.
 
-## Native transfer record formatting (separate from admission)
+## Separate graphical families
 
-F's checked `GraphicalTransferFields` contract is consumed by `ge_format.graphical_transfer_section(fields, profile=..., node_positions=...)`. One or two GE 6.52 T F records are rendered in native graphical ordinal order, independently of computation order. It checks unique stable transfer/control identities, complete exact header schema, single external endpoint 0, existing internal node ordinal and normalized endpoint coordinate, field widths, Decimal precision and 3-point axis shape. The shared `_axis_records` primitive renders reach and transfer continuations with their own evidenced separators/widths. The unchanged native three-file save/reopen evidence is now replayed through this shared formatter, not a test-only string builder. The section helper is deliberately not wired into public CATG export until the canonical reader and F's typed physical control/node/asset bindings admit the nonempty graphical section. Unknown flags/definitions remain F-owned refusal boundaries. No second writer, native launches or evidence modifications.
+The following 6.52 T F cases have their own bindings. Do not combine
+nonempty storage and transfer drawings, or infer support for other
+combinations from a shared version header.
+
+- [Gauges](catg_gauges_subareas.md) use the four-source, two-branch
+  layout in seed or editor order. Three actual controls (7.1) use flag 71
+  with blank locations. DESIGN conversion gives two dummy controls (7.2)
+  and an ordinary outlet (7), flags 72/72/70 and matching attached and
+  computational labels. Only the dummy pair with ordinary outlet supports
+  annotated per-source FI, exact to five decimal places. Both cases
+  exclude raw and terminal excess.
+- [Storage](storage_authoring.md) uses directed 6/16 edges with explicit
+  inlet and outlet bindings. Ten single-storage cases and one two-storage
+  case give twelve bindings. Names must fit 20 characters. Each icon and
+  its continuation records follow the corresponding storage operation.
+- [Transfers](transfer-graphics-contract.md) use `CatgModel.transfer_drawings`
+  with controls 9/19. The writer checks the stable transfer ID, one external
+  endpoint 0, the internal node ordinal and its normalised position. One or
+  two drawings are written in graphical ordinal order even when the controls
+  refer to ordinals 2 then 1. Each axis has three points. The prescribed
+  asset identity and physical reach membership remain independent.
+
+[Replacement translations](catg-reaches.md) are a separate 6.45 T F case.
+A single interior link replaces a reach in an explicit-header serial chain.
+The [editor saves](https://github.com/Chain-Frost/pyromb/tree/76491d6b915107c6ae7f0d7d7f29089ed27eec0c/documentation/evidence/romb1-i-translated-links)
+were rewritten as 6.52. That observation does not authorise general 6.52
+translation export or establish wet routing results.
+
+## Evidence and remaining acceptance
+
+The [#36 verification record](https://github.com/Chain-Frost/pyromb/pull/36#issuecomment-7884544700)
+covers the integrated storage and transfer writer at
+`037967b03263a29338d059ee4e9d129d4b23b075`. PyRORB 26.12.20.1 accepts those
+drawings. The historical reader at `32f97b36962e9e739c6bbe3f1013079b7d8448da`
+refuses them. Retain both expectations. See the [field checks](../tests/test_ge_format.py),
+[annotated output checks](../tests/test_ge_annotated.py),
+[storage checks](../tests/test_storage_graph.py) and
+[transfer replay](../tests/test_transfer_graphics.py).
+
+Reuse the [eleven exact storage cases](https://github.com/Chain-Frost/pyromb/tree/73213d4c8c34f9b558557020a7e9431a353efe26/documentation/evidence/romb1-e-storage-ge652-exact),
+[three transfer pairs](https://github.com/Chain-Frost/pyromb/tree/cc696f638793a9ac3db4cf7a1b9de5a505cb5a5d/documentation/evidence/romb1-f-graphical-transfers)
+and [five gauge and source captures](https://github.com/Chain-Frost/pyromb/tree/8326ba00da620e7bcbd19d12c6e119039507bc59/documentation/evidence/romb1-d-gauge-editor-ge652).
+In the gauge captures station drawing order U/L/O differs from computation
+order L/U/O. Source order B/C/A/J carries FI 0.25/0.10/0/0 in the mixed
+case. The raw and intermediate-only editor saves include blank ordinary
+labels. The unprinted outlet retains terminal excess 0. Preserve these
+differences when comparing authored variants.
+
+[Issue #16](https://github.com/Chain-Frost/pyromb/issues/16) remains open for
+the following evidence gaps.
+
+- Track same-dialect open, display, save and reopen separately for 002,
+  both 6.45 variants and both 6.52 variants. A save that changes versions
+  only establishes the observed conversion. The existing editor captures
+  predate newly exported files. Use [PyRORB #451](https://github.com/Chain-Frost/pyrorb/issues/451)
+  for the fourteen new storage and transfer files and separate wet translation checks.
+- Obtain nonzero counted comment records with boundaries and continuations
+  before extending the schema. GE 6.49 and other flags remain unsupported.
+- Check a harmless WMF present and absent, display settings and saved path
+  behaviour. Relative references and portability remain unqualified.
+
+On a legitimate local Windows installation, use isolated copies and record
+input and executable hashes, versions, diagnostics, display evidence and
+original and saved bytes. Include straight and bent reaches where supported
+and distinct physical IDs, names and print labels. Compare source, reach,
+output and operation bindings, areas, lengths, slopes and geometry. R1 §6.1
+warns of computational reordering on save. Record any ordinal remapping
+explicitly. A reader round trip alone establishes neither editor display
+nor numerical acceptance. Keep private inputs and executables private.

@@ -324,7 +324,7 @@ class VectorBlock():
             raise ValueError("An unprinted outlet requires explicit annotated graph binding")
         if annotated and (explicit_reach_types or mode != 1 or len(_annotated_routes) != sum(
             record.code in (1, 2, 5) for record in controls
-        ) or any(record.code not in (1, 2, 3, 4, 5, 6, 7, 9, 16, 19, "7.1") for record in controls)):
+        ) or any(record.code not in (1, 2, 3, 4, 5, 6, 7, 9, 16, 19, "7.1", "7.2") for record in controls)):
             raise ValueError("Annotated routes require the bounded implicit-natural ordinary control sequence")
         lines = [str(mode)]
         running = False
@@ -452,13 +452,20 @@ class VectorBlock():
             _ordered_number(fraction, "Impervious fraction")
             if fraction > 1:
                 raise ValueError("Impervious fractions must be in [0, 1]")
-        table = ("per-source" if explicit_reach_types and mode == 0 else "none") if impervious_table is None else impervious_table
+        station_fi = annotated and _station_layout(tuple(c.code for c in controls)) == "dummy"
+        explicit_fi = explicit_reach_types and mode == 0
+        table = impervious_table
+        if table is None:
+            table = "per-source" if explicit_fi or (station_fi and any(impervious_fractions)) else "none"
         if table not in ("none", "per-source"):
             raise ValueError("Unknown impervious table mode")
         if table == "per-source":
-            if not explicit_reach_types or mode != 0:
+            if not (explicit_fi or station_fi):
                 raise ValueError("Per-source impervious tables require the characterised explicit reach profile")
-            fraction_tokens = [*(str(f) for f in impervious_fractions), "-99"]
+            fraction_tokens = [
+                checked_field(f, ">13.5f", "Impervious fraction").strip() if station_fi else str(f)
+                for f in impervious_fractions
+            ] + ["-99"]
             lines.extend(("1", self._makeTable(fraction_tokens, "fi_table")))
         else:
             if any(f != 0 for f in impervious_fractions):
@@ -948,9 +955,20 @@ def _effective_print_flag(node: OrderedNode) -> int:
     return (70 if node.outlet else 0) if node.print_flag is None else node.print_flag
 
 
+def _station_layout(codes: tuple[OrderedCode, ...]) -> str | None:
+    """GE 6.52 T F gauge witness in seed or editor branch order."""
+    for station, terminal, layout in (("7.1", "7.1", "actual"), ("7.2", 7, "dummy")):
+        if codes in (
+            (1, station, 5, 3, 1, 2, station, 5, 4, 2, terminal),
+            (1, 2, station, 5, 3, 1, station, 5, 4, 2, terminal),
+        ):
+            return layout
+    return None
+
+
 def _validate_ordered_print_nodes(
     controls: Sequence[OrderedControl], nodes: Sequence[OrderedNode], reaches: Sequence[OrderedReach],
-    *, annotated: bool = False, unprinted_outlet: bool = False,
+    *, annotated: bool = False, unprinted_outlet: bool = False, station_layout: str | None = None,
 ) -> tuple[_StorageDrawing, ...]:
     """Validate output binding and resolve directed storage edges while walking the controls."""
     edges: list[_StorageDrawing] = []
@@ -959,7 +977,7 @@ def _validate_ordered_print_nodes(
     points = {}
     for node in nodes:
         flag = _effective_print_flag(node)
-        allowed = (0, 70, 71) if annotated else (0, 70)
+        allowed = (0, 70, 71, 72) if annotated else (0, 70)
         if type(flag) is not int or flag not in allowed or (node.outlet and flag != terminal_flag):
             raise ValueError("Graphical node print flags disagree with the selected physical outlet/profile")
         if flag:
@@ -975,7 +993,7 @@ def _validate_ordered_print_nodes(
     ]
     if any(node.source for node in points.values()) or any(not name for name in names) or len(set(names)) != len(names):
         raise ValueError("Graphical prints require distinct named non-source nodes")
-    if annotated and count not in (1, 2):
+    if annotated and station_layout is None and count not in (1, 2):
         raise ValueError("Annotated ordinary profile supports one or two print nodes")
     if unprinted_outlet and count != 1:
         raise ValueError("Unprinted outlet requires exactly one intermediate ordinary print")
@@ -1075,6 +1093,15 @@ def render_ordered_catg(
     if unprinted_outlet and profile not in (CatgProfile.GE_652_TF, CatgProfile.GE_652_TT):
         raise ValueError("Unprinted outlet requires GE 6.52 T F or T T")
     allowed_controls = (1, 2, 3, 4, 5, 7, "7.1") if profile is CatgProfile.GE_652_TT else (1, 2, 3, 4, 5, 7)
+    station_layout = None
+    if profile is CatgProfile.GE_652_TF and any(c.code in ("7.1", "7.2") for c in controls):
+        station_layout = _station_layout(tuple(c.code for c in controls))
+        if station_layout is None or unprinted_outlet or any(n.raw_excess or n.terminal_excess for n in nodes):
+            raise ValueError("GE 6.52 T F requires three actual gauges or two dummy gauges and an ordinary "
+                             "outlet in the witnessed branch layout without excess selections")
+        if station_layout == "actual" and any(n.physical_print_label is not None for n in nodes):
+            raise ValueError("GE 6.52 T F actual gauges require blank graphical labels")
+        allowed_controls = (*allowed_controls, "7.1", "7.2")
     storage_count = sum(c.code in (6, 16) for c in controls)
     if storage_count and (nodes or reaches or explicit_reach_types):
         codes = tuple(c.code for c in controls)
@@ -1091,7 +1118,7 @@ def render_ordered_catg(
         raise ValueError("Annotated authoring requires explicit evidenced graphical nodes, reaches and controls")
     if annotated:
         prints = tuple(c.code for c in controls if c.code in (7, "7.1", "7.2"))
-        if "7.1" in prints and (
+        if station_layout is None and "7.1" in prints and (
             profile is not CatgProfile.GE_652_TT or prints != ("7.1",)
             or controls[-1].code != "7.1" or unprinted_outlet
         ):
@@ -1187,6 +1214,7 @@ def render_ordered_catg(
         raise ValueError("Exactly one graphical outlet is required")
     storage_edges = _validate_ordered_print_nodes(
         controls, nodes, reaches, annotated=annotated, unprinted_outlet=unprinted_outlet,
+        station_layout=station_layout,
     )
     ids = {n.identifier for n in nodes}
     annotations: tuple[_AnnotatedRoute, ...] = ()
@@ -1196,8 +1224,8 @@ def render_ordered_catg(
             raise ValueError("Annotated reach has an invalid node reference")
         if any(r.reach_type is not ReachType.NATURAL or r.slope_percent is not None for r in reaches):
             raise ValueError("Annotated profile currently requires natural reaches without a slope operand")
-        if any(n.impervious_fraction != 0 for n in nodes):
-            raise ValueError("Annotated profile requires zero impervious fraction")
+        if any(n.impervious_fraction != 0 and (not n.source or station_layout != "dummy") for n in nodes):
+            raise ValueError("Annotated profile requires zero impervious fraction outside dummy station sources")
         if any((n.outlet != (n.downstream == 0)) or (n.outlet and n.source) for n in nodes):
             raise ValueError("Annotated terminal must be a non-source node with downstream ordinal zero")
         if any((n.area_km2 <= 0 if n.source else n.area_km2 != 0) for n in nodes):
@@ -1211,7 +1239,7 @@ def render_ordered_catg(
             terminal = next(node for node in nodes if node.outlet)
             if unprinted_outlet and raw_selected:
                 raise ValueError("Combined raw-excess selection and unprinted terminal is not characterised")
-            if not raw_selected and not storage_edges and not _transfer_rows:
+            if not raw_selected and not storage_edges and not _transfer_rows and station_layout is None:
                 if terminal.terminal_excess != 7:
                     raise ValueError("GE 6.52 T F requires explicitly selected raw excess or explicit terminal excess 7 in this bounded writer")
                 if sum(_effective_print_flag(n) != 0 for n in nodes) != (1 if unprinted_outlet else 2):
@@ -1249,7 +1277,7 @@ def render_ordered_catg(
                                     terminal_excess=node.terminal_excess).excess_flag if annotated else 0
         )
         if node.physical_print_label is not None:
-            if not annotated or flag not in (70, 71):
+            if not annotated or flag not in (70, 71, 72):
                 raise ValueError("Attached physical print label requires an annotated printed node")
             attached_print_record(node.physical_print_label)
     for reach in reaches:

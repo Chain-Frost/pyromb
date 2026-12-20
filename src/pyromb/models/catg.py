@@ -826,7 +826,8 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
         _fail("reach_header", "Use 0 (mixed) or a homogeneous reach type 1–4")
     if mode and any(reach.reach_type.value != mode for reach in reaches.values()):
         _fail("reach_header", "Homogeneous reach header disagrees with a physical reach type")
-    if mode != 0 and any(area.impervious_fraction != 0 for area in areas.values()):
+    has_fi = any(area.impervious_fraction != 0 for area in areas.values())
+    if mode != 0 and has_fi and model.profile is not CatgProfile.GE_652_TF:
         _fail("reach_header", "Homogeneous headers do not yet admit per-source FI tables", unsupported=True)
     natural_reaches = all(reach.reach_type is ReachType.NATURAL for reach in reaches.values())
     area_free = not areas
@@ -867,7 +868,8 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
             _fail(location, f"Unsupported native code {code!r}; advanced families require explicit encoding",
                   unsupported=True)
         if (modern and code in (11, 12, 14, 15, "7.1", "7.2")
-                and not (model.profile is CatgProfile.GE_652_TT and code == "7.1")):
+                and not (model.profile is CatgProfile.GE_652_TT and code == "7.1")
+                and not (model.profile is CatgProfile.GE_652_TF and code in ("7.1", "7.2"))):
             _fail(location, f"Unsupported native code {code!r} for this graphical profile", unsupported=True)
         if operation.graphical_station_label is not None:
             if code != "7.1" or model.profile is not CatgProfile.GE_652_TT:
@@ -1130,8 +1132,8 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
                   unsupported=True)
     elif controls[-1].code not in (7, "7.1"):
         _fail("operations", "Finish at the outlet with a terminal print and an empty native computation stack")
-    if annotated and any(output.code == "7.1" for output in outputs) and (
-        model.profile is not CatgProfile.GE_652_TT or len(outputs) != 1
+    if model.profile is CatgProfile.GE_652_TT and any(output.code == "7.1" for output in outputs) and (
+        len(outputs) != 1
         or outputs[0].node_id != outlet or controls[-1].code != "7.1"
     ):
         _fail("operations", "GE 6.52 T T actual station authoring requires a single terminal actual gauge", unsupported=True)
@@ -1232,7 +1234,8 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
             _fail("drawing", str(exc))
     table: ImperviousTableMode = (
         "per-source" if model.impervious_table is CatgImperviousTable.PER_SOURCE
-        or (model.impervious_table is CatgImperviousTable.PROFILE_DEFAULT and modern and mode == 0) else "none"
+        or (model.impervious_table is CatgImperviousTable.PROFILE_DEFAULT and modern and (mode == 0 or has_fi))
+        else "none"
     )
     preview = CatgPreview(
         model.profile, tuple(controls), tuple(ordered_sources),

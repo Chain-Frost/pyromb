@@ -1,4 +1,4 @@
-"""Prepare synthetic ordinary GE6.45 editor seeds for D's graphical field evidence.
+"""Prepare GE 6.45 editor seeds or authored GE 6.52 station witnesses.
 
 No native binary or consumer dependency is required. Seeds are not the proposed
 edited GE6.52 files; actual editor saves supply the version-specific evidence.
@@ -101,39 +101,67 @@ def editor_cases() -> tuple[dict[str, object], ...]:
         {
             "id": "actual_to_design", "seed": "gauges_pervious.catg",
             "after": "actual_three",
-            "change": "On a separate copy of the accepted actual save, deliberately select dummy at U/L and ordinary at O.",
+            "change": "On a separate copy of the accepted actual save, deliberately "
+                       "select dummy at U/L and ordinary at O.",
             "expected_station_controls": design_stations,
             "native_labels": {"upper-gauge": "Upper Gauge", "lower-gauge": "Lower Gauge", "outlet": "Outlet"},
             "expected_local_isa": local_isa,
-            "capture": "Capture native control and graphical labels independently; no parameter or observation adoption.",
+            "capture": "Capture native control and graphical labels independently; "
+                       "no parameter or observation adoption.",
         },
         {
             "id": "mixed_fi_stations", "seed": "gauges_mixed_fi.catg",
-            "change": "Select dummy U/L and ordinary O without changing the four FI values; preserve refusal if unavailable.",
+            "change": "Select dummy U/L and ordinary O without changing the four FI "
+                       "values; preserve refusal if unavailable.",
             "expected_station_controls": design_stations,
             "expected_local_isa": local_isa,
-            "capture": "Capture actual impervious table flag, fractions, graphical source fields and any native limitation.",
+            "capture": "Capture actual impervious table flag, fractions, graphical "
+                       "source fields and any native limitation.",
         },
         {
             "id": "raw_source_selection", "seed": "raw_and_unprinted.catg",
             "change": "Request raw rainfall-excess CSV for sources A and C only, retaining ordinary U and O.",
             "expected_raw_source_ids": ["alpha", "gamma"],
             "expected_station_controls": {"upper-gauge": 7, "outlet": 7},
-            "capture": "Capture source excess flags and ordinary print flags independently; retain original source order.",
+            "capture": "Capture source excess flags and ordinary print flags "
+                       "independently; retain original source order.",
         },
         {
             "id": "unprinted_terminal", "seed": "raw_and_unprinted.catg",
             "change": "Remove the ordinary print at O only; retain U, all sources, R6 and the physical outlet.",
             "expected_station_controls": {"upper-gauge": 7},
             "unprinted_outlet_node": "out",
-            "capture": "Capture native terminal excess field and preserved routing; do not invent flag 7 or a terminal print.",
+            "capture": "Capture native terminal excess field and preserved routing; "
+                       "do not invent flag 7 or a terminal print.",
         },
     )
 
 
-def export_editor_seeds(destination: Path) -> Path:
+def station_models() -> dict[str, CatgModel]:
+    """Author the three GE 6.52 T F station layouts in editor branch order."""
+    seed = station_seed()
+    ops = seed.operations
+    editor_order = (*ops[4:8], ops[3], *ops[:3], *ops[8:])
+    actual = seed.derive(
+        profile=CatgProfile.GE_652_TF,
+        operations=tuple(replace(op, code="7.1", physical_print="") if op.output_id else op for op in editor_order),
+    )
+    design = actual.convert_actual_stations_for_design(
+        {"upper-gauge": "Upper Gauge", "lower-gauge": "Lower Gauge", "outlet": "Outlet"}
+    )
+    mixed = station_seed(mixed_fi=True)
+    return {
+        "actual_three": actual,
+        "actual_to_design": design,
+        "mixed_fi_stations": design.derive(
+            title=mixed.title, subareas=mixed.subareas, impervious_table=mixed.impervious_table,
+        ),
+    }
+
+
+def export_editor_seeds(destination: Path, *, stations: bool = False) -> Path:
     """Exclusively create a fresh directory with deterministic CATGs and manifest."""
-    models = editor_seed_models()
+    models = station_models() if stations else editor_seed_models()
     previews = {name: model.preview() for name, model in models.items()}
     payloads = {name: model.render().encode("ascii") for name, model in models.items()}
     destination.mkdir(parents=True, exist_ok=False)
@@ -156,14 +184,18 @@ def export_editor_seeds(destination: Path) -> Path:
             ],
             "outputs": [asdict(output) for output in preview.outputs],
         })
+        if stations:
+            entries[-1]["local_isa"] = [asdict(area) for area in preview.interstation_areas]
     manifest = destination / "editor_manifest.json"
     with manifest.open("x", encoding="utf-8", newline="\n") as stream:
         json.dump({
-            "seed_profile": "RORB_GE 6.45 T F, explicit ordinary natural reaches",
+            "seed_profile": "RORB_GE 6.52 T F, natural stations" if stations
+                            else "RORB_GE 6.45 T F, explicit ordinary natural reaches",
             "native_execution": "not_run",
-            "purpose": "Editor-only evidence seeds, not authored advanced-profile acceptance",
+            "purpose": "Authored station qualification" if stations
+                            else "Editor-only evidence seeds, not authored advanced-profile acceptance",
             "seeds": entries,
-            "cases": editor_cases(),
+            **({} if stations else {"cases": editor_cases()}),
         }, stream, indent=2, sort_keys=True)
         stream.write("\n")
     return manifest
@@ -172,8 +204,9 @@ def export_editor_seeds(destination: Path) -> Path:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path, help="new directory, must not already exist")
+    parser.add_argument("--stations", action="store_true", help="author GE 6.52 station models directly")
     args = parser.parse_args(argv)
-    print(export_editor_seeds(args.destination))
+    print(export_editor_seeds(args.destination, stations=args.stations))
     return 0
 
 
