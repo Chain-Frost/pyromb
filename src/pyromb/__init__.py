@@ -21,6 +21,12 @@ from .models.catg import (
     CatgValidationError,
 )
 
+from .models.catg_transfers import (
+    CatgDiversionPaths, CatgPrescribedAsset, CatgStoredHydrograph,
+    CatgTransfer, CatgTransferBinding, CatgTransferFormula,
+    CatgTransferTable, stage_prescribed_asset,
+)
+
 __all__ = [
     "Catchment",
     "Builder",
@@ -40,4 +46,12 @@ __all__ = [
     "CatgSubarea",
     "CatgUnits",
     "CatgValidationError",
+    "CatgDiversionPaths",
+    "CatgStoredHydrograph",
+    "CatgPrescribedAsset",
+    "CatgTransfer",
+    "CatgTransferBinding",
+    "CatgTransferFormula",
+    "CatgTransferTable",
+    "stage_prescribed_asset",
 ]
