@@ -333,3 +333,10 @@ See [direct CATG authoring](documentation/catg_authoring.md) for the public API,
 explicit units, native profile limits, validation and an export/edit example.
 Use [GIS-backed CATG authoring](documentation/catg_gis_preflight.md) to bind
 projected source, basin, confluence and reach layers to an ordered CATG draft.
+
+## CATG examples and checks
+
+- [Build and edit a catchment, fit Kc and route a design storm](documentation/catg-workflow.md)
+- [Create a GeoPackage and export a catchment with non-overlapping basins](documentation/gis-example.md)
+- [Measure construction, validation and export performance](documentation/catg-performance.md)
+- [Review the six proposed changes and their verification results](documentation/upstream-review.md)

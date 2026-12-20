@@ -155,3 +155,18 @@ def test_gis_split_matches_typed_edit_and_refuses_changed_vertices() -> None:
             model, "r2", middle, upstream, downstream,
             **{**options, "upstream_line": (SPLIT_REACHES[0].points[0], (401200, 6500015), SPLIT_NODE.points[0])},
         )
+
+
+@pytest.mark.parametrize("provenance", [
+    CatgAreaProvenance("caller-supplled", "schedule"),
+    CatgAreaProvenance("geometry-derived", " "),
+    {"origin": "caller-supplied"},
+])
+def test_gis_rejects_invalid_provenance_before_replacing_area(provenance: object) -> None:
+    pytest.importorskip("osgeo.osr")
+    model = mixed(CatgProfile.GE_645, translation=False)
+    area = replace(model.subareas[0], area_km2=Decimal("345.2"), area_provenance=provenance)
+    draft = model.derive(subareas=(area,))
+    layers = {name: Layer(rows) for name, rows in layers_for("mixed").items()}
+    with pytest.raises(ValueError, match="Area provenance"):
+        build(draft, layers)

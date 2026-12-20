@@ -7,7 +7,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Protocol, SupportsFloat, cast
 
 from ...math import geometry
-from ...models.catg import CatgAreaProvenance, CatgModel, CatgNode, CatgReach
+from ...models.catg import CatgAreaProvenance, CatgModel, CatgNode, CatgReach, _validate_area_provenance
 from ..attributes.basin import Basin
 from ..attributes.confluence import Confluence
 from ..attributes.reach import Reach, ReachType
@@ -298,6 +298,7 @@ class Builder:
             if outlets[node.identifier] != node.outlet:
                 raise ValueError(f"Node {node.identifier!r}: outlet flag differs from the CATG draft")
         for area in draft.subareas:
+            _validate_area_provenance(area)
             if source_nodes[area.identifier] != area.node_id:
                 raise ValueError(f"Subarea {area.identifier!r}: centroid node differs from the CATG draft")
         polygon_records = index_records((basins.record(i) for i in range(len(basins))), field="id", kind="Basin")

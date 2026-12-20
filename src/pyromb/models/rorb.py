@@ -1232,6 +1232,8 @@ def render_ordered_catg(
         raise ValueError("Graphical node IDs must be consecutive and source ordered")
     if [r.identifier for r in reaches] != list(range(1, len(reaches) + 1)):
         raise ValueError("Graphical reach IDs must be consecutive and source ordered")
+    if any(not node.source and (node.area_km2 != 0 or node.impervious_fraction != 0) for node in nodes):
+        raise ValueError("Non-source nodes require zero area and zero impervious fraction")
     source_nodes = [node for node in nodes if node.source]
     if (
         len(source_nodes) != len(areas_km2)
