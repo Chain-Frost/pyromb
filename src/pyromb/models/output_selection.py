@@ -33,6 +33,24 @@ def validate_station_name(label: str) -> None:
         raise ValueError("Station name cannot begin with a numeric token")
 
 
+def validate_interstation_names(names: tuple[str, ...], *, named_outlet: bool) -> None:
+    """Check CATG site identities for dummy gauges before binding DESIGN inputs.
+
+    PyRORB checks all ordinary and dummy locations together. Actual gauge
+    names come from STM, so the last CATG label need not be the outlet.
+    """
+    seen: set[str] = set()
+    for index, name in enumerate(names):
+        if not name or len(name) > 28 or name != " ".join(name.split()):
+            raise ValueError("Interstation site names require 1–28 characters with single spaces")
+        key = name.casefold()
+        if key in seen:
+            raise ValueError(f"Duplicate interstation site name {name!r} ignoring case")
+        if key == "catchment outlet" and not (named_outlet and index == len(names) - 1):
+            raise ValueError("Catchment Outlet is reserved for the terminal interstation site")
+        seen.add(key)
+
+
 def graphical_print_flag(code: int | str | None) -> GraphicalPrintFlag:
     """Map an ordinary/station control to its observed native node print flag.
 

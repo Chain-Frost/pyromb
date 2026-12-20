@@ -76,6 +76,13 @@ with ordinary 7 for the bounded DESIGN profile, rather than converted to an
 unsupported terminal dummy. No actual observational parameters are adopted by
 the edit.
 
+With dummy gauges, use distinct names for all dummy and ordinary sites,
+including the outlet. Names must be unique ignoring case, contain at most
+28 characters and use single spaces between words. Only the terminal site
+can be named `Catchment Outlet`. A single GE 6.45 outlet may retain a short
+graphical name distinct from its print label. Its node and reach endpoints
+must still describe the same downstream path as the ordered controls.
+
 The pending west hydrograph is not consumed by the east gauge: it remains on
 the stack until the subsequent join. Output membership is cumulative on the
 running branch; ISA membership is local, with earlier allocated partitions

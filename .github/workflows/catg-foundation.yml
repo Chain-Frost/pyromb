@@ -2,7 +2,7 @@ name: CATG foundation checks
 
 on:
   pull_request:
-    branches: [integration/romb1-catg]
+    branches: [main, integration/romb1-catg]
 
 permissions:
   contents: read
@@ -20,12 +20,13 @@ jobs:
           python-version: '3.11'
       - name: Build and source checks without native GIS
         run: |
-          python -m pip install build pytest
+          python -m pip install build pytest ruff
+          ruff check src/pyromb tests scripts --select E9,F
           python -m pip install .
           git rev-parse HEAD
           python -m compileall -q src
           PYTHONPATH=src python -m pytest -q tests/test_gis_catg_builder.py tests/test_gis_authoring_preflight.py tests/test_gis_authoring_witness.py
-          PYTHONPATH=src python -m pytest -q tests/test_ge_annotated.py tests/test_ge_format.py tests/test_ordered_rorb.py tests/test_catg_authoring.py tests/test_catg_transfers.py tests/test_catg_topology.py tests/test_topology_preflight.py tests/test_model_validation.py tests/test_catg_reaches.py tests/test_storage_authoring.py tests/test_structure_authoring.py tests/test_storage_graph.py tests/test_catg_mixed_topology.py tests/test_transfer_graphics.py tests/test_romb1_independent_acceptance.py
+          PYTHONPATH=src python -m pytest -q tests/test_ge_annotated.py tests/test_ge_format.py tests/test_ordered_rorb.py tests/test_ordered_validation.py tests/test_station_identity.py tests/test_catg_authoring.py tests/test_catg_transfers.py tests/test_catg_topology.py tests/test_topology_preflight.py tests/test_model_validation.py tests/test_catg_reaches.py tests/test_storage_authoring.py tests/test_structure_authoring.py tests/test_storage_graph.py tests/test_catg_mixed_topology.py tests/test_transfer_graphics.py tests/test_romb1_independent_acceptance.py
           python -m build
           sha256sum dist/*
           python -m pip install --force-reinstall --no-deps dist/*.whl
@@ -36,7 +37,7 @@ jobs:
           cd "$(mktemp -d)"
           python -c "import importlib.util, pyromb; print(pyromb.__file__); assert importlib.util.find_spec('osgeo') is None; assert importlib.util.find_spec('qgis') is None; assert importlib.util.find_spec('pyrorb') is None"
           python -m pytest -q "$root/tests/test_gis_catg_builder.py" "$root/tests/test_gis_authoring_preflight.py" "$root/tests/test_gis_authoring_witness.py"
-          python -m pytest -q "$root/tests/test_ge_annotated.py" "$root/tests/test_ge_format.py" "$root/tests/test_ordered_rorb.py" "$root/tests/test_catg_authoring.py" "$root/tests/test_catg_transfers.py" "$root/tests/test_catg_topology.py" "$root/tests/test_topology_preflight.py" "$root/tests/test_model_validation.py" "$root/tests/test_catg_reaches.py" "$root/tests/test_storage_authoring.py" "$root/tests/test_structure_authoring.py" "$root/tests/test_storage_graph.py" "$root/tests/test_catg_mixed_topology.py" "$root/tests/test_transfer_graphics.py" "$root/tests/test_romb1_independent_acceptance.py"
+          python -m pytest -q "$root/tests/test_ge_annotated.py" "$root/tests/test_ge_format.py" "$root/tests/test_ordered_rorb.py" "$root/tests/test_ordered_validation.py" "$root/tests/test_station_identity.py" "$root/tests/test_catg_authoring.py" "$root/tests/test_catg_transfers.py" "$root/tests/test_catg_topology.py" "$root/tests/test_topology_preflight.py" "$root/tests/test_model_validation.py" "$root/tests/test_catg_reaches.py" "$root/tests/test_storage_authoring.py" "$root/tests/test_structure_authoring.py" "$root/tests/test_storage_graph.py" "$root/tests/test_catg_mixed_topology.py" "$root/tests/test_transfer_graphics.py" "$root/tests/test_romb1_independent_acceptance.py"
       - uses: actions/checkout@v4
         with:
           ref: ecd5caa45e5c9204233d9a793e4cae9656bbe778
@@ -58,7 +59,7 @@ jobs:
           ref: 32f97b36962e9e739c6bbe3f1013079b7d8448da
           path: consumer
           persist-credentials: false
-      - name: Current PyRORB compatibility (acceptance only, no repin)
+      - name: Historical PyRORB compatibility (acceptance only, no repin)
         run: |
           git -C consumer rev-parse HEAD
           cat consumer/requirements-catg.txt
@@ -95,3 +96,64 @@ jobs:
           export PYROMB_GAUGE_READER_415=1
           python -c "import pyrorb; print(pyrorb.__file__); assert 'gauging-consumer' in pyrorb.__file__"
           python -m pytest -q "$root/tests/test_ge_annotated.py" -k terminal_actual_graphical_source_binding
+
+  gis-current-reader:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Chain-Frost/pyrorb
+          ref: main
+          path: consumer
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: norman-tom/runoff-model
+          ref: 6d18b7419c4b6b3b28b398ac64840ef14fb9932c
+          path: adapter
+          sparse-checkout: runoff_model/custom_types/qvector_layer.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: cc696f638793a9ac3db4cf7a1b9de5a505cb5a5d
+          path: graphical-evidence
+          sparse-checkout: documentation/evidence/romb1-f-graphical-transfers
+          persist-credentials: false
+      - name: Build from sdist with the system GIS bindings
+        run: |
+          git rev-parse HEAD
+          git -C consumer rev-parse HEAD
+          echo "de524015fa66963a458a3d747e251f2a6b3fbaadc58048423aeedba2fd1de5ce  adapter/runoff_model/custom_types/qvector_layer.py" | sha256sum -c -
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-qgis python3-venv python3-pandas python3-matplotlib
+          /usr/bin/python3 -m venv --system-site-packages "$RUNNER_TEMP/gis"
+          source "$RUNNER_TEMP/gis/bin/activate"
+          python -m pip install build pytest 'typing_extensions>=4.12'
+          python -m build
+          sha256sum dist/*
+          # Keep the distro NumPy ABI shared by GDAL, SciPy and the plotting stack.
+          python -m pip install dist/*.whl
+          python -m pip check
+          python -c "import matplotlib, numpy, pandas, scipy, osgeo.gdal_array; print(numpy.__version__)"
+      - name: Run all source and installed checks with QGIS, OGR and PyRORB main
+        env:
+          QT_QPA_PLATFORM: offscreen
+          # Use the released reader expectations for the current source checkout.
+          PYROMB_PYRORB_READER: '26.12.20.1'
+        run: |
+          source "$RUNNER_TEMP/gis/bin/activate"
+          root="$PWD"
+          export PYROMB_NATIVE_DONOR_DIR="$root/consumer/tests/fixtures"
+          export PYROMB_QGIS_ADAPTER="$root/adapter/runoff_model/custom_types/qvector_layer.py"
+          export PYROMB_GRAPHICAL_TRANSFER_EVIDENCE="$root/graphical-evidence/documentation/evidence/romb1-f-graphical-transfers"
+          cd "$(mktemp -d)"
+          export PYTHONPATH="$root/consumer/src"
+          installed=$(python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
+          PYTHONPATH="$root/src:$PYTHONPATH" python "$root/scripts/check_gis_integration.py" "$root/src"
+          python "$root/scripts/check_gis_integration.py" "$installed"

@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from conftest import Vector
+from test_basin_containment import MemoryLayer
 from test_qgis_attributes import qgis_adapter as qgis_adapter
 
 from pyromb import Builder
@@ -97,11 +98,29 @@ def test_original_hole_has_actionable_validation_error(bc_layers):
         Builder().basin(layers["centroids"], layers["basins"])
 
 
-def test_corrected_assignments_and_areas_without_warnings(bc_layers):
+def test_filling_hole_does_not_resolve_basin_overlap(bc_layers):
     layers = bc_layers("corrected")
+    with pytest.raises(ValueError, match=r"Basin polygon features .* overlap in area"):
+        Builder().basin(layers["centroids"], layers["basins"])
+
+
+def test_corrected_individual_assignments_and_areas_without_warnings(bc_layers):
+    layers = bc_layers("corrected")
+    polygons = layers["basins"]
+    centres = layers["centroids"]
+    by_id = {centres.record(i)["id"]: i for i in range(len(centres))}
+    basins = []
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        basins = Builder().basin(layers["centroids"], layers["basins"])
+        # The combined layer overlaps. Still check every individual geometry,
+        # area, FI and centroid against the unchanged independent OGR results.
+        for row in EXPECTED["datasets"]["corrected"]["basins"]:
+            i = row["feature_index"]
+            j = by_id[row["centroid_id"]]
+            basins.extend(Builder().basin(
+                MemoryLayer([(centres.geometry(j), centres.record(j))]),
+                MemoryLayer([(polygons.geometry(i), polygons.record(i))]),
+            ))
     assert not caught, [str(warning.message) for warning in caught]
     reference = {row["centroid_id"]: row for row in EXPECTED["datasets"]["corrected"]["basins"]}
     assert len(basins) == len(reference) == 15
@@ -130,6 +149,10 @@ def test_independent_native_areas_and_containment(variant):
     assert dataset.GetLayerByName("centroids").GetSpatialRef().IsSame(layer.GetSpatialRef())
     assert layer.GetSpatialRef().IsProjected()
     assert layer.GetSpatialRef().GetLinearUnits() == 1
+    # Independently verify a substantial overlap untouched by feature 6.
+    left, right = layer.GetFeature(2), layer.GetFeature(4)
+    shared = left.GetGeometryRef().Intersection(right.GetGeometryRef())
+    assert shared.GetArea() == pytest.approx(11983.85480358, rel=0, abs=AREA_TOL)
     assert all(c.GetGeometryRef().IsValid() and c.GetGeometryRef().GetGeometryName() == "POINT" for c in centroids)
     areas = []
     assigned = set()

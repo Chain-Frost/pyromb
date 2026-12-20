@@ -32,11 +32,16 @@ from .ge_format import (
     validate_title,
     validate_unique_names,
 )
-from .output_selection import graphical_output_fields, graphical_print_flag, validate_station_name
+from .output_selection import (
+    graphical_output_fields,
+    graphical_print_flag,
+    validate_interstation_names,
+    validate_station_name,
+)
 from .storage import CatgStorage
 from .storage_graphics import storage_annotated_rows, storage_graphic_rows
 from .transfer_graphics import GraphicalTransferFields
-from .catg_transfers import CatgPrescribedAsset, CatgTransfer, transfer_records
+from .catg_transfers import CatgPrescribedAsset, CatgStoredHydrograph, CatgTransfer, transfer_records
 
 
 
@@ -307,11 +312,13 @@ class VectorBlock():
         """Render ordered records without reconstructing their order from drawing XY."""
         if len(areas_km2) != len(impervious_fractions):
             raise ValueError("One impervious fraction is required for each ordered source area")
+        if any(not isinstance(a, Decimal) or not a.is_finite() or a <= 0 for a in areas_km2):
+            raise ValueError("Source area must be a finite positive Decimal")
         area_free = not areas_km2
         if area_free and (
             explicit_reach_types or not controls or controls[0].code != 9
             or any(record.code not in (3, 4, 5, 6, 7, 8, 9, 16, 18) for record in controls)
-            or any(record.transfer is None or record.transfer.direction != 1
+            or any(not isinstance(record.transfer, CatgTransfer) or record.transfer.direction != 1
                    or record.transfer.reach_count or record.transfer.store_id
                    or not isinstance(record.transfer.definition, CatgPrescribedAsset)
                    for record in controls if record.code == 9)
@@ -328,6 +335,11 @@ class VectorBlock():
             raise ValueError("Annotated routes require the bounded implicit-natural ordinary control sequence")
         lines = [str(mode)]
         running = False
+        stack_depth = 0
+        total_reaches = sum(record.code in (1, 2, 5, 11, 12, 15) for record in controls)
+        distributed_end = 0
+        stored_ids: set[int] = set()
+        previous_asset: CatgPrescribedAsset | None = None
         sources = 0
         reaches = 0
         prints = 0
@@ -355,15 +367,49 @@ class VectorBlock():
                 raise ValueError("Only code 6/16 may carry storage operands; these codes require one")
             if (code in (9, 19)) != (record.transfer is not None):
                 raise ValueError("Code 9/19 requires exactly one typed transfer operand")
+            # Legacy adjacent code-1 sources accumulate. Only code 3 clears the running branch.
+            if not running and code not in (1, 11, 9, 19):
+                raise ValueError(f"Control {code} requires a running hydrograph")
             if code in (9, 19):
                 if explicit_reach_types:
                     raise ValueError("Graphical transfer records are not characterised")
                 if record.length_km is not None or record.physical_print or label:
                     raise ValueError("Transfer controls cannot carry ordinary reach or print operands")
-                if record.transfer is None:
-                    raise ValueError("Missing transfer operand")
-                lines.extend(transfer_records(code, record.transfer))
-                running = True
+                transfer = record.transfer
+                if not isinstance(transfer, CatgTransfer):
+                    raise ValueError("Expected a typed transfer operand")
+                definition = transfer.definition
+                if isinstance(definition, CatgStoredHydrograph):
+                    if definition.native_id not in stored_ids:
+                        raise ValueError("Unresolved stored hydrograph ID")
+                    if transfer.direction == 1 and not transfer.reach_count:
+                        running = True
+                elif transfer.store_id:
+                    if transfer.store_id in stored_ids:
+                        raise ValueError("Duplicate stored hydrograph ID")
+                    stored_ids.add(transfer.store_id)
+                if isinstance(definition, CatgPrescribedAsset):
+                    expected_series = 1 if previous_asset is None else previous_asset.series_ordinal + 1
+                    if definition.series_ordinal != expected_series:
+                        raise ValueError("Prescribed STM series must be consumed in native order")
+                    if previous_asset is not None and (definition.filename, definition.sha256) != (
+                        previous_asset.filename, previous_asset.sha256
+                    ):
+                        raise ValueError("All prescribed series must bind the same explicit STM asset")
+                    previous_asset = definition
+                if transfer.reach_count:
+                    # Only the typed model knows the physical IDs. Check ordinal coverage here.
+                    if reaches < distributed_end:
+                        raise ValueError("Distributed transfer reach populations overlap")
+                    count = transfer.reach_count
+                    distributed_end = total_reaches if count == -1 else min(total_reaches, reaches + count)
+                    if distributed_end == reaches or len(transfer.reach_ids) != distributed_end - reaches:
+                        raise ValueError("Distributed transfer requires the effective remaining reach population")
+                elif area_free:
+                    running = True
+                elif not running:
+                    raise ValueError("Concentrated transfer requires a running hydrograph")
+                lines.extend(transfer_records(code, transfer))
                 continue
             if code in (6, 16):
                 if explicit_reach_types:
@@ -408,15 +454,20 @@ class VectorBlock():
             elif code in (8, 18):
                 if explicit_reach_types and not graphical_translation:
                     raise ValueError("Graphical translation requires a validated link binding")
-                if record.physical_print or not running:
-                    raise ValueError("Translation requires a running hydrograph and no physical print operand")
+                if record.physical_print:
+                    raise ValueError("Translation cannot carry a physical print operand")
                 shift = validate_translation_increments(record.translation_increments)
                 lines.append(f"{code},{shift},-99" + (f", {label}" if label else ""))
             elif code in (3, 4, 14):
                 if record.physical_print:
                     raise ValueError(f"Control {code} cannot carry print operands")
                 if code == 3:
+                    stack_depth += 1
                     running = False
+                elif not stack_depth:
+                    raise ValueError(f"Control {code} requires a stored hydrograph")
+                else:
+                    stack_depth -= 1
                 lines.append(f"{code}, {label}" if label else str(code))
             else:
                 if record.length_km is not None:
@@ -428,6 +479,8 @@ class VectorBlock():
                 else:
                     lines.append(_ordered_print_location(record.physical_print, dummy=code == "7.2"))
                 prints += 1
+        if stack_depth:
+            raise ValueError("Ordered controls leave unjoined stored hydrographs")
         if (
             sources != len(areas_km2)
             or (not reaches and not (area_free and any(record.code in (6, 16) for record in controls)))
@@ -437,6 +490,11 @@ class VectorBlock():
             or (controls[0].code == 11 and (prints != 1 or controls[-1].code != 7))
         ):
             raise ValueError("Ordered control/source/print counts are inconsistent")
+        if any(record.code == "7.2" for record in controls):
+            validate_interstation_names(
+                tuple(record.physical_print for record in controls if record.code in (7, "7.2")),
+                named_outlet=controls[-1].code == 7,
+            )
         if area_free:
             if impervious_table not in (None, "none"):
                 raise ValueError("Area-free ordered controls cannot carry a per-source impervious table")
@@ -985,8 +1043,18 @@ def _validate_ordered_print_nodes(
     count = sum(control.code in (7, "7.1", "7.2") for control in controls)
     if len(points) != count:
         raise ValueError("Graphical print count differs from the ordinary code-7 vector")
-    if not annotated and count == 1:
-        return ()  # Preserve the historical single-print caller contract.
+    # Single-print drawings can use a short node name and a different
+    # physical print label. They still need a consistent directed network.
+    single_legacy = not annotated and count == 1
+    if not annotated:
+        if any(node.outlet != (node.downstream == 0) for node in nodes):
+            raise ValueError("Only the graphical outlet may have downstream ordinal zero")
+        if {r.upstream for r in reaches} != {n.identifier for n in nodes if not n.outlet}:
+            raise ValueError("Every non-terminal graphical node requires exactly one downstream reach")
+        sources = tuple(node.identifier for node in nodes if node.source)
+        source_ids = set(sources)
+        if tuple(r.upstream for r in reaches if r.upstream in source_ids) != sources:
+            raise ValueError("Graphical source order disagrees with the ordered reach endpoints")
     names = [
         node.physical_print_label if annotated else node.name for node in points.values()
         if _effective_print_flag(node) != 71
@@ -997,7 +1065,7 @@ def _validate_ordered_print_nodes(
         raise ValueError("Annotated ordinary profile supports one or two print nodes")
     if unprinted_outlet and count != 1:
         raise ValueError("Unprinted outlet requires exactly one intermediate ordinary print")
-    if not annotated and len({reach.length_km for reach in reaches}) != len(reaches):
+    if not annotated and count > 1 and len({reach.length_km for reach in reaches}) != len(reaches):
         raise ValueError("Multiple graphical prints require unique reach lengths in this profile")
     by_id = {node.identifier: node for node in nodes}
     current: int | None = None
@@ -1005,7 +1073,7 @@ def _validate_ordered_print_nodes(
     reach_iter = iter(reaches)
     for control in controls:
         code = control.code
-        if code in (1, 2, 5):
+        if code in (1, 2, 5, 8, 18):
             reach = next(reach_iter)
             start = by_id.get(reach.upstream)
             if (start is None or start.downstream != reach.downstream
@@ -1044,10 +1112,10 @@ def _validate_ordered_print_nodes(
             if code == "7.1":
                 if control.physical_print:
                     raise ValueError("Actual station name belongs to STM, not the computational CATG")
-            elif label != control.physical_print:
+            elif not single_legacy and label != control.physical_print:
                 raise ValueError("Code-7 location does not match the graphical print node label")
     if points or stack or current != next(node.identifier for node in nodes if node.outlet):
-        raise ValueError("Graphical multi-print vector does not close at its outlet")
+        raise ValueError("Graphical control vector does not close at its outlet")
     validate_unique_names(tuple(edge.storage.name for edge in edges), "storage")
     if len(edges) == 2 and (
         [(edge.storage.discharge_flag, edge.code) for edge in edges] != [(0, 16), (1, 6)]

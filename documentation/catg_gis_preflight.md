@@ -46,6 +46,13 @@ operands remain explicit typed operations, and the draft supplies drawing
 coordinates independently of projected geometry. Area-free drafts can use empty
 centroid and basin layers.
 
+Both `Builder.basin` and `Builder.catg_from_layers` reject overlapping
+polygon interiors even when the overlap contains neither centroid or the
+draft supplies engineering areas. Shared edges and vertices are allowed.
+The diagnostic identifies the two basin feature indices. Repair the source
+boundaries before rebuilding. The builder never clips polygons or deducts
+overlap from the declared areas.
+
 For an engineering split, pass the original line, both proposed segment lines,
 and projected positions for the existing and new nodes to
 `Builder.insert_on_catg_reach`. Also supply the typed new node and two typed
@@ -53,7 +60,7 @@ segments. The method checks that the segment geometries partition the original
 line exactly and delegates physical length conservation and the ordered
 control edit to `CatgModel.insert_on_reach`.
 
-## Existing boundary, retained without change
+## Existing layer interface
 
 The ordered-writer baseline is ecd5caa45e5c9204233d9a793e4cae9656bbe778.
 VectorLayer exposes only geometry(index), record(index), and length; the
