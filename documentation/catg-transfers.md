@@ -60,9 +60,11 @@ evidence. Reuse these observations rather than launch duplicate CMD trials.
 New authored semantic reader tests do not establish fresh native numerical
 or RORBwin editor acceptance.
 
-**Refusals and dependencies:** nonempty graphical I/O is rejected by the
-pinned canonical reader and native graphical row layout has not been
-characterised. No guessed graphics. Flag 2, split/rejoin and area-free channel
+See [GE 6.52 graphical transfers](transfer-graphics-contract.md) for the three
+bounded graphical variants. These require PyRORB 26.12.20.1 for canonical
+readback. The legacy pinned reader still refuses them.
+
+Flag 2, split/rejoin and area-free channel
 networks are described below as the separate #14 increment; cross-ISA and storage
 composition consume D/E's contracts. No general flow-limit controls or
 unqualified GE profile claimed. The legacy Traveller writer is unchanged.

@@ -1,7 +1,7 @@
 """Bounded semantic transfer fields for the shared GE 6.52 T/F formatter.
 
 No graphical renderer or profile admission occurs here. The caller supplies
-the normalized drawing coordinates and the assigned graphical node ordinal
+the common drawing coordinates and the assigned graphical node ordinal
 from the existing authoring compiler. Graphical ordinals are independent of
 native computation order. See ROMB1-I's exact native witnesses in #13/#16.
 """
@@ -36,8 +36,8 @@ class CatgTransferDrawing:
 
     Supply both the external endpoint and the intervening drawing point;
     neither is a physical reach or a source of routing length. The internal
-    endpoint is the bound node's normalized XY, not an independently editable
-    coordinate. The ordinal is caller-assigned, never the control ordinal.
+    endpoint comes from the bound node. Use the same XY frame as the
+    nodes and reach midpoints. The ordinal is caller-assigned, never the control ordinal.
     """
 
     transfer_id: str
@@ -89,9 +89,8 @@ def transfer_graphic_fields(
     """Construct the evidenced field payload, not a native record string.
 
     The shared compiler must verify the binding against the actual operation
-    and assign a unique node ordinal. G normalizes all drawing points together
-    before invoking this function; G also checks widths and precision with the
-    shared formatter. Only exact observed flag/direction/count/code
+    and assign a unique node ordinal. The shared renderer normalizes all
+    drawing points together and checks field widths and precision. Only exact observed flag/direction/count/code
     combinations are admitted. Nonzero IDs, reuse, table and diversion
     graphics are refused. The failed zeroed mixed save is not positive evidence.
     """
