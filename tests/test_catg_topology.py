@@ -5,9 +5,8 @@ from decimal import Decimal as D
 import pytest
 
 from pyromb import (
-    CatgDiversionPaths, CatgModel, CatgNode, CatgOperation, CatgPrescribedAsset,
-    CatgProfile, CatgReach, CatgStoredHydrograph, CatgSubarea, CatgTransfer,
-    CatgTransferFormula, CatgValidationError,
+    CatgDiversionPaths, CatgModel, CatgNode, CatgOperation, CatgProfile, CatgReach, CatgStoredHydrograph, CatgSubarea,
+    CatgTransfer, CatgTransferFormula, CatgValidationError,
 )
 from test_catg_transfers import ASSET, transfer_model
 

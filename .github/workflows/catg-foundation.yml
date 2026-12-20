@@ -2,7 +2,7 @@ name: CATG foundation checks
 
 on:
   pull_request:
-    branches: [integration/romb1-catg]
+    branches: [main, integration/romb1-catg]
 
 permissions:
   contents: read
@@ -20,7 +20,8 @@ jobs:
           python-version: '3.11'
       - name: Build and source checks without native GIS
         run: |
-          python -m pip install build pytest
+          python -m pip install build pytest ruff
+          ruff check src/pyromb tests scripts --select E9,F
           python -m pip install .
           git rev-parse HEAD
           python -m compileall -q src
@@ -58,7 +59,7 @@ jobs:
           ref: 32f97b36962e9e739c6bbe3f1013079b7d8448da
           path: consumer
           persist-credentials: false
-      - name: Current PyRORB compatibility (acceptance only, no repin)
+      - name: Historical PyRORB compatibility (acceptance only, no repin)
         run: |
           git -C consumer rev-parse HEAD
           cat consumer/requirements-catg.txt
@@ -95,3 +96,61 @@ jobs:
           export PYROMB_GAUGE_READER_415=1
           python -c "import pyrorb; print(pyrorb.__file__); assert 'gauging-consumer' in pyrorb.__file__"
           python -m pytest -q "$root/tests/test_ge_annotated.py" -k terminal_actual_graphical_source_binding
+
+  gis-current-reader:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Chain-Frost/pyrorb
+          ref: main
+          path: consumer
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: norman-tom/runoff-model
+          ref: 6d18b7419c4b6b3b28b398ac64840ef14fb9932c
+          path: adapter
+          sparse-checkout: runoff_model/custom_types/qvector_layer.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: cc696f638793a9ac3db4cf7a1b9de5a505cb5a5d
+          path: graphical-evidence
+          sparse-checkout: documentation/evidence/romb1-f-graphical-transfers
+          persist-credentials: false
+      - name: Build from sdist with the system GIS bindings
+        run: |
+          git rev-parse HEAD
+          git -C consumer rev-parse HEAD
+          echo "de524015fa66963a458a3d747e251f2a6b3fbaadc58048423aeedba2fd1de5ce  adapter/runoff_model/custom_types/qvector_layer.py" | sha256sum -c -
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-qgis python3-venv
+          /usr/bin/python3 -m venv --system-site-packages "$RUNNER_TEMP/gis"
+          source "$RUNNER_TEMP/gis/bin/activate"
+          python -m pip install build pytest 'typing_extensions>=4.12'
+          python -m build
+          sha256sum dist/*
+          python -m pip install dist/*.whl
+      - name: Run all source and installed checks with QGIS, OGR and PyRORB main
+        env:
+          QT_QPA_PLATFORM: offscreen
+          # Use the released reader expectations for the current source checkout.
+          PYROMB_PYRORB_READER: '26.12.20.1'
+        run: |
+          source "$RUNNER_TEMP/gis/bin/activate"
+          root="$PWD"
+          export PYROMB_NATIVE_DONOR_DIR="$root/consumer/tests/fixtures"
+          export PYROMB_QGIS_ADAPTER="$root/adapter/runoff_model/custom_types/qvector_layer.py"
+          export PYROMB_GRAPHICAL_TRANSFER_EVIDENCE="$root/graphical-evidence/documentation/evidence/romb1-f-graphical-transfers"
+          cd "$(mktemp -d)"
+          export PYTHONPATH="$root/consumer/src"
+          installed=$(python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
+          PYTHONPATH="$root/src:$PYTHONPATH" python "$root/scripts/check_gis_integration.py" "$root/src"
+          python "$root/scripts/check_gis_integration.py" "$installed"
