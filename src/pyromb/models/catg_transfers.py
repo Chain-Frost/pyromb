@@ -5,7 +5,7 @@ import hashlib
 import math
 import re
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Context, Decimal, InvalidOperation
 from pathlib import Path
 from typing import Literal
 
@@ -26,8 +26,9 @@ def _location(label: str) -> None:
             or label == "C" or label.startswith("C ")):
         raise ValueError("Transfer location requires a non-comment ASCII label of 1–28 characters")
     try:
-        Decimal(label)
-    except ArithmeticError:
+        # Recognising nonnumeric labels must neither depend on nor set caller flags.
+        Decimal(label, context=Context(traps=[InvalidOperation]))
+    except InvalidOperation:
         return
     raise ValueError("Transfer location cannot be a numeric record")
 
@@ -48,7 +49,8 @@ class CatgPrescribedAsset:
 
     def __post_init__(self) -> None:
         if (not isinstance(self.filename, str)
-                or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*\.stm", self.filename, re.IGNORECASE) is None
+                or re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*\.stm", self.filename,
+                                re.ASCII | re.IGNORECASE) is None
                 or self.filename.split(".")[0].upper() in
                 {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)),
                  *(f"LPT{i}" for i in range(1, 10))}):

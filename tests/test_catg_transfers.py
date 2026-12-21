@@ -1,6 +1,7 @@
 """Ordinary transfer authoring: native operands, physical membership, refusal and assets."""
 from dataclasses import replace
 from decimal import Decimal as D
+from decimal import InvalidOperation, localcontext
 from hashlib import sha256
 
 import pytest
@@ -86,6 +87,25 @@ def test_asset_order_identity_and_no_clobber(tmp_path):
     model = transfer_model(CatgTransfer("t", 1, "Site", replace(asset, series_ordinal=2)))
     with pytest.raises(CatgValidationError, match="native order"):
         model.render()
+
+
+@pytest.mark.parametrize("trap", [False, True])
+def test_location_is_independent_of_decimal_context(trap: bool) -> None:
+    with localcontext() as ctx:
+        ctx.traps[InvalidOperation] = trap
+        ctx.clear_flags()
+        CatgTransfer("t", 0, "Site", FORMULA)
+        replace(ASSET, label="External")
+        with pytest.raises(ValueError, match="numeric record"):
+            CatgTransfer("t", 0, "1e2", FORMULA)
+        assert not ctx.flags[InvalidOperation]
+
+
+def test_asset_basename_uses_ascii_case_folding() -> None:
+    assert replace(ASSET, filename="Event.STM").filename == "Event.STM"
+    for filename in ("\u212a.stm", "event.\u017ftm"):
+        with pytest.raises(ValueError, match="portable STM basename"):
+            replace(ASSET, filename=filename)
 
 
 def test_invalid_transfer_definitions_and_operands():

@@ -450,6 +450,7 @@ class CatgModel:
         if (not isinstance(node, CatgNode) or not isinstance(upstream, CatgReach)
                 or not isinstance(downstream, CatgReach)):
             _fail("insert", "Expected a CatgNode and two CatgReach segment records")
+        _identifier(node.identifier, "insert.node_id")
         original = next((reach for reach in self.reaches if reach.identifier == reach_id), None)
         if original is None:
             _fail("insert", f"Unknown reach {reach_id!r}")
@@ -598,6 +599,18 @@ class _StorageEdge:
 
     upstream: str
     downstream: str
+
+
+def _validate_area_provenance(area: CatgSubarea) -> None:
+    provenance = area.area_provenance
+    if provenance is not None and (
+        not isinstance(provenance, CatgAreaProvenance)
+        or provenance.origin not in ("caller-supplied", "geometry-derived")
+        or not isinstance(provenance.reference, str)
+        or not provenance.reference.strip() and provenance.origin == "geometry-derived"
+    ):
+        _fail(f"subarea {area.identifier!r}",
+              "Area provenance requires a recognised origin and a nonempty geometry reference")
 
 
 def _graph(
@@ -754,14 +767,7 @@ def _graph(
         _number(area.impervious_fraction, f"{location}.impervious_fraction")
         if area.impervious_fraction > 1:
             _fail(location, "Impervious fraction must be in [0, 1]")
-        provenance = area.area_provenance
-        if provenance is not None and (
-            not isinstance(provenance, CatgAreaProvenance)
-            or provenance.origin not in ("caller-supplied", "geometry-derived")
-            or not isinstance(provenance.reference, str)
-            or not provenance.reference.strip() and provenance.origin == "geometry-derived"
-        ):
-            _fail(location, "Area provenance requires a recognised origin and a nonempty geometry reference")
+        _validate_area_provenance(area)
         if type(area.raw_excess) is not bool:
             _fail(location, "Raw excess selection must be boolean")
         if area.raw_excess and model.profile is not CatgProfile.GE_652_TF:

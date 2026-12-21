@@ -612,3 +612,10 @@ def test_gauge_editor_seeds_are_deterministic_and_exclusive(tmp_path: Path) -> N
     with pytest.raises(FileExistsError):
         exporter(first.parent)
     assert first.read_bytes() == before
+
+
+def test_inserting_unhashable_node_id_reports_validation_error() -> None:
+    model = branched()
+    node = CatgNode(cast(str, []), "M", 6, 2)
+    with pytest.raises(CatgValidationError, match="insert.node_id"):
+        model.insert_on_reach("trunk", node, model.reaches[0], model.reaches[1])
