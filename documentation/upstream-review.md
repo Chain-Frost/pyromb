@@ -11,13 +11,13 @@ Each comparison below starts at the commit’s actual parent. If a parent is squ
 | Change | Fork branch | Incremental diff | Files | Source | Wheel |
 | --- | --- | --- | ---: | ---: | ---: |
 | 1 | [`review/romb4-foundation`](https://github.com/Chain-Frost/pyromb/tree/673914fc495964af504ae1c11c3cda2c1f6f856e) | [ecd5caa4 → 673914fc](https://github.com/Chain-Frost/pyromb/compare/ecd5caa45e5c9204233d9a793e4cae9656bbe778...673914fc495964af504ae1c11c3cda2c1f6f856e) | 9 | 322 | 322 |
-| 2 | [`review/romb4-reaches`](https://github.com/Chain-Frost/pyromb/tree/0bc222ce271795daef67bae5f50042d2bb69e52c) | [673914fc → 0bc222ce](https://github.com/Chain-Frost/pyromb/compare/673914fc495964af504ae1c11c3cda2c1f6f856e...0bc222ce271795daef67bae5f50042d2bb69e52c) | 21 | 530 | 530 |
-| 3 | [`review/romb4-storage`](https://github.com/Chain-Frost/pyromb/tree/88cffdb24d20a21073a25340a8171965013cabbc) | [0bc222ce → 88cffdb2](https://github.com/Chain-Frost/pyromb/compare/0bc222ce271795daef67bae5f50042d2bb69e52c...88cffdb24d20a21073a25340a8171965013cabbc) | 14 | 630 | 630 |
-| 4 | [`review/romb4-transfers`](https://github.com/Chain-Frost/pyromb/tree/caf927466dad4c7357e3f330f88d11a1e52effe9) | [88cffdb2 → caf92746](https://github.com/Chain-Frost/pyromb/compare/88cffdb24d20a21073a25340a8171965013cabbc...caf927466dad4c7357e3f330f88d11a1e52effe9) | 19 | 734 | 734 |
-| 5 | [`review/romb4-gis`](https://github.com/Chain-Frost/pyromb/tree/07cd064b5b593cf8d6d8b076585a1b305db0d6c1) | [caf92746 → 07cd064b](https://github.com/Chain-Frost/pyromb/compare/caf927466dad4c7357e3f330f88d11a1e52effe9...07cd064b5b593cf8d6d8b076585a1b305db0d6c1) | 16 | 841 | 841 |
+| 2 | [`review/romb4-reaches-v2`](https://github.com/Chain-Frost/pyromb/tree/03a9009b923e873f7372e9820ba5ef6112c5d238) | [673914fc → 03a9009b](https://github.com/Chain-Frost/pyromb/compare/673914fc495964af504ae1c11c3cda2c1f6f856e...03a9009b923e873f7372e9820ba5ef6112c5d238) | 21 | 540 | 540 |
+| 3 | [`review/romb4-storage-v2`](https://github.com/Chain-Frost/pyromb/tree/1dac88b852e95319e066f0ef59cb5c7fa9e270b0) | [03a9009b → 1dac88b8](https://github.com/Chain-Frost/pyromb/compare/03a9009b923e873f7372e9820ba5ef6112c5d238...1dac88b852e95319e066f0ef59cb5c7fa9e270b0) | 14 | 640 | 640 |
+| 4 | [`review/romb4-transfers-v2`](https://github.com/Chain-Frost/pyromb/tree/100c7d6437da5797acb3615db7d5770a47592ae4) | [1dac88b8 → 100c7d64](https://github.com/Chain-Frost/pyromb/compare/1dac88b852e95319e066f0ef59cb5c7fa9e270b0...100c7d6437da5797acb3615db7d5770a47592ae4) | 19 | 744 | 744 |
+| 5 | [`review/romb4-gis-v2`](https://github.com/Chain-Frost/pyromb/tree/677690963d23bd86b3e88350a6441594bce6f35d) | [100c7d64 → 67769096](https://github.com/Chain-Frost/pyromb/compare/100c7d6437da5797acb3615db7d5770a47592ae4...677690963d23bd86b3e88350a6441594bce6f35d) | 16 | 851 | 851 |
 | 6 | [`review/romb4-wbnm`](https://github.com/Chain-Frost/pyromb/tree/34fc78cd5389a50aaf1d3b4f1bbf2bc9ccaa4946) | [fcb4f8d4 → 34fc78cd](https://github.com/Chain-Frost/pyromb/compare/fcb4f8d4841b215af7460b8c7e439a905d6fe1ee...34fc78cd5389a50aaf1d3b4f1bbf2bc9ccaa4946) | 2 | 13 | 13 |
 
-The counts are cumulative within each candidate. Do not add them. The [previous package](https://github.com/Chain-Frost/pyromb/blob/50cacaf7705e97e85b1483837d69aa3bd680860c/documentation/upstream-review.md) and all earlier branches remain available. ROMB3 authoring and geometry are now part of the five CATG changes. Do not apply the two former follow-ups again. The independent WBNM commit is unchanged and has been retested.
+The counts are cumulative within each candidate. Do not add them. The [previous package](https://github.com/Chain-Frost/pyromb/blob/50cacaf7705e97e85b1483837d69aa3bd680860c/documentation/upstream-review.md) and all earlier branches remain available. ROMB3 authoring and geometry are now part of the five CATG changes. Do not apply the two former follow-ups again. The [first ROMB4 series](https://github.com/Chain-Frost/pyromb/blob/38d6eec6ff41644173ee1eaf093fe8a46fe3da3a/documentation/upstream-review.md) remains available. Use the v2 branches for changes 2–5. Changes 1 and 6 retain their original commits and verification results.
 
 ## Proposed titles and bodies
 
@@ -30,6 +30,8 @@ Builds on the ordered writer. Review the graph and stack checks, shared operand 
 ### 2. Bind reach translations, gauges and diagnostic outputs to GE profiles
 
 Add physical reach types, signed translations, actual and dummy gauges, interstation areas and diagnostic outputs. Check the reach and station identities separately from drawing coordinates and fixed-width formatting. The drawing title now follows the model title.
+
+The ordered writer preserves embedded commas in legacy reach annotations after the `-99` terminator. The round-trip test edits only the length and checks that the rest of the record survives byte for byte. Physical print labels still reject commas. Graphical profiles retain their existing restrictions.
 
 Depends on change 1. Review the distinction between translated links and routed reaches. Check that actual station names remain in the STM and that unsupported graphical combinations fail before export.
 
@@ -59,9 +61,9 @@ Independent of the five CATG changes. Check the single-basin and six-basin mappi
 
 ## Verification record
 
-The two tips combine without conflicts into tree `ffbe3cd68f9a387d3adca6e790d48ae7561f4ab1`. The combined suite passed **852 tests from source and 852 from the installed wheel**, with no skips. One GDAL warning about future exception defaults appeared in each GIS run.
+The two tips combine without conflicts into tree `37f8a90bed8149bc98059f691d7d99cbd4daff9f`. The combined suite passed **862 tests from source and 862 from the installed wheel**, with no skips. One GDAL warning about future exception defaults appeared in each GIS run.
 
-Compared with [fork main after #45](https://github.com/Chain-Frost/pyromb/commit/50cacaf7705e97e85b1483837d69aa3bd680860c), 39 of 41 source files were byte-identical. The two differences were the package docstring and a trailing blank line in the RORB writer. All executable Python syntax matched after excluding the docstring. The fork-only sdist inclusion rule, workflow, examples and research records stay outside the series. Runtime dependencies and inherited reporting are unchanged. Changes outside the pinned baseline, including [#46](https://github.com/Chain-Frost/pyromb/pull/46), require a separate comparison before inclusion.
+Compared with [fork main after #46](https://github.com/Chain-Frost/pyromb/commit/3e13a69ff3465ebd02709e5d4dcc08df1d2bf6cd), 39 of 41 source files were byte-identical. The two differences were the package docstring and a trailing blank line in the RORB writer. All executable Python syntax matched after excluding the docstring. The fork-only sdist inclusion rule, workflow, examples and research records stay outside the series. Runtime dependencies and inherited reporting are unchanged. Change 2 includes [#46](https://github.com/Chain-Frost/pyromb/pull/46). Later fork work remains outside this baseline.
 
 The combined source and wheel matched fork main for 15 CATG files and their previews. These covered GE 002 and 6.45 chains and trees with 63, 255 and 1,023 reaches, plus distributed transfer chains with 255, 1,023 and 4,095 reaches. The [legacy probe](../tests/legacy_writer_probe.py) matched RORB and URBS output hashes and both incidence matrices. The worked authoring example ran at every CATG stage.
 
@@ -69,7 +71,8 @@ The combined source and wheel matched fork main for 15 CATG files and their prev
 
 Build each revision separately with `python -m build` to produce an sdist and then a wheel from that sdist. Install the wheel outside the checkout. Run the same tests twice from a clean directory, first with the source package on the import path, then with the installed package. Verify the imported path each time.
 
-- Changes 1–5 and the combined tree used Linux CPython 3.13.5, QGIS 3.40.6, GDAL 3.10.3 and the [PyRORB checkout](https://github.com/Chain-Frost/pyrorb/tree/bbd2cbe38a517e5b96c93509e69477f3750eabb9) at `bbd2cbe38a517e5b96c93509e69477f3750eabb9`. Run the candidate tests and `consumer/tests/test_rorb_ge_authoring.py` under the same headless QgsApplication. Use the [fork harness](../scripts/check_gis_integration.py) and [workflow](../.github/workflows/catg-foundation.yml) for the adapter, graphical evidence and environment variables. Stage the consumer under `consumer/` after building so its fixture directory is available to the wet-branch check. Set `PYROMB_PYRORB_READER=26.12.20.1` to select the workflow’s released-reader expectations for that source checkout.
+- Changes 2–5 and the combined tree used Linux CPython 3.13.5, QGIS 3.40.6, GDAL 3.10.3 and the [PyRORB checkout](https://github.com/Chain-Frost/pyrorb/tree/0ebb3e7c938711fcfd38d02c071aeb3feca0c518) at `0ebb3e7c938711fcfd38d02c071aeb3feca0c518`. Run the candidate tests and `consumer/tests/test_rorb_ge_authoring.py` under the same headless QgsApplication. Use the [fork harness](../scripts/check_gis_integration.py) and [workflow](../.github/workflows/catg-foundation.yml) for the adapter, graphical evidence and environment variables. Stage the consumer under `consumer/` after building so its fixture directory is available to the wet-branch check. Set `PYROMB_PYRORB_READER=26.12.20.1` to select the workflow’s released-reader expectations for that source checkout.
+- The unchanged foundation used the same GIS setup with PyRORB at `bbd2cbe38a517e5b96c93509e69477f3750eabb9`.
 - Change 6 used Linux CPython 3.12.16 and pyshp 3.2.0. Run pytest on its standalone tests directory. No CATG checkout is required.
 
 ### Local wheel SHA-256
@@ -77,11 +80,11 @@ Build each revision separately with `python -m build` to produce an sdist and th
 | Candidate | SHA-256 |
 | --- | --- |
 | 1 | `122ab4c1d7514184857dde27dd5e2ef00947e19d2d9a12691309e21f9ce2499f` |
-| 2 | `d4660906cc92094b17886e18ae7f21f55730d198544770a5e4844bab8fcd8b0f` |
-| 3 | `b88da5d80ebe74bb8cbf5fb5f017cce36270906a421978c918ba3f2316ab2046` |
-| 4 | `cbdad459fca7a9ccd7252440575975c675e7e57364d3acd022b1290e12d51d79` |
-| 5 | `b045c63d6e2dcbf1700d91b801cb19e5125cf5abd0fd7ee3dade5829ba68bd22` |
+| 2 | `4de1b10315864b46d2dad2096306fab1a5190689ede4a96d5ca9d1a7ecb80ceb` |
+| 3 | `2536b6d88026c4924f904a9385427834a2d83fcbcc5ad377de0c262204d55749` |
+| 4 | `92d8d11eea91f986d3114fc07e4fd2a354456e90f990afa6866a99fb26706e69` |
+| 5 | `45941ab2d76ecc27ba8791e20c445cc69cbce2b449ab1dc3c31731ce0a13bf26` |
 | 6 | `9c0c3b6b386e7968d22d6e3e696241f8834e8f5b4ce6a8a139046cb39a060b00` |
-| Combined | `e612379809abc1d09012d091f693cc9d0a14e7f85776d979df64fcaff1e59e02` |
+| Combined | `8b5cb4482a024635e129818d90a5ee119139e95c0b4b4bd244aa3d3a9cc4b299` |
 
 No distribution was uploaded. These checks reused retained evidence offline. No native executable was run. [Native qualification](https://github.com/Chain-Frost/pyromb/pull/37) and the [Windows handoff](https://github.com/Chain-Frost/pyrorb/issues/451) remain separate.

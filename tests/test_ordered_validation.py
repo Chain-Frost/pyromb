@@ -92,3 +92,25 @@ def test_distributed_reach_population(count: int) -> None:
     assert render(lateral, SOURCE, ROUTE, OUT)
     with pytest.raises(ValueError, match="running hydrograph"):
         render(lateral, ROUTE, SOURCE, OUT)
+
+
+def test_legacy_route_annotations_preserve_commas_after_terminator() -> None:
+    text = render(
+        replace(SOURCE, label="Headwater, Sub-area A"),
+        OrderedControl(2, D("2.5"), "Tributary,  Sub-area B"),
+        replace(ROUTE, label="Main, reach, -99, 7"),
+        OUT,
+    )
+    assert "1, 1, -99, Headwater, Sub-area A\n2, 2.5, -99, Tributary,  Sub-area B\n5, 1, -99, Main, reach, -99, 7\n7\n" in text
+
+
+@pytest.mark.parametrize("label", ["A,\n7", "A,\rB", "A,\tB", " A,B", "A,B ", "A,é"])
+def test_comma_annotations_must_remain_one_ascii_record(label: str) -> None:
+    with pytest.raises(ValueError, match="printable ASCII"):
+        render(replace(SOURCE, label=label), OUT)
+
+
+@pytest.mark.parametrize("outlet", [replace(OUT, label="Site, B"), replace(OUT, physical_print="Site, B")])
+def test_print_operands_still_refuse_commas(outlet: OrderedControl) -> None:
+    with pytest.raises(ValueError, match="cannot contain commas"):
+        render(SOURCE, outlet)
