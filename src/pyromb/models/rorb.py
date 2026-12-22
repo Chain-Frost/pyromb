@@ -1322,7 +1322,11 @@ def render_ordered_catg(
         annotations = tuple(_AnnotatedRoute(r, by_id[r.upstream]) for r in reaches)
     excess_flags: dict[int, int] = {}
     for node in nodes:
-        if not math.isfinite(node.x) or not math.isfinite(node.y) or node.downstream not in (*ids, 0):
+        if (
+            not math.isfinite(node.x) or not math.isfinite(node.y)
+            or type(node.downstream) is not int
+            or (node.downstream != 0 and node.downstream not in ids)
+        ):
             raise ValueError(f"Graphical node {node.identifier} has invalid XY or downstream reference")
         _ordered_number(node.area_km2, "Graphical node area", places=6)
         _ordered_number(node.impervious_fraction, "Graphical node impervious fraction", places=6)
