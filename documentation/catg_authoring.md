@@ -31,25 +31,37 @@ Run in a fresh directory. Both exports use exclusive creation.
                  CatgReach("r-out", "R3", "join", "outlet", D("2.500"), D(0), 6, 2)),
         subareas=(CatgSubarea("sa-a", "left", D("1.25"), D("0.2")),
                   CatgSubarea("sa-b", "right", D("2.50"), D("0.3"))),
-        operations=(CatgOperation(1, "left", "r-left", "sa-a"),
-                    CatgOperation(3, "join"),
-                    CatgOperation(1, "right", "r-right", "sa-b"),
-                    CatgOperation(4, "join"),
-                    CatgOperation(5, "join", "r-out"),
-                    CatgOperation(7, "outlet", physical_print="Outlet")),
+        operations=(CatgOperation.start("left", "r-left", "sa-a"),
+                    CatgOperation.store("join"),
+                    CatgOperation.start("right", "r-right", "sa-b"),
+                    CatgOperation.join("join"),
+                    CatgOperation.route("join", "r-out"),
+                    CatgOperation.print_at("outlet", "Outlet")),
     )
-    assert model.validate() == ()
-    preview = model.preview()
+    prepared = model.prepare()
+    preview = prepared.preview
     print(preview.source_ordinals, preview.reach_ordinals, preview.outputs)
-    model.export("example.catg")  # exclusive create, ASCII/LF
+    prepared.export("example.catg")  # exclusive create, ASCII/LF
     edited = model.insert_on_reach(
         "r-out", CatgNode("middle", "M", 6, 2),
         CatgReach("r-out", "R3", "join", "middle", D("1.000"), D(0), 5.5, 2),
         CatgReach("r-tail", "R4", "middle", "outlet", D("1.500"), D(0), 7, 2),
     )
     edited = edited.replace_element(CatgSubarea("sa-a", "left", D("1.50"), D("0.2")))
-    assert edited.validate() == ()
     edited.export("example-edited.catg")
+
+Keep the prepared snapshot when you need both a preview and a file. Its
+`text` is the exact content written by `prepared.export(path)`. Preparing
+a model validates the complete graph and native encoding. An edit returns
+a new model, so prepare it separately. For a single write, call
+`model.export(path)` directly.
+
+Use `add_source` for a source on a running branch, `translate` for a signed
+time shift and `actual_gauge` or `dummy_gauge` for station outputs. A stack
+save (`store`) is different from a physical reservoir (`route_storage`).
+Use `apply_transfer` for a typed inflow or outflow. The original
+`CatgOperation(code, ...)` constructor remains available for explicit
+native controls, including diagnostics. Both forms use the same validator.
 
 ## Model and file constraints
 

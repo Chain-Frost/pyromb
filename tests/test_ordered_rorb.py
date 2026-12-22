@@ -125,7 +125,7 @@ def test_conflicting_or_overwidth_graphical_records_fail_closed(kind: str, messa
         )
 
 
-@pytest.mark.parametrize("case", ["edge", "node", "outlet", "branch", "source-order", "duplicate"])
+@pytest.mark.parametrize("case", ["edge", "node", "unknown", "outlet", "boolean", "branch", "source-order", "duplicate"])
 def test_single_print_requires_a_consistent_directed_drawing(case: str) -> None:
     from dataclasses import replace
 
@@ -136,6 +136,10 @@ def test_single_print_requires_a_consistent_directed_drawing(case: str) -> None:
         left = replace(left, downstream=4)
     elif case == "node":
         a = replace(a, downstream=3)
+    elif case == "unknown":
+        a = replace(a, downstream=99)
+    elif case == "boolean":
+        outlet = replace(outlet, downstream=False)
     elif case == "outlet":
         outlet = replace(outlet, downstream=1)
     elif case == "branch":
