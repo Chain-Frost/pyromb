@@ -347,7 +347,12 @@ class VectorBlock():
             restriction = control_restriction(code, natural_reaches=natural_reaches, first=index == 0)
             if restriction:
                 raise ValueError(restriction)
-            label = _ordered_label(record.label, f"Control {code} label")
+            # The -99 terminator ends the reach operands. The rest of a legacy
+            # reach record is one annotation, including any embedded commas.
+            if code in ROUTING_CODES and not explicit_reach_types and not annotated:
+                label = validate_text(record.label, f"Control {code} label")
+            else:
+                label = _ordered_label(record.label, f"Control {code} label")
             if code not in TRANSLATION_CODES and record.translation_increments is not None:
                 raise ValueError("Only controls 8/18 carry a translation increment count")
             if code not in ROUTING_CODES and (

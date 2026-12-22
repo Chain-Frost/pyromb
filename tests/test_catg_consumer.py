@@ -200,3 +200,20 @@ def test_gauge_editor_seeds_match_pinned_reader() -> None:
                 if span.field.startswith("print_") and span.field.endswith("_graphical_node_id")] == [
             str(node_ids[output.node_id]) for output in preview.outputs
         ]
+
+
+def test_legacy_reach_annotation_survives_length_edit() -> None:
+    from pyromb.models.rorb import OrderedControl, render_ordered_catg
+    from pyrorb.rorb_codec import serialize_catg
+
+    label = "Reach A,  Sub-area A, -99, 7"
+    original = render_ordered_catg(
+        "Legacy", (OrderedControl(1, Decimal("1.250"), label), OrderedControl(7, physical_print="Outlet")),
+        (Decimal("1.5"),), (Decimal(0),), explicit_reach_types=False,
+    ).encode("ascii")
+    model = parse_catg(original).model
+    assert model.controls[0].label == model.reaches[0].label == label
+    edited = replace(model, reaches=(replace(model.reaches[0], length_km=Decimal("1.251")),))
+    output = serialize_catg(edited)
+    assert output == original.replace(b"1.250, -99,", b"1.251, -99,")
+    assert parse_catg(output).model == edited
