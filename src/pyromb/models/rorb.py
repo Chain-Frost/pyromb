@@ -5,7 +5,7 @@ import math
 import os
 from collections.abc import Sequence
 from copy import copy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal, DecimalException
 from typing import Literal
 
@@ -17,7 +17,7 @@ from ..core.traveller import Traveller
 from ..core.model import Model
 from ._catg_rules import (
     IMPLICIT_ONLY_CODES, NAMED_PRINT_CODES, OUTPUT_CODES, ROUTING_CODES, STORAGE_CODES,
-    TRANSLATION_CODES, control_restriction, reserved_print, supported_code, valid_quantity,
+    TRANSFER_CODES, TRANSLATION_CODES, control_restriction, reserved_print, supported_code, valid_quantity,
 )
 from .ge_format import (
     CatgProfile,
@@ -29,6 +29,7 @@ from .ge_format import (
     fixed_record,
     graphical_header,
     graphical_name,
+    graphical_transfer_section,
     normalize_points,
     validate_decimal_places,
     validate_text,
@@ -43,6 +44,8 @@ from .output_selection import (
 )
 from .storage import CatgStorage
 from .storage_graphics import storage_annotated_rows, storage_graphic_rows
+from .transfer_graphics import GraphicalTransferFields
+from .catg_transfers import CatgPrescribedAsset, CatgStoredHydrograph, CatgTransfer, transfer_records
 
 
 
@@ -62,6 +65,7 @@ class OrderedControl:
     slope_percent: Decimal | None = None
     translation_increments: int | None = None
     storage: CatgStorage | None = None
+    transfer: CatgTransfer | None = None
 
 
 @dataclass(frozen=True)
@@ -305,8 +309,16 @@ class VectorBlock():
             raise ValueError("One impervious fraction is required for each ordered source area")
         if any(not valid_quantity(a, positive=True) for a in areas_km2):
             raise ValueError("Source area must be a finite positive Decimal")
-        if not areas_km2:
-            raise ValueError("A source area is required")
+        area_free = not areas_km2
+        if area_free and (
+            explicit_reach_types or not controls or controls[0].code != 9
+            or any(record.code not in (3, 4, 5, 6, 7, 8, 9, 16, 18) for record in controls)
+            or any(not isinstance(record.transfer, CatgTransfer) or record.transfer.direction != 1
+                   or record.transfer.reach_count or record.transfer.store_id
+                   or not isinstance(record.transfer.definition, CatgPrescribedAsset)
+                   for record in controls if record.code == 9)
+        ):
+            raise ValueError("Area-free ordered controls require the prescribed-only headless profile")
         mode = _reach_header(explicit_reach_types, reach_header)
         natural_reaches = all(record.reach_type is ReachType.NATURAL for record in controls)
         annotated = bool(_annotated_routes)
@@ -314,11 +326,15 @@ class VectorBlock():
             raise ValueError("An unprinted outlet requires explicit annotated graph binding")
         if annotated and (explicit_reach_types or mode != 1 or len(_annotated_routes) != sum(
             record.code in (1, 2, 5) for record in controls
-        ) or any(record.code not in (1, 2, 3, 4, 5, 6, 7, 16, "7.1", "7.2") for record in controls)):
+        ) or any(record.code not in (1, 2, 3, 4, 5, 6, 7, 9, 16, 19, "7.1", "7.2") for record in controls)):
             raise ValueError("Annotated routes require the bounded implicit-natural ordinary control sequence")
         lines = [str(mode)]
         running = False
         stack_depth = 0
+        total_reaches = sum(record.code in ROUTING_CODES for record in controls)
+        distributed_end = 0
+        stored_ids: set[int] = set()
+        previous_asset: CatgPrescribedAsset | None = None
         sources = 0
         reaches = 0
         prints = 0
@@ -341,9 +357,52 @@ class VectorBlock():
                 raise ValueError(f"Control {code} cannot carry reach operands")
             if (code in STORAGE_CODES) != (record.storage is not None):
                 raise ValueError("Only code 6/16 may carry storage operands; these codes require one")
+            if (code in TRANSFER_CODES) != (record.transfer is not None):
+                raise ValueError("Code 9/19 requires exactly one typed transfer operand")
             # Legacy adjacent code-1 sources accumulate. Only code 3 clears the running branch.
-            if not running and code not in (1, 11):
+            if not running and code not in (1, 11, 9, 19):
                 raise ValueError(f"Control {code} requires a running hydrograph")
+            if code in TRANSFER_CODES:
+                if explicit_reach_types:
+                    raise ValueError("Graphical transfer records are not characterised")
+                if record.length_km is not None or record.physical_print or label:
+                    raise ValueError("Transfer controls cannot carry ordinary reach or print operands")
+                transfer = record.transfer
+                if not isinstance(transfer, CatgTransfer):
+                    raise ValueError("Expected a typed transfer operand")
+                definition = transfer.definition
+                if isinstance(definition, CatgStoredHydrograph):
+                    if definition.native_id not in stored_ids:
+                        raise ValueError("Unresolved stored hydrograph ID")
+                    if transfer.direction == 1 and not transfer.reach_count:
+                        running = True
+                elif transfer.store_id:
+                    if transfer.store_id in stored_ids:
+                        raise ValueError("Duplicate stored hydrograph ID")
+                    stored_ids.add(transfer.store_id)
+                if isinstance(definition, CatgPrescribedAsset):
+                    expected_series = 1 if previous_asset is None else previous_asset.series_ordinal + 1
+                    if definition.series_ordinal != expected_series:
+                        raise ValueError("Prescribed STM series must be consumed in native order")
+                    if previous_asset is not None and (definition.filename, definition.sha256) != (
+                        previous_asset.filename, previous_asset.sha256
+                    ):
+                        raise ValueError("All prescribed series must bind the same explicit STM asset")
+                    previous_asset = definition
+                if transfer.reach_count:
+                    # Only the typed model knows the physical IDs. Check ordinal coverage here.
+                    if reaches < distributed_end:
+                        raise ValueError("Distributed transfer reach populations overlap")
+                    count = transfer.reach_count
+                    distributed_end = total_reaches if count == -1 else min(total_reaches, reaches + count)
+                    if distributed_end == reaches or len(transfer.reach_ids) != distributed_end - reaches:
+                        raise ValueError("Distributed transfer requires the effective remaining reach population")
+                elif area_free:
+                    running = True
+                elif not running:
+                    raise ValueError("Concentrated transfer requires a running hydrograph")
+                lines.extend(transfer_records(code, transfer))
+                continue
             if code in STORAGE_CODES:
                 if explicit_reach_types:
                     raise ValueError("Nonempty graphical storage encoding is not yet supported")
@@ -416,7 +475,7 @@ class VectorBlock():
             raise ValueError("Ordered controls leave unjoined stored hydrographs")
         if (
             sources != len(areas_km2)
-            or not reaches
+            or (not reaches and not (area_free and any(record.code in STORAGE_CODES for record in controls)))
             or prints < 1
             or (controls[-1].code not in (1, 2, 5) if _unprinted_outlet
                 else controls[-1].code not in (7, "7.1"))
@@ -428,6 +487,10 @@ class VectorBlock():
                 tuple(record.physical_print for record in controls if record.code in NAMED_PRINT_CODES),
                 named_outlet=controls[-1].code == 7,
             )
+        if area_free:
+            if impervious_table not in (None, "none"):
+                raise ValueError("Area-free ordered controls cannot carry a per-source impervious table")
+            return "\n".join((*lines, "0")) + "\n"
         lines.extend(("0", resources.rorb.AREA_TABLE_HEADER.rstrip("\n")))
         area_tokens = [*(
             checked_field(a, ">33.5f", "Source area").strip() if annotated else _ordered_number(a, "Source area")
@@ -635,6 +698,7 @@ class GraphicsBlock():
         profile: CatgProfile | None = None,
         background_reference: str | None = None,
         _storage_edges: tuple[_StorageDrawing, ...] = (),
+        transfer_rows: tuple[GraphicalTransferFields, ...] = (),
     ) -> str:
         """Build a fresh graphical block without mutating the raw drawing.
 
@@ -657,16 +721,23 @@ class GraphicsBlock():
         drawing._replaceIDTags(drawing._nodeVector)
         drawing._replaceIDTags(drawing._reachVector)
         drawing._validate_references()
-        drawing._normalizeCoordinates(preserve_aspect=preserve_aspect)
+        rows = drawing._normalizeCoordinates(preserve_aspect=preserve_aspect, transfer_rows=transfer_rows)
+        transfer_section = graphical_transfer_section(
+            rows, profile=profile, node_positions={r["id"]: (r["x"], r["y"]) for r in drawing._nodeVector},
+        ) if rows else ""
         return (
             graphical_header(title, profile, reference=background_reference)
             + drawing._generateNodeString()
             + f"{resources.rorb.LEADING_TOKEN}\n"
             + drawing._generateReachString(profile)
-            + drawing._graphical_tail(_storage_edges)
+            + drawing._graphical_tail(_storage_edges, transfer_section)
         )
 
-    def _graphical_tail(self, edges: tuple[_StorageDrawing, ...]) -> str:
+    def _graphical_tail(self, edges: tuple[_StorageDrawing, ...], transfer_section: str) -> str:
+        if transfer_section:
+            if edges:
+                raise ValueError("Combined graphical storage and transfers require separate evidence")
+            return "C\nC #STORAGES\nC      0\nC\n" + transfer_section + "C\nC END RORB_GE\nC\n"
         if not edges:
             return resources.rorb.GRAPHICAL_TAIL
         nodes = {node["id"]: node for node in self._nodeVector}
@@ -695,11 +766,13 @@ class GraphicsBlock():
 
     def _normalizeCoordinates(
         self, scale: float = 90.0, shift: float = 2.5, *, preserve_aspect: bool = False,
-    ) -> None:
+        transfer_rows: tuple[GraphicalTransferFields, ...] = (),
+    ) -> tuple[GraphicalTransferFields, ...]:
         """Normalize schematic coordinates only, including every reach midpoint."""
         points = [(row["x"], row["y"]) for row in self._nodeVector]
         for row in self._reachVector:
             points.extend(((row["x"], row["y"]), *row.get("additional_midpoints", ())))
+        points.extend(point for item in transfer_rows for point in item.points)
         transformed = iter(normalize_points(points, preserve_aspect=preserve_aspect, scale=scale, shift=shift))
         for row in self._nodeVector:
             row["x"], row["y"] = next(transformed)
@@ -707,6 +780,9 @@ class GraphicsBlock():
             row["x"], row["y"] = next(transformed)
             if "additional_midpoints" in row:
                 row["additional_midpoints"] = tuple(next(transformed) for _ in row["additional_midpoints"])
+
+        return tuple(replace(item, points=(next(transformed), next(transformed), next(transformed)))
+                     for item in transfer_rows)
 
     def _validate_references(self) -> None:
         """Check native ordinal domains and references, independently of display labels."""
@@ -898,7 +974,7 @@ def _validate_ordered_print_nodes(
     controls: Sequence[OrderedControl], nodes: Sequence[OrderedNode], reaches: Sequence[OrderedReach],
     *, annotated: bool = False, unprinted_outlet: bool = False, station_layout: str | None = None,
 ) -> tuple[_StorageDrawing, ...]:
-    """Validate output binding while walking the controls."""
+    """Validate output binding and resolve directed storage edges while walking the controls."""
     edges: list[_StorageDrawing] = []
     terminal_actual = any(control.code == "7.1" for control in controls) if annotated else False
     terminal_flag = 0 if unprinted_outlet else 71 if terminal_actual else 70
@@ -1009,6 +1085,7 @@ def render_ordered_catg(
     profile: CatgProfile | None = None,
     background_reference: str | None = None,
     unprinted_outlet: bool = False,
+    _transfer_rows: tuple[GraphicalTransferFields, ...] = (),
 ) -> str:
     """Public ordered RORB_GE writer, independent of GIS traversal.
 
@@ -1047,6 +1124,10 @@ def render_ordered_catg(
                 or any(n.raw_excess or n.terminal_excess for n in nodes)):
             raise ValueError("Unsupported graphical storage profile or control sequence")
         allowed_controls = (1, 3, 4, 5, 6, 7, 16)
+    if _transfer_rows:
+        if profile is not CatgProfile.GE_652_TF:
+            raise ValueError("Graphical transfers require GE 6.52 T F")
+        allowed_controls = (*allowed_controls, 9, 19)
     if annotated and (not nodes or not reaches or any(c.code not in allowed_controls for c in controls)):
         raise ValueError("Annotated authoring requires explicit evidenced graphical nodes, reaches and controls")
     if annotated:
@@ -1071,6 +1152,8 @@ def render_ordered_catg(
                 or tuple(c.code for c in controls if c.code == 7) != (7,)
                 or controls[-1].code != 7):
             raise ValueError("Graphical translation is bounded to one link in a mixed single-source serial tree with one terminal print")
+    if (nodes or reaches) and sum(c.transfer is not None for c in controls) != len(_transfer_rows):
+        raise ValueError("Nonempty graphical transfer records require typed drawing bindings")
     def build_vector(annotations: tuple[_AnnotatedRoute, ...] = ()) -> str:
         return VectorBlock().build_ordered(
             controls, areas_km2, impervious_fractions, explicit_reach_types=explicit_reach_types,
@@ -1081,6 +1164,9 @@ def render_ordered_catg(
     # Preserve established legacy diagnostic ordering; annotated records need the
     # actual validated drawing bindings before the vector can be constructed.
     vector = None if annotated else build_vector()
+    if not areas_km2 and not nodes and not reaches and profile is CatgProfile.GE_002:
+        # The characterised prescribed-only source has the compact empty header.
+        return f"{title}\nC RORB_GE 002\nC END RORB_GE\n" + (vector if vector is not None else build_vector())
     if not nodes and not reaches and profile is CatgProfile.GE_002:
         return (
             f"{title}\nC RORB_GE 002\nC #NODES\nC 0\nC #REACHES\nC 0\n"
@@ -1169,7 +1255,7 @@ def render_ordered_catg(
             terminal = next(node for node in nodes if node.outlet)
             if unprinted_outlet and raw_selected:
                 raise ValueError("Combined raw-excess selection and unprinted terminal is not characterised")
-            if not raw_selected and not storage_edges and station_layout is None:
+            if not raw_selected and not storage_edges and not _transfer_rows and station_layout is None:
                 if terminal.terminal_excess != 7:
                     raise ValueError("GE 6.52 T F requires explicitly selected raw excess or explicit terminal excess 7 in this bounded writer")
                 if sum(_effective_print_flag(n) != 0 for n in nodes) != (1 if unprinted_outlet else 2):
@@ -1249,4 +1335,5 @@ def render_ordered_catg(
         "x": r.x, "y": r.y, "additional_midpoints": r.additional_midpoints,
     } for r, name in zip(reaches, reach_names, strict=True)]
     return graphics.build(title=title, profile=profile, preserve_aspect=True,
-                          background_reference=background_reference, _storage_edges=storage_edges) + vector
+                          background_reference=background_reference, _storage_edges=storage_edges,
+                          transfer_rows=_transfer_rows) + vector
