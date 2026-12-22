@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
+from ._catg_rules import ROUTING_CODES, reserved_print, supported_code, valid_quantity
 from .. import resources
 from ..core.attributes.basin import Basin
 from ..core.attributes.confluence import Confluence
@@ -55,7 +56,7 @@ class OrderedReach:
 
 
 def _ordered_number(value: Decimal, what: str, *, places: int | None = None) -> str:
-    if not isinstance(value, Decimal) or not value.is_finite() or value < 0:
+    if not valid_quantity(value):
         raise ValueError(f"{what} must be a finite nonnegative Decimal")
     if places is not None and value != value.quantize(Decimal(1).scaleb(-places)):
         raise ValueError(f"{what} cannot fit the RORB_GE graphical {places}-decimal field")
@@ -119,12 +120,8 @@ class VectorBlock():
         str
             The vector block string to be used in the .catg file 
         """
-        vectorStr = "0\n"                   # Start with code 0, reach types are specified in the control block.
-        for s in self._controlVector:
-            vectorStr += f"{s}\n"
-        vectorStr += f"{self._subAreaStr(self._stateVector, traveller)}\n{self._fracImpStr(self._stateVector, traveller)}\n"
-        return vectorStr
-
+        # Code 0 specifies reach types in the control block.
+        return "\n".join(("0", *self._controlVector, self._source_tables(traveller), ""))
 
     def build_ordered(
         self,
@@ -143,10 +140,10 @@ class VectorBlock():
         prints = 0
         for record in controls:
             code = record.code
-            if type(code) is not int or code not in (1, 2, 3, 4, 5, 7):
+            if not supported_code(code):
                 raise ValueError(f"Unsupported ordered RORB control code {code!r}")
             label = _ordered_label(record.label, f"Control {code} label")
-            if code in (1, 2, 5):
+            if code in ROUTING_CODES:
                 if record.length_km is None or record.length_km <= 0:
                     raise ValueError(f"Control {code} requires a positive physical length in kilometres")
                 length = _ordered_number(
@@ -171,7 +168,7 @@ class VectorBlock():
                 if record.length_km is not None:
                     raise ValueError("Control 7 cannot carry a reach")
                 physical = _ordered_label(record.physical_print, "Physical print-location label")
-                if physical == "0" or physical.startswith(("C ", "C\t")):
+                if reserved_print(physical):
                     raise ValueError("The physical print-location record cannot be a zero terminator or comment")
                 lines.extend((f"7, {label}" if label else "7", physical))
                 prints += 1
@@ -240,6 +237,8 @@ class VectorBlock():
         elif (self._runningHydro) and (isinstance(traveller._catchment._vertices[i], Confluence)) and (up == i):
             traveller.next()
             ret = (5, i)
+        else:
+            raise ValueError(f"No valid RORB control at node index {i}")
 
         self._stateVector.append(ret)
 
@@ -257,7 +256,7 @@ class VectorBlock():
         traveller : Traveller
             The traveller traversing this catchment.
         """
-        if code[0] in (1, 2, 5):
+        if code[0] in ROUTING_CODES:
             try:
                 r = traveller.getReach(code[1])
                 if (r.type == ReachType.NATURAL) or (r.type == ReachType.DROWNED):
@@ -275,71 +274,23 @@ class VectorBlock():
 
         self._controlVector.append(ret)
 
-    def _subAreaStr(self, code: tuple, traveller: Traveller) -> str:
-        """Format the subarea string according to the RORB manual.
-
-        Parameters
-        ----------
-        code : tuple
-            A coded tuple with:
-
-            [0] - The command code.
-            [1] - The position of the traveller when the command code was created.
-
-        traveller : Traveller
-            The traveller traversing this catchment.
-
-        Returns:
-        -------
-        str
-            A subarea string for the control file.
-        """
-        areaStr = ""
-        for c in code:
-            if (c[0] == 1) or (c[0] == 2):
-                areaStr += f"{traveller._catchment._vertices[c[1]].area:{self._formattingOptions['area_table']['percision']}},"
-        areaStr += '-99'
-
-        values = areaStr.split(',')
-        formatted_values = (
-            f"{resources.rorb.AREA_TABLE_HEADER}"
-            f"{self._makeTable(values, 'area_table')}"
+    def _source_tables(self, traveller: Traveller) -> str:
+        """Emit the legacy area and FI rows from one ordered walk over source controls."""
+        areas: list[str] = []
+        fractions: list[str] = []
+        for code, index in self._stateVector:
+            if code not in (1, 2):
+                continue
+            basin = traveller.getNode(index)
+            if not isinstance(basin, Basin):
+                raise ValueError(f"Source control {code} requires a basin at node index {index}")
+            areas.append(format(basin.area, self._formattingOptions["area_table"]["percision"]))
+            fractions.append(format(basin.fi, self._formattingOptions["fi_table"]["percision"]))
+        # The FI terminator has a leading space in the legacy writer.
+        return (
+            f"{resources.rorb.AREA_TABLE_HEADER}{self._makeTable([*areas, '-99'], 'area_table')}\n"
+            f"{resources.rorb.FI_TABLE_HEADER} 1 ,\n{self._makeTable([*fractions, ' -99'], 'fi_table')}"
         )
-
-        return formatted_values
-
-    def _fracImpStr(self, code: list, traveller: Traveller) -> str:
-        """Format the fraction impervious string according to the RORB manual.
-
-        Parameters
-        ----------
-        code : tuple
-            A coded tuple with:
-
-            [0] - The command code.
-            [1] - The position of the traveller when the command code was created.
-
-        traveller : Traveller
-            The traveller traversing this catchment.
-
-        Returns:
-        -------
-        str
-            A fraction impervious string for the control file.
-        """
-        fStr = f"{resources.rorb.FI_TABLE_HEADER} 1,"
-        for c in code:
-            if (c[0] == 1) or (c[0] == 2):
-                fStr += f"{traveller._catchment._vertices[c[1]].fi:{self._formattingOptions['fi_table']['percision']}},"
-        fStr += ' -99'
-
-        values = fStr.split(',')
-        formatted_values = (
-            f"{values[0]} ,\n"
-            f"{self._makeTable(values[1:], 'fi_table')}"
-        )
-
-        return formatted_values
 
     def _makeTable(self, value: list, table: str) -> str:
         """Format a table string according to the RORB manual.
@@ -529,7 +480,7 @@ class GraphicsBlock():
             The traveller traversing this catchment.
         """
         pos = code[1]
-        if code[0] in (1, 2, 5):
+        if code[0] in ROUTING_CODES:
             node = traveller.getNode(pos)
             x, y = node.coordinates()
             prnt = 70 if isinstance(node, Confluence) and node.isOut else 0
@@ -574,7 +525,7 @@ class GraphicsBlock():
             The traveller traversing this catchment.
         """
         pos = code[1]
-        if code[0] in (1, 2, 5):
+        if code[0] in ROUTING_CODES:
             try:
                 reach = traveller.getReach(pos)
                 ep = reach.getEnd().coordinates()
@@ -673,7 +624,7 @@ def render_ordered_catg(
         )
     ):
         raise ValueError("Graphical source order, area or FI disagrees with ordered computational sources")
-    control_lengths = [control.length_km for control in controls if control.code in (1, 2, 5)]
+    control_lengths = [control.length_km for control in controls if control.code in ROUTING_CODES]
     if (
         len(control_lengths) != len(reaches)
         or any(reach.length_km != physical for reach, physical in zip(reaches, control_lengths, strict=True))
@@ -682,14 +633,20 @@ def render_ordered_catg(
     if sum(n.outlet for n in nodes) != 1:
         raise ValueError("Exactly one graphical outlet print 70 is supported")
     ids = {n.identifier for n in nodes}
+    node_names: list[str] = []
+    reach_names: list[str] = []
     for node in nodes:
-        if not math.isfinite(node.x) or not math.isfinite(node.y) or node.downstream not in (*ids, 0):
+        if (
+            not math.isfinite(node.x) or not math.isfinite(node.y)
+            or type(node.downstream) is not int
+            or (node.downstream != 0 and node.downstream not in ids)
+        ):
             raise ValueError(f"Graphical node {node.identifier} has invalid XY or downstream reference")
         _ordered_number(node.area_km2, "Graphical node area", places=6)
         _ordered_number(node.impervious_fraction, "Graphical node impervious fraction", places=6)
         if node.impervious_fraction > 1:
             raise ValueError("Graphical node impervious fraction exceeds 1")
-        _ordered_graphical_name(node.name, "Graphical node name", 3)
+        node_names.append(_ordered_graphical_name(node.name, "Graphical node name", 3))
     for reach in reaches:
         if (reach.upstream not in ids or reach.downstream not in ids
                 or not math.isfinite(reach.x) or not math.isfinite(reach.y)):
@@ -697,20 +654,20 @@ def render_ordered_catg(
         if reach.length_km <= 0:
             raise ValueError("Graphical reach length must be positive")
         _ordered_number(reach.length_km, "Graphical reach length", places=3)
-        _ordered_graphical_name(reach.name, "Graphical reach name", 9)
+        reach_names.append(_ordered_graphical_name(reach.name, "Graphical reach name", 9))
     graphics = GraphicsBlock()
     graphics._nodeVector = [{
         "id": n.identifier, "x": n.x, "y": n.y, "icon": 1.0, "basin": int(n.source),
-        "end": int(n.outlet), "ds": n.downstream, "name": _ordered_graphical_name(n.name, "Graphical node name", 3),
+        "end": int(n.outlet), "ds": n.downstream, "name": name,
         "area": n.area_km2, "fi": n.impervious_fraction,
         "print": 70 if n.outlet else 0, "excess": 0, "comment": 0,
-    } for n in nodes]
+    } for n, name in zip(nodes, node_names, strict=True)]
     graphics._reachVector = [{
-        "id": r.identifier, "name": _ordered_graphical_name(r.name, "Graphical reach name", 9), "us": r.upstream,
+        "id": r.identifier, "name": name, "us": r.upstream,
         "ds": r.downstream, "translation": 0, "type": 1, "print": 0,
         "length": r.length_km, "slope": 0.0, "npoints": 1, "comment": 0,
         "x": r.x, "y": r.y,
-    } for r in reaches]
+    } for r, name in zip(reaches, reach_names, strict=True)]
     return graphics.build(title=title, version="6.45" if explicit_reach_types else "002",
                           preserve_aspect=True) + vector
 
