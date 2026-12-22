@@ -96,3 +96,14 @@ def test_parallel_links_remain_distinct():
     assert list(lines[1].get_xdata()) != list(lines[2].get_xdata())
     view = plot_operations(model)
     assert sum("code 19" in artist.get_text() for artist in view.axes[0].texts) == 2
+
+
+def test_invalid_type_keeps_draft_geometry():
+    from dataclasses import replace
+
+    model = branched()
+    draft = model.derive(reaches=(replace(model.reaches[0], reach_type=9), *model.reaches[1:]))
+    view = inspect_network(draft)
+    assert view.edges[0].reach_type == "unknown"
+    assert draft.validate()[0].message in view.diagnostics[-1].message
+    assert list(plot_geometry(draft).axes[0].lines[0].get_xdata()) == [5, 6, 8]

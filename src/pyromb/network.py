@@ -16,7 +16,7 @@ from typing import Literal
 
 from .core.attributes.basin import Basin
 from .core.attributes.confluence import Confluence
-from .core.attributes.reach import Reach
+from .core.attributes.reach import Reach, ReachType
 from .core.catchment import Catchment, _coordinate
 from .core.gis._spatial import EnvelopeIndex
 from .models.catg import CatgInterstationArea, CatgModel, CatgSubarea, CatgValidationError
@@ -329,7 +329,11 @@ def _typed_checks(model: CatgModel, network: Network) -> Iterator[Finding]:
 
 
 def _xy(x: float | None, y: float | None) -> XY | None:
-    if x is None or y is None or not math.isfinite(x) or not math.isfinite(y):
+    try:
+        valid = x is not None and y is not None and math.isfinite(x) and math.isfinite(y)
+    except (TypeError, OverflowError):
+        return None
+    if not valid or x is None or y is None:
         return None
     return _coordinate(x), _coordinate(y)
 
@@ -360,7 +364,7 @@ def inspect_network(model: CatgModel | Catchment, *, tolerance: float = 1e-6) ->
                 points,
                 length_km=reach.length_km,
                 slope_m_per_m=reach.slope_m_per_m,
-                reach_type=reach.reach_type.name.lower(),
+                reach_type=reach.reach_type.name.lower() if isinstance(reach.reach_type, ReachType) else "unknown",
             )
         )
     for index, op in enumerate(model.operations, 1):
@@ -513,6 +517,8 @@ def inspect_features(
     edges: list[Edge] = []
     for reach in reaches:
         key = str(reach.name).strip() if reach.name is not None else ""
+        if not isinstance(reach.type, ReachType):
+            findings.append(Finding("reach_type", "error", "Unknown reach type", (), (key,)))
         raw = reach.toVector()
         points = tuple(p for vertex in raw if (p := _xy(*vertex.coordinates())) is not None)
         length = None
@@ -544,7 +550,7 @@ def inspect_features(
                 points,
                 length_km=length,
                 slope_m_per_m=Decimal(str(reach.slope)),
-                reach_type=reach.type.name.lower(),
+                reach_type=reach.type.name.lower() if isinstance(reach.type, ReachType) else "unknown",
             )
         )
     unknown = lengths.keys() - {edge.identifier for edge in edges}
