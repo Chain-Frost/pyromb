@@ -32,7 +32,7 @@ def catchment() -> CatgModel:
         nodes=(CatgNode("top", "A", 0, 0), CatgNode("end", "B", 3, 0, outlet=True)),
         reaches=(CatgReach("river", "R1", "top", "end", D("3"), D(0), 1.5, 0),),
         subareas=(CatgSubarea("basin", "top", D("2"), D(0)),),
-        operations=(CatgOperation(1, "top", "river", "basin"), CatgOperation(7, "end", physical_print="Outlet")),
+        operations=(CatgOperation.start("top", "river", "basin"), CatgOperation.print_at("end", "Outlet")),
     )
 
 

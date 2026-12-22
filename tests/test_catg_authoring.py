@@ -619,3 +619,64 @@ def test_inserting_unhashable_node_id_reports_validation_error() -> None:
     node = CatgNode(cast(str, []), "M", 6, 2)
     with pytest.raises(CatgValidationError, match="insert.node_id"):
         model.insert_on_reach("trunk", node, model.reaches[0], model.reaches[1])
+
+
+def test_named_operations_and_prepared_export(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from dataclasses import FrozenInstanceError
+    from unittest.mock import Mock
+
+    from pyromb import PreparedCatg
+    from pyromb.models import catg
+
+    original = branched()
+    named = original.derive(operations=(
+        CatgOperation.start("alpha", "west", "source-a"),
+        CatgOperation.store("join"),
+        CatgOperation.start("beta", "east", "source-b"),
+        CatgOperation.join("join"),
+        CatgOperation.route("join", "trunk"),
+        CatgOperation.print_at("outlet", "Outlet"),
+    ))
+    assert named == original
+    expected = original.render()
+    expected_preview = original.preview()
+    writer = Mock(wraps=catg.render_ordered_catg)
+    monkeypatch.setattr(catg, "render_ordered_catg", writer)
+    prepared = named.prepare()
+    assert isinstance(prepared, PreparedCatg)
+    assert prepared.preview == expected_preview
+    assert prepared.text == expected
+    with pytest.raises(FrozenInstanceError):
+        setattr(prepared, "text", "")
+    path = prepared.export(tmp_path / "first.catg")
+    assert prepared.export(tmp_path / "second.catg").read_bytes() == path.read_bytes() == expected.encode("ascii")
+    with pytest.raises(FileExistsError):
+        prepared.export(path)
+    with pytest.raises(CatgValidationError, match="explicit boolean"):
+        prepared.export(path, overwrite=cast(bool, 1))
+    assert prepared.export(path, overwrite=True).read_bytes() == expected.encode("ascii")
+    writer.assert_called_once()
+
+
+def test_named_operands_keep_native_identity() -> None:
+    from pyromb.models.storage import CatgStorage, ParametricDischarge
+
+    op = CatgOperation
+    storage = CatgStorage("s", "Basin", ParametricDischarge(D(1), D(1)))
+    transfer = CatgTransfer("loss", 0, "Loss", FORMULA)
+    assert op.add_source("n", "r", "a") == op(2, "n", "r", "a")
+    assert op.route_storage("n", storage, outlet_id="o") == op(6, "n", storage=storage, storage_outlet_id="o")
+    assert op.apply_transfer("n", transfer) == op(9, "n", transfer=transfer)
+    assert op.actual_gauge("n", output_id="g") == op("7.1", "n", output_id="g")
+    assert op.dummy_gauge("n", "Gauge") == op("7.2", "n", physical_print="Gauge")
+    assert op.translate("n", -4, reach_id="r") == op(8, "n", "r", translation_increments=-4)
+    model = branched()
+    with pytest.raises(CatgValidationError, match="physical_print"):
+        model.derive(operations=(*model.operations[:-1], op.print_at("outlet", ""))).prepare()
+
+
+def test_printable_backslash_is_not_a_tab_in_a_native_comment() -> None:
+    model = branched()
+    label = r"C\town"
+    ordinary = model.derive(operations=(*model.operations[:-1], CatgOperation.print_at("outlet", label)))
+    assert label in ordinary.render().splitlines()
