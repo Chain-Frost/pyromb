@@ -13,6 +13,7 @@ from ..attributes.confluence import Confluence
 from ..attributes.reach import Reach, ReachType
 from ._authoring_preflight import (
     XY,
+    EndpointIndex,
     directed_line,
     endpoint_tolerance,
     index_records,
@@ -22,6 +23,7 @@ from ._authoring_preflight import (
     validate_projected_crs,
     validate_split,
 )
+from ._spatial import EnvelopeIndex
 from .vector_layer import VectorLayer
 
 
@@ -192,6 +194,7 @@ class Builder:
                 raise ValueError(f"Basin polygon feature {i}: {exc}") from exc
             polygons.append(polygon)
 
+        envelopes = EnvelopeIndex(polygon.GetEnvelope() for polygon in polygons)
         basins: list[Basin] = []
         assigned: set[int] = set()
         identifiers: set[object] = set()
@@ -209,8 +212,7 @@ class Builder:
                 )
             point = self._point(centroid, i, "Centroid")
             matches = [
-                j for j, polygon in enumerate(polygons)
-                if geometry.contains(polygon, point)
+                j for j in envelopes.candidates(*point) if geometry.contains(polygons[j], point)
             ]
             if len(matches) != 1:
                 raise ValueError(
@@ -328,6 +330,7 @@ class Builder:
         )
         require_join(edge_records, (reach.identifier for reach in draft.reaches), kind="Reach")
         by_id = {reach.identifier: reach for reach in draft.reaches}
+        endpoints = EndpointIndex(coordinates)
         bound_reaches: dict[str, CatgReach] = {}
         for index, (identifier, record) in enumerate(edge_records.items()):
             original = by_id[identifier]
@@ -337,7 +340,7 @@ class Builder:
             if (start, end) != (original.upstream, original.downstream):
                 raise ValueError(f"{label}: directed endpoints differ from the CATG draft")
             directed_line(
-                reaches.geometry(index), coordinates, upstream_id=start, downstream_id=end,
+                reaches.geometry(index), endpoints, upstream_id=start, downstream_id=end,
                 tolerance_m=tolerance, location=label,
             )
             kind = _decimal(record["t"], f"{label} type")

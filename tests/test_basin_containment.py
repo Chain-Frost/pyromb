@@ -236,3 +236,28 @@ def test_malformed_single_point_reports_valueerror(coordinates):
         Builder().confluence(
             MemoryLayer([(coordinates, {"id": "OUT", "out": True})])
         )
+
+
+def test_basin_lookup_limits_ogr_checks_and_preserves_centroid_order(ogr_backend, monkeypatch):
+    from pyromb.math import geometry
+
+    calls = []
+    contains = geometry.contains
+
+    def record_call(polygon, point):
+        calls.append(point)
+        return contains(polygon, point)
+
+    monkeypatch.setattr(geometry, "contains", record_call)
+    polygons = MemoryLayer([(rectangle(i, i + 1), {}) for i in range(100)])
+    points = MemoryLayer([([(i + 0.5, 5)], {"id": str(i), "fi": 0.0}) for i in reversed(range(100))])
+    result = Builder().basin(points, polygons)
+    assert [b.name for b in result] == [str(i) for i in reversed(range(100))]
+    assert len(calls) == 100
+
+
+def test_long_basin_envelope_remains_candidate_after_shorter_neighbours(ogr_backend):
+    polygons = MemoryLayer([(rectangle(0, 100), {}), (rectangle(10, 20), {}), (rectangle(80, 95), {})])
+    points = MemoryLayer([([(90, 5)], {"id": "A", "fi": 0.0})])
+    with pytest.raises(ValueError, match=r"matched \[0, 2\]"):
+        Builder().basin(points, polygons)
