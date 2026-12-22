@@ -8,7 +8,7 @@ import math
 import numpy as np
 import pytest
 
-from pyromb import Catchment
+from pyromb import Catchment, Traveller
 from pyromb.core.attributes.basin import Basin
 from pyromb.core.attributes.confluence import Confluence
 from pyromb.core.attributes.reach import Reach
@@ -200,3 +200,61 @@ def test_duplicate_identifiers_rejected_before_topology():
 def test_isolated_node_is_not_omitted():
     with pytest.raises(ValueError, match="Disconnected catchment.*B2"):
         catchment(extra_nodes=[Basin("B2", 30, 0, 1, 0)]).connect()
+
+
+@pytest.mark.parametrize(
+    "method, visits",
+    [("next", [3, 0, 2, 0, 1, -1]), ("nextAbsolute", [3, 2, 0, 1, -1])],
+)
+def test_traveller_preserves_reach_order_and_confluence_pauses(method, visits):
+    # Place the outlet second and B's reach before A's, opposite their node order.
+    model = Catchment(
+        [Confluence("J", 10, 0), Confluence("OUT", 20, 0, True)],
+        [Basin("A", 0, 0, 1, 0), Basin("B", 0, 10, 1, 0)],
+        [
+            Reach("RB", [(10, 0), (0, 10)]),
+            Reach("RO", [(20, 0), (10, 0)]),
+            Reach("RA", [(0, 0), (10, 0)]),
+        ],
+    )
+    model.connect()
+    traveller = Traveller(model)
+    assert traveller.getStart() == traveller.position() == 1
+    assert traveller.up(0) == [3, 2]
+    assert traveller.getReach(0).name == "RO"
+    assert traveller.top(1) == 3
+    assert traveller.position() == 1
+    advance = getattr(traveller, method)
+    assert [traveller.next(), *(advance() for _ in visits[1:])] == visits
+    assert traveller.next() == traveller.nextAbsolute() == -1
+
+
+def test_traveller_does_not_require_a_recursive_call_per_reach():
+    size = 1100
+    model = Catchment(
+        [Confluence("OUT", 0, 0, True)],
+        [Basin(f"B{i}", i, 0, 1, 0) for i in range(1, size + 1)],
+        [Reach(f"R{i}", [(i - 1, 0), (i, 0)]) for i in range(1, size + 1)],
+    )
+    model.connect()
+    traveller = Traveller(model)
+    assert traveller.top(0) == size
+    assert traveller.next() == size
+    assert traveller.next() == size - 1
+
+
+def test_traveller_requires_connected_catchment():
+    with pytest.raises(ValueError, match="Catchment.connect"):
+        Traveller(catchment())
+
+
+def test_unsigned_coordinates_do_not_wrap_during_index_lookup():
+    x, y, z = map(np.uint32, (10, 20, 30))
+    model = Catchment(
+        [Confluence("OUT", x, 0, True)],
+        [Basin("A", y, 0, 1, 0), Basin("B", z, 0, 1, 0)],
+        [Reach("R", [(x, 0), (y, 0)]), Reach("S", [(y, 0), (z, 0)])],
+    )
+    with np.errstate(over="raise"):
+        downstream, _ = model.connect()
+    assert downstream.tolist() == [[-1, -1], [0, -1], [-1, 1]]

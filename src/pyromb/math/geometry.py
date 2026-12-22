@@ -158,6 +158,31 @@ def ogr_polygon(vertices: list[tuple[float, float]]) -> ogr.Geometry:
     return polygon
 
 
+def validate_basin_interiors(polygons: list[ogr.Geometry]) -> None:
+    """Reject shared basin area while allowing shared edges and vertices."""
+    # Sweep from west to east. Only envelopes with common interior in both
+    # axes can require an OGR overlay. Keep the original provider indices.
+    envelopes = sorted((*polygon.GetEnvelope(), i) for i, polygon in enumerate(polygons))
+    for pos, (_, east, south, north, i) in enumerate(envelopes):
+        for other in range(pos + 1, len(envelopes)):
+            west, _, bottom, top, j = envelopes[other]
+            if west >= east:
+                break
+            if bottom >= north or top <= south:
+                continue
+            pair = f"Basin polygon features {i} and {j}"
+            try:
+                intersection = polygons[i].Intersection(polygons[j])
+            except RuntimeError as exc:
+                raise ValueError(f"{pair}: could not check overlap") from exc
+            if intersection is None:
+                raise ValueError(f"{pair}: could not check overlap")
+            # OGR returns an empty polygon for some disjoint pairs. A nonempty
+            # 2D intersection includes shared area even in a mixed collection.
+            if not intersection.IsEmpty() and intersection.GetDimension() == 2:
+                raise ValueError(f"{pair} overlap in area. Repair the shared boundary in QGIS.")
+
+
 def contains(polygon: ogr.Geometry, point: tuple[float, float]) -> bool:
     """Check strict point-in-polygon containment using OGR/GEOS.
 
