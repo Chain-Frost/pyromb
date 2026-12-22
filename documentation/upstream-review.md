@@ -1,6 +1,6 @@
 # PyRomb review package
 
-These are proposed pull requests. All six candidates are on the Chain-Frost fork. Hold submission until owner approval. Each linked diff compares one commit to its actual parent.
+The original six proposals and two follow-ups are on the Chain-Frost fork. Hold submission until owner approval. Each linked diff compares one commit to its actual parent.
 
 ## Order and dependencies
 
@@ -17,6 +17,15 @@ Apply 1 through 5 in sequence. A maintainer can host each preceding branch as th
 | 5 | [review/romb2-gis-v2](https://github.com/Chain-Frost/pyromb/tree/d57882d8b9e068958632d98d414731d5f35bff44) | [06e522ff → d57882d8](https://github.com/Chain-Frost/pyromb/compare/06e522ff99d91d0007f7dd5694b307ced2b4472b...d57882d8b9e068958632d98d414731d5f35bff44) | 13 | 821 |
 | 6 | [review/wbnm-subarea-v2](https://github.com/Chain-Frost/pyromb/tree/34fc78cd5389a50aaf1d3b4f1bbf2bc9ccaa4946) | [fcb4f8d4 → 34fc78cd](https://github.com/Chain-Frost/pyromb/compare/fcb4f8d4841b215af7460b8c7e439a905d6fe1ee...34fc78cd5389a50aaf1d3b4f1bbf2bc9ccaa4946) | 2 | 13 |
 
+## ROMB3 follow-ups on the fork
+
+Apply these two commits after change 5. Change 6 remains independent. Keeping the follow-ups separate preserves the five previously tested CATG revisions. The first follow-up includes the downstream ID lookup from fork PR #44. Neither commit touches the WBNM writer, reporting, dependencies or native evidence.
+
+1. [Authoring and ordered writer](https://github.com/Chain-Frost/pyromb/compare/d57882d8b9e068958632d98d414731d5f35bff44...f0c3cf2fa290333e3edfa1a48e859f719df3c400) on `review/romb3-authoring`. Check the shared rules at both entry points, signed translations, distributed reach membership, diagnostic order and the named operation constructors. A prepared snapshot exports the same text that was inspected.
+2. [Geometry and traversal](https://github.com/Chain-Frost/pyromb/compare/f0c3cf2fa290333e3edfa1a48e859f719df3c400...291e5223dc54d0ec5f2e2d4986b59833c9acf900) on `review/romb3-geometry`. Check that candidate filtering preserves provider order and the exact distance and containment predicates. Legacy incidence matrices retain their input order. Construct a Traveller only after calling Catchment.connect(). See [GIS measurements](gis-performance.md).
+
+The integrated fork includes the separate WBNM work. On Linux, the source and wheel each passed 778 tests with 64 optional skips in the local GIS environment. In separate byte comparisons against `838fc7d`, all 15 generated CATGs and previews matched, including distributed transfers. The legacy RORB and URBS probe also matched. These are software checks. Native qualification remains separate in fork PR #37.
+
 ## Independent audit
 
 The original review commits were `73d8ace`, `a144850`, `8fe380e`, `75792c0`, `ae1acbb` and `9761b36`. The first was retained. The others have new refs so existing reviews remain accessible. The fork examples and performance report stay out of the proposed changes.
@@ -31,7 +40,7 @@ The original review commits were `73d8ace`, `a144850`, `8fe380e`, `75792c0`, `ae
 | GIS | A misspelled caller-supplied origin silently changed 345.2 km² to 2 km². The adapter now validates provenance before deriving an area, using the same rule as the typed model. Both archived BC layers remain negative fixtures. |
 | WBNM | The original fix removed obsolete attribute access. New checks prevent a consumed traversal or an empty catchment producing a misleading template and reject ambiguous terminal and field values. |
 
-Keep performance changes separate. Repeated graphical ID scans and GIS endpoint and polygon comparisons deserve profiling before optimisation. Preserve source ordering, byte output and rejection behaviour. See the [measurements](catg-performance.md), [GIS investigation](gis-example.md) and [routing example](catg-workflow.md).
+The ROMB3 follow-ups address repeated graphical ID scans and GIS endpoint and polygon comparisons. Preserve source ordering, byte output and rejection behaviour. See the [measurements](catg-performance.md), [GIS investigation](gis-example.md) and [routing example](catg-workflow.md).
 
 ## Proposed titles and bodies
 
