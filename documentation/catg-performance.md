@@ -91,10 +91,29 @@ for count, drawing in [(4095, False), (1023, True)]:
 PY
 ```
 
-Before changing the writer, profile the specific workload. Candidate
-optimisations include avoiding repeated identifier scans and repeated
-format-specification parsing. The graphical downstream check in
-`render_ordered_catg` also creates a tuple of every node ID for each node.
-A direct set lookup with a separate zero-outlet check would remove that
-quadratic step. Retain the exact width, precision, identifier and reference
-refusals and compare hashes before accepting any speedup.
+## Graphical downstream references
+
+The ordered writer now checks nonzero downstream ordinals against the
+existing node ID set. Previously each check copied every ID into a tuple
+and then searched it. The outlet sentinel remains integer zero. Other
+graph and field validation still applies.
+
+Compared with fork main `7ed2759`, all six GE 6.45 cases in the five-repeat
+command above produced identical SHA-256 digests on Linux x86-64 with
+CPython 3.12.16. Wall times varied substantially between runs.
+
+To isolate the change, build each 1,023-reach graphical model once using
+`build(shape, 1023, True)`. Alternate the original and revised
+`render_ordered_catg` implementations within one interpreter, reversing
+their order each pair. Collect garbage before each call, time
+`model.render()` with `time.process_time_ns()` and verify the returned
+text outside the timer. Discard two warm-up pairs. The following medians
+cover 20 measured pairs per shape.
+
+| Shape | Original CPU ms | Revised CPU ms |
+| --- | ---: | ---: |
+| Chain | 115.46 | 105.86 |
+| Binary tree | 110.54 | 107.16 |
+
+These measurements cover rendering only. They do not establish a general
+speedup for GIS ingestion, disk writes or other model sizes.
