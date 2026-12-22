@@ -7,6 +7,7 @@ check the physical bindings before exporting.
 - [Reach types and translation](catg-reaches.md)
 - [Gauges, diagnostics and subareas](catg_gauges_subareas.md)
 - [Drawing profiles and field limits](ge-format-contract.md)
+- [Storage and structures](storage_authoring.md)
 
 ## Example
 
@@ -54,7 +55,8 @@ a new model, so prepare it separately. For a single write, call
 `model.export(path)` directly.
 
 Use `add_source` for a source on a running branch, `translate` for a signed
-time shift and `actual_gauge` or `dummy_gauge` for station outputs.
+time shift and `actual_gauge` or `dummy_gauge` for station outputs. A stack
+save (`store`) is different from a physical reservoir (`route_storage`).
 The original
 `CatgOperation(code, ...)` constructor remains available for explicit
 native controls, including diagnostics. Both forms use the same validator.

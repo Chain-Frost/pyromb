@@ -582,8 +582,12 @@ def test_named_operations_and_prepared_export(tmp_path: Path, monkeypatch: pytes
 
 
 def test_named_operands_keep_native_identity() -> None:
+    from pyromb.models.storage import CatgStorage, ParametricDischarge
+
     op = CatgOperation
+    storage = CatgStorage("s", "Basin", ParametricDischarge(D(1), D(1)))
     assert op.add_source("n", "r", "a") == op(2, "n", "r", "a")
+    assert op.route_storage("n", storage, outlet_id="o") == op(6, "n", storage=storage, storage_outlet_id="o")
     assert op.actual_gauge("n", output_id="g") == op("7.1", "n", output_id="g")
     assert op.dummy_gauge("n", "Gauge") == op("7.2", "n", physical_print="Gauge")
     assert op.translate("n", -4, reach_id="r") == op(8, "n", "r", translation_increments=-4)
