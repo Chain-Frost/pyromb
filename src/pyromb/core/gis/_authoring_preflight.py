@@ -10,6 +10,8 @@ from math import hypot, isfinite
 from numbers import Real
 from typing import Protocol
 
+from ._spatial import EnvelopeIndex
+
 XY = tuple[float, float]
 
 
@@ -90,9 +92,29 @@ def endpoint_tolerance(value: float) -> float:
     return tolerance
 
 
+class EndpointIndex:
+    """Reuse a validated node layer across all reach endpoint checks."""
+
+    def __init__(self, coordinates: Mapping[str, XY]) -> None:
+        """Snapshot the builder's already validated IDs and coordinates."""
+        self.coordinates = dict(coordinates)
+        self._ids = tuple(self.coordinates)
+        self._index = EnvelopeIndex((x, x, y, y) for x, y in self.coordinates.values())
+
+    def matches(self, x: float, y: float, tolerance: float) -> list[str]:
+        """Retain every node within the exact circular tolerance, in input order."""
+        result = []
+        for i in self._index.candidates(x, y, tolerance):
+            identifier = self._ids[i]
+            nx, ny = self.coordinates[identifier]
+            if hypot(x - nx, y - ny) <= tolerance:
+                result.append(identifier)
+        return result
+
+
 def directed_line(
     points: Sequence[Sequence[object]],
-    nodes: Mapping[str, Sequence[object]],
+    nodes: Mapping[str, Sequence[object]] | EndpointIndex,
     *,
     upstream_id: str,
     downstream_id: str,
@@ -108,14 +130,15 @@ def directed_line(
     expected = (physical_id(upstream_id, location), physical_id(downstream_id, location))
     if expected[0] == expected[1]:
         raise ValueError(f"{location}: upstream and downstream IDs must differ")
-    coordinates = {physical_id(k, location): point_xy(p, f"Node {k!r}") for k, p in nodes.items()}
+    if not isinstance(nodes, EndpointIndex):
+        nodes = EndpointIndex({physical_id(k, location): point_xy(p, f"Node {k!r}") for k, p in nodes.items()})
     for identifier in expected:
-        if identifier not in coordinates:
+        if identifier not in nodes.coordinates:
             raise ValueError(f"{location}: unknown endpoint ID {identifier!r}")
     line = line_xy(points, location)
     matched = []
     for end, (x, y) in zip(("start", "end"), (line[0], line[-1])):
-        candidates = [k for k, (nx, ny) in coordinates.items() if hypot(x - nx, y - ny) <= tolerance]
+        candidates = nodes.matches(x, y, tolerance)
         if len(candidates) != 1:
             raise ValueError(f"{location}: {end} endpoint matches {candidates!r} within {tolerance:g} m")
         matched.append(candidates[0])

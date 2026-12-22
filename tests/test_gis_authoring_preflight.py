@@ -3,8 +3,10 @@
 import math
 
 import pytest
+from test_gis_authoring_witness import SPLIT_NODE, SPLIT_REACHES, layers_for
 
 from pyromb.core.gis._authoring_preflight import (
+    EndpointIndex,
     directed_line,
     index_records,
     physical_id,
@@ -12,7 +14,6 @@ from pyromb.core.gis._authoring_preflight import (
     validate_projected_crs,
     validate_split,
 )
-from test_gis_authoring_witness import SPLIT_NODE, SPLIT_REACHES, layers_for
 
 
 @pytest.mark.parametrize("value", [None, 1, True, "", " ", " A", "A ", float("nan")])
@@ -160,3 +161,30 @@ def test_projected_witness_split():
     first, second = SPLIT_REACHES
     validate_split(original.points, first.points, second.points,
                    split_point=SPLIT_NODE.points[0], location="r2")
+
+
+@pytest.mark.parametrize("vertical", [False, True])
+def test_indexed_matches_preserve_provider_order_and_circular_distance(vertical):
+    points = {"first": (4.0, 3.0), "far": (-100.0, 0.0), "corner": (5.0, 5.0), "last": (-5.0, 0.0)}
+    if vertical:
+        points = {key: (y, x) for key, (x, y) in points.items()}
+    index = EndpointIndex(points)
+    assert index.matches(0.0, 0.0, 5.0) == ["first", "last"]
+    assert index.matches(0.0, 0.0, math.nextafter(5.0, 0.0)) == []
+    with pytest.raises(ValueError, match=r"start endpoint matches \['first', 'last'\]"):
+        orient([(0, 0), points["far"]], index, "first", "far", 5.0)
+
+
+def test_index_preserves_rounded_distance_boundary():
+    # Computing the upper search bound as -1 + 1 would miss this candidate.
+    index = EndpointIndex({"a": (1e-20, 0.0)})
+    assert index.matches(-1.0, 0.0, 1.0) == ["a"]
+
+
+def test_indexed_endpoints_match_direct_distance_scan():
+    points = {str(i): (float(i % 20), float(i // 20)) for i in range(400)}
+    index = EndpointIndex(points)
+    for x, y in ((1.0, 9.0), (2.1, 15.1), (-1.0, -2.0), (10.0, 10.0)):
+        for tolerance in (0.0, 0.15, 1.0, 2.5, 5.0, 100.0):
+            expected = [k for k, (a, b) in points.items() if math.hypot(x - a, y - b) <= tolerance]
+            assert index.matches(x, y, tolerance) == expected
