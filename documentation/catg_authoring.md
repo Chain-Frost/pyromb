@@ -1,10 +1,12 @@
 # Direct CATG authoring
 
-Import the typed authoring API from pyromb or pyromb.models.catg. It does not
-require GDAL, QGIS, PyRORB, or a native executable. The existing ordered writer
-remains available for direct use.
-The model compiles to the existing ordered records and delegates all file
-formatting to that writer. No computation is inferred from the schematic.
+Build an immutable model in Python without GIS or a routing engine. The ordered
+writer emits the control records in the order you supply. Use the preview to
+check the physical bindings before exporting.
+
+- [Reach types and translation](catg-reaches.md)
+- [Gauges, diagnostics and subareas](catg_gauges_subareas.md)
+- [Drawing profiles and field limits](ge-format-contract.md)
 
 ## Example
 
@@ -51,9 +53,11 @@ a model validates the complete graph and native encoding. An edit returns
 a new model, so prepare it separately. For a single write, call
 `model.export(path)` directly.
 
-Use `add_source` for a source on a running branch. The original
+Use `add_source` for a source on a running branch, `translate` for a signed
+time shift and `actual_gauge` or `dummy_gauge` for station outputs.
+The original
 `CatgOperation(code, ...)` constructor remains available for explicit
-native controls. Both forms use the same validator.
+native controls, including diagnostics. Both forms use the same validator.
 
 ## Model and file constraints
 
@@ -62,22 +66,17 @@ native controls. Both forms use the same validator.
   subarea IDs are a separate namespace. Input tuple order is not computation
   order. Operations explicitly locate a reach, source, stack operation or print
   at a physical node. Each ordinary source and reach must be consumed exactly
-  once in a single connected directed tree.
+  once in the connected network.
 - Physical Decimal fields use km, km², m/m and dimensionless impervious
   fraction. CatgUnits declares these fixed units; other units must be converted
   before construction. XY is dimensionless schematic display data, never a
   length or slope source. There is no tolerance-based endpoint matching.
-- GE_645 is the existing 6.45 explicit natural-reach profile with graphical
-  rows, code 1/2, store/join 3/4, route 5, and final outlet print 7/flag 70.
-  Existing fixed-width node (2 characters) and reach (8 characters) labels and
-  exact three-/six-decimal physical precision apply. No independent route
-  label. Only natural reaches with zero slope are supported.
-- GE_002 is the existing headless natural-reach profile with code 1/3/4/5/7,
-  zero impervious fractions, optional route annotations and intermediate
-  prints. The model still requires an explicit physical graph; no graphics
-  are written and preview.node_ordinals is empty. Both schematic coordinates
-  may be omitted (None/None); 6.45 requires both finite coordinates and names.
-  Code 2 is unavailable in this profile. GE 6.52 is outside this scope.
+- Choose a profile that can encode the complete model. GE_002 uses a
+  headless graph with zero impervious fractions. Graphical profiles require
+  explicit schematic coordinates, and have different precision limits.
+- To split a diagnostic route or translated link, use `derive()` and assign
+  both segments and the revised controls explicitly. The automatic split
+  cannot preserve the original monitoring location.
 - Preview validates the entire model and invokes the actual ordered renderer
   to detect native encoding refusal. Source and routed-reach ordinals follow
   the computational sequence; graphical source rows follow source order,
