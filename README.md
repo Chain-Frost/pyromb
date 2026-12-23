@@ -22,6 +22,8 @@ MiRORB is a similar more advance tool which uses the GIS package MapInfo. The un
 ## Installing
 
 
+For read-only [connectivity diagnostics](documentation/network.md) and [catchment plots](documentation/plotting.md), use the fork Python APIs before export. Existing CATG files can be inspected through the companion PyRORB reader.
+
 ### Dependencies
 [Numpy](https://numpy.org/)
 [Pandas](https://pandas.pydata.org/)
