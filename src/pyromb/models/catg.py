@@ -12,6 +12,7 @@ from dataclasses import dataclass, replace
 from decimal import MAX_EMAX, MIN_EMIN, Context, Decimal, DecimalException, Inexact, localcontext
 from enum import StrEnum
 from pathlib import Path
+from types import EllipsisType
 from typing import Literal, NoReturn, TypeVar, cast
 
 from ..core.attributes.reach import ReachType
@@ -388,10 +389,10 @@ class CatgModel:
         units: CatgUnits | None = None,
         reach_header: int | None = None,
         impervious_table: CatgImperviousTable | None = None,
-        background_reference: str | None = None,
+        background_reference: str | None | EllipsisType = ...,
         unprinted_outlet: bool | None = None,
     ) -> CatgModel:
-        """Return a new draft, preserving every unspecified field and identity."""
+        """Preserve omitted fields. Pass background_reference=None to remove the WMF."""
         return replace(
             self,
             title=self.title if title is None else title,
@@ -403,7 +404,7 @@ class CatgModel:
             units=self.units if units is None else units,
             reach_header=self.reach_header if reach_header is None else reach_header,
             impervious_table=self.impervious_table if impervious_table is None else impervious_table,
-            background_reference=self.background_reference if background_reference is None else background_reference,
+            background_reference=self.background_reference if background_reference is ... else background_reference,
             unprinted_outlet=self.unprinted_outlet if unprinted_outlet is None else unprinted_outlet,
         )
 
