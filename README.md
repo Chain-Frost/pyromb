@@ -325,3 +325,9 @@ On Windows CPython 3.11.11, source compilation, wheel/sdist construction and
 that isolated environment. GDAL/OGR is installed there. The unchanged baseline
 has 279 Ruff findings; this update does not rewrite upstream style or methods.
 ArcGIS Pro execution and native RORB equivalence remain separate acceptance.
+
+## Direct CATG authoring
+
+Construct and edit typed physical catchments without GIS using the ordered writer.
+See [direct CATG authoring](documentation/catg_authoring.md) for the public API,
+explicit units, native profile limits, validation and an export/edit example.
