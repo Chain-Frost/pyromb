@@ -25,9 +25,8 @@ two branches. The `confluences` layer contains only the outlet O. The
 | SC | C | 2 | 0.10 | R3 | O | 0.55 |
 
 The [example](../examples/gis_catchment.py) writes the layers and reopens
-them through OGR. The draft declares source order and connectivity.
-`Builder.catg_from_layers` fills the draft's temporary zero areas, fractions
-and lengths from the data before validation. Polygon IDs match centroid
+them through OGR. The [GeoPackage reader](gis-editing.md) builds the control order from the directed reaches.
+The existing builder supplies areas, fractions and lengths before validation. Polygon IDs match centroid
 `subarea_id` values even when layer row order differs. The reach lengths
 are explicit inputs, independent of the straight lines on the map.
 

@@ -1,5 +1,11 @@
 # PyRomb review package
 
+## ROMB6 integration
+
+The fork review series runs through #56, #49, #50, #51, #52, #53 and #55. The [GeoPackage interface](gis-editing.md) follows #55. Keep the WBNM change (#54), native validation (#37) and fork-only CI separate. The new adapter delegates geometry and CATG checks to the existing builder. Verify combined and split exports and review the QGIS companion separately from any future upstream plugin change. No upstream submission is authorised.
+
+## Historical ROMB4 package
+
 Six proposed changes are ready for review on the Chain-Frost fork. Nothing in this package has been submitted upstream. Keep submission on hold until owner approval.
 
 ## Order and dependencies

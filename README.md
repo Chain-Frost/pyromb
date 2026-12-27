@@ -19,6 +19,13 @@ MiRORB is a similar more advance tool which uses the GIS package MapInfo. The un
     Unified River Basin Simulator: A Rainfall Runoff Routing Model for Flood Forecasting & Design Version 6.65 by D. G. Carroll November 2023
     software and manual available from don.carroll@urbs.com.au
 
+## Build a RORB catchment in QGIS
+
+The [GeoPackage editing guide](documentation/gis-editing.md) covers one file, separate files or mixed layouts.
+Use the [QGIS Processing companion](documentation/qgis-interface.md) to create a template, load forms,
+validate saved edits and export CATG. A simple model uses four layers. Storage, transfers and ordered
+controls use optional related tables. The existing Runoff Model Builder plugin remains separate.
+
 ## Installing
 
 
@@ -134,13 +141,13 @@ If that fails, try:
     $ python -m pip install pyromb
 
 ### Installing the QGIS Runoff Model Builder Plugin
-1. Install v first
+1. Install Pyromb in the Python environment used by QGIS first
 2. Open QGIS Plugin Manager, search for [**Runoff Model Builder**](https://plugins.qgis.org/plugins/runoff_model/) and install
 3. Runoff Model Build is a processing plugin and is located in the processing toolbox under **Runoff Model**
 
 
 ## Setting Up A Catchment
-PyRomb uses four shapefiles to provide the necessary information to build the RORB, URBS or WBNM vector, these are detailed below. The attributes that must be present in the shapefile so that PR has can build the control files. The easiest way to ensure the necessary attributes are present is to use the example shapefiles in the [data](https://github.com/norman-tom/pyromb/tree/main/data) folder. 
+PyRomb uses four shapefiles to provide the necessary information to build the RORB, URBS or WBNM vector, these are detailed below. The attributes that must be present in the shapefile so that PR has can build the control files. The easiest way to ensure the necessary attributes are present is to use the example shapefiles in the [data](tests/data) folder.
 
 The id fields must be globally unique between the reaches, confluences and
 centroids. `Catchment` rejects missing, blank, non-finite or duplicate IDs before
@@ -161,7 +168,7 @@ Type 1 reach only.
 Reach length is derived from the shapefile geometry. 
 
 ### Centroids
-Centroids represent the basin attributes and are located as close to the basin centroid as possible, while still intersecting a reach.  
+Centroids represent the basin attributes and are located as close to the basin centroid as possible, while still meeting a reach endpoint.
 
 **Type**  
 Point geometry  
@@ -341,4 +348,4 @@ projected source, basin, confluence and reach layers to an ordered CATG draft.
 - [Build and edit a catchment, fit Kc and route a design storm](documentation/catg-workflow.md)
 - [Create a GeoPackage and export a catchment with non-overlapping basins](documentation/gis-example.md)
 - [Measure construction, validation and export performance](documentation/catg-performance.md)
-- [Review the six proposed changes and their verification results](documentation/upstream-review.md)
+- [Review the fork integration plan and earlier verification results](documentation/upstream-review.md)
