@@ -76,6 +76,8 @@ def test_authored_transfer_execution_against_retained_reports(tmp_path: Path) ->
     if raw_directory is None:
         pytest.skip("Explicit pinned public donor directory not supplied")
 
+    from math import isfinite
+
     from pyrorb.engine_execution import run_engine_project
     from pyrorb.engine_types import EngineSelection
     from pyrorb.parity_metrics import assess_printed_parity
@@ -135,5 +137,16 @@ def test_authored_transfer_execution_against_retained_reports(tmp_path: Path) ->
             assert delta <= comparison.integral_rounding_bound_m3, (name, index, delta)
 
         independent = run_engine_project(path, selection=EngineSelection.for_engine("python"))
-        assert independent.status == "unsupported_feature", (name, independent.diagnostics)
-        assert [item.code for item in independent.diagnostics] == ["unsupported_s2_profile"], name
+        # The historical reader refuses every transfer. Current PyRORB supports
+        # four cases on the same reporting grid, without a native parity claim.
+        supported = {"inflow", "valid-out", "silent-9", "formula"}
+        if os.environ.get("PYROMB_CURRENT_TRANSFER_ENGINE") == "1" and name in supported:
+            assert independent.status == "computed_unvalidated", (name, independent.diagnostics)
+            assert independent.physical_time_hours == result.physical_time_hours, name
+            (graph,) = independent.hydrographs
+            assert graph.print_id == result.hydrographs[0].print_id, name
+            assert len(graph.discharge_m3_s) == len(clock), name
+            assert all(isfinite(q) for q in graph.discharge_m3_s), name
+        else:
+            assert independent.status == "unsupported_feature", (name, independent.diagnostics)
+            assert [item.code for item in independent.diagnostics] == ["unsupported_s2_profile"], name

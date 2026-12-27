@@ -23,6 +23,8 @@ def main() -> int:
         raise RuntimeError(f"Expected {expected}, imported {pyromb.__file__}")
     print(f"Testing {expected}", flush=True)
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    # This suite runs against PyRORB main. The pinned compatibility job runs separately.
+    os.environ["PYROMB_CURRENT_TRANSFER_ENGINE"] = "1"
     app = QgsApplication([], False)
     app.initQgis()
     try:
