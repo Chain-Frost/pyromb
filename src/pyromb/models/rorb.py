@@ -933,6 +933,12 @@ def _validate_ordered_print_nodes(
                 raise ValueError("Code-7 location does not match the graphical print node label")
     if points or stack or current != next(node.identifier for node in nodes if node.outlet):
         raise ValueError("Graphical control vector does not close at its outlet")
+    if annotated:
+        # The control walk visits every edge and finishes at the outlet.
+        # Require coverage as well: a repeated trunk can hide an unused node.
+        upstream = {reach.upstream for reach in reaches}
+        if upstream != {node.identifier for node in nodes if not node.outlet}:
+            raise ValueError("Every non-terminal graphical node requires one downstream edge")
 
 
 def render_ordered_catg(
