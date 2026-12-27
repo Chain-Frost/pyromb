@@ -1,6 +1,6 @@
 # Editing a RORB catchment in QGIS
 
-Install the [Processing companion](qgis-interface.md). Start with **Create model GeoPackage** and a projected EPSG CRS in metres. **Load model layers and forms** configures the project. Turn on vertex snapping, edit the layers, save edits, run **Validate model GeoPackage**, then **Export RORB CATG** to a new file. Save the QGIS project to retain the forms. No Python draft is needed.
+Install the [GeoPackage build of Runoff Model Builder](qgis-interface.md). Start with **Create model GeoPackage** and a projected EPSG CRS in metres. **Load model layers and forms** configures the project. Turn on vertex snapping, edit the layers, save edits, run **Validate model GeoPackage**, then **Build RORB** with the same package or folder and a new `.catg` filename. Leave the four individual layer inputs blank in this mode. Save the QGIS project to retain the forms. No Python draft is needed.
 
 ## Choose a layout
 
