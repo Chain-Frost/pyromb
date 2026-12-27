@@ -328,7 +328,13 @@ def read_model(path: Path, *, tolerance_m: float = 0.01) -> CatgModel:
         raise ValueError("reaches: duplicate id")
     line_xy = {row["id"]: lines.xy[i] for i, row in enumerate(lines.rows)}
     infer = not any("up_id" in row or "down_id" in row for row in lines.rows)
-    directions = orient(xy, line_xy, outlet, tolerance_m) if infer else {}
+    controls, structures, curves = (layers[k].rows if k in layers else [] for k in ("controls", "structures", "curves"))
+    storage_edges = [
+        (physical_id(row.get("node_id"), "controls.node_id"), physical_id(row["outlet_id"], "controls.outlet_id"))
+        for row in controls
+        if row.get("kind") == "storage" and "outlet_id" in row
+    ]
+    directions = orient(xy, line_xy, outlet, tolerance_m, storage_edges=storage_edges) if infer else {}
     endpoints = EndpointIndex(xy)
     reaches = []
     for key, row in sorted(reach_rows.items()):
@@ -371,7 +377,6 @@ def read_model(path: Path, *, tolerance_m: float = 0.01) -> CatgModel:
                 additional_midpoints=bends[1:],
             )
         )
-    controls, structures, curves = (layers[k].rows if k in layers else [] for k in ("controls", "structures", "curves"))
     hydraulics.validate_children(controls, structures, curves)
     drawings = []
     if controls:
