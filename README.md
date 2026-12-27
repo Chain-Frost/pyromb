@@ -21,7 +21,7 @@ MiRORB is a similar more advance tool which uses the GIS package MapInfo. The un
 
 ## GeoPackage authoring in QGIS
 
-See the [field guide](documentation/gis-editing.md) and [Processing companion](documentation/qgis-interface.md) for combined, split and mixed GeoPackages.
+See the [field guide](documentation/gis-editing.md) and [Runoff Model Builder integration](documentation/qgis-interface.md) for combined, split and mixed GeoPackages.
 
 ## Installing
 
