@@ -188,3 +188,53 @@ def test_reject_inconsistent_or_overflowing_graphical_records(case: str) -> None
             title, controls, (nodes[0].area_km2, nodes[2].area_km2),
             (Decimal("0.2"), Decimal("0.3")), explicit_reach_types=True, nodes=nodes, reaches=reaches,
         )
+
+
+def test_reject_consistent_graphical_cycle_with_isolated_outlet() -> None:
+    from dataclasses import replace
+
+    title, controls, nodes, reaches = _modern()
+    nodes = (nodes[0], replace(nodes[1], downstream=1), *nodes[2:])
+    reaches = (*reaches[:2], replace(reaches[2], downstream=1))
+    with pytest.raises(ValueError, match="outlet|graphical print"):
+        render_ordered_catg(
+            title, controls, (Decimal("1.25"), Decimal("2.5")),
+            (Decimal("0.2"), Decimal("0.3")), explicit_reach_types=True,
+            nodes=nodes, reaches=reaches,
+        )
+
+
+def test_reject_acyclic_drawing_that_bypasses_computational_join() -> None:
+    from dataclasses import replace
+
+    title, controls, nodes, reaches = _modern()
+    nodes = (*nodes[:2], replace(nodes[2], downstream=4), nodes[3])
+    reaches = (reaches[0], replace(reaches[1], downstream=4), reaches[2])
+    with pytest.raises(ValueError, match="join"):
+        render_ordered_catg(
+            title, controls, (Decimal("1.25"), Decimal("2.5")),
+            (Decimal("0.2"), Decimal("0.3")), explicit_reach_types=True,
+            nodes=nodes, reaches=reaches,
+        )
+
+
+def test_reject_annotated_duplicate_edge_hiding_orphan() -> None:
+    from pyromb.models.ge_format import CatgProfile
+
+    nodes = (
+        OrderedNode(1, "A", 0, 0, 3, True, False, Decimal(1)),
+        OrderedNode(2, "B", 0, 2, 3, True, False, Decimal(1)),
+        OrderedNode(3, "J", 1, 1, 4, False, False),
+        OrderedNode(4, "K", 2, 1, 5, False, False),
+        OrderedNode(5, "O", 3, 1, 0, False, True, physical_print_label="Outlet"),
+        OrderedNode(6, "X", 2, 2, 6, False, False),
+    )
+    controls = tuple(OrderedControl(code, Decimal(1) if code in (1, 5) else None)
+                     for code in (1, 5, 3, 1, 5, 4, 5)) + (OrderedControl(7, physical_print="Outlet"),)
+    reaches = tuple(OrderedReach(i, "", start, end, 1, 1, Decimal(1))
+                    for i, (start, end) in enumerate(((1, 3), (3, 4), (2, 3), (3, 4), (4, 5)), 1))
+    with pytest.raises(ValueError, match="downstream edge"):
+        render_ordered_catg(
+            "MODEL", controls, (Decimal(1), Decimal(1)), (Decimal(0), Decimal(0)),
+            explicit_reach_types=False, nodes=nodes, reaches=reaches, profile=CatgProfile.GE_645_FF,
+        )
