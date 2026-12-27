@@ -74,3 +74,19 @@ def test_hydraulic_layout_parity(tmp_path, build_example, example):
     combine(grouped / "geometry.gpkg", spatial)
     combine(grouped / "hydraulics.gpkg", tables)
     assert read_model(grouped).render() == expected
+
+
+def test_inferred_storage_edges_are_directed(tmp_path, build_example):
+    from osgeo import ogr
+
+    build_example(tmp_path, "storage")
+    expected = read_model(tmp_path).render()
+    reaches = ogr.Open(str(tmp_path / "reaches.gpkg"), 1)
+    reaches.ExecuteSQL("UPDATE reaches SET up_id=NULL, down_id=NULL")
+    reaches = None
+    assert read_model(tmp_path).render() == expected
+    controls = ogr.Open(str(tmp_path / "controls.gpkg"), 1)
+    controls.ExecuteSQL("UPDATE controls SET node_id='join', outlet_id='site' WHERE kind='storage'")
+    controls = None
+    with pytest.raises(ValueError, match="disconnected"):
+        read_model(tmp_path)

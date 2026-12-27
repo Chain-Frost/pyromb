@@ -13,15 +13,22 @@ def orient(
     lines: Mapping[str, Sequence[XY]],
     outlet: str,
     tolerance: float,
+    *,
+    storage_edges: Sequence[tuple[str, str]] = (),
 ) -> dict[str, tuple[str, str]]:
     """Match unique endpoints and direct every edge of a tree toward its outlet."""
     if outlet not in node_xy:
         raise ValueError(f"Unknown outlet node {outlet!r}")
     tolerance = endpoint_tolerance(tolerance)
-    endpoints = EndpointIndex({
-        identifier: point_xy(point, f"Node {identifier!r}") for identifier, point in node_xy.items()
-    })
-    adjacent: dict[str, list[tuple[str, str]]] = {identifier: [] for identifier in node_xy}
+    endpoints = EndpointIndex(
+        {identifier: point_xy(point, f"Node {identifier!r}") for identifier, point in node_xy.items()}
+    )
+    adjacent: dict[str, list[tuple[str, str | None]]] = {identifier: [] for identifier in node_xy}
+    # Walk these fixed links upstream only. They are never ordinary reach records.
+    for inlet, target in storage_edges:
+        if inlet not in adjacent or target not in adjacent or inlet == target:
+            raise ValueError(f"Invalid directed storage edge {inlet!r} to {target!r}")
+        adjacent[target].append((inlet, None))
     for identifier, points in lines.items():
         location = f"Reach {identifier!r}"
         line = line_xy(points, location)
@@ -43,12 +50,13 @@ def orient(
     while pending:
         downstream = pending.pop()
         for upstream, identifier in adjacent[downstream]:
-            if identifier in directed:
+            if identifier is not None and identifier in directed:
                 continue
             if upstream in visited:
                 raise ValueError(f"Reach {identifier!r}: cycle or parallel reaches in drainage tree")
             visited.add(upstream)
-            directed[identifier] = upstream, downstream
+            if identifier is not None:
+                directed[identifier] = upstream, downstream
             pending.append(upstream)
     if missing := node_xy.keys() - visited:
         raise ValueError(f"Nodes disconnected from outlet {outlet!r}: {sorted(missing)!r}")
