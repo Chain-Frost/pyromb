@@ -673,6 +673,17 @@ def render_ordered_catg(
             raise ValueError("Graphical reach length must be positive")
         _ordered_number(reach.length_km, "Graphical reach length", places=3)
         reach_names.append(_ordered_graphical_name(reach.name, "Graphical reach name", 9))
+    # Endpoint agreement alone permits a closed component away from the outlet.
+    drained = {node.identifier for node in nodes if node.outlet}
+    for start in downstream:
+        path: set[int] = set()
+        current = start
+        while current not in drained:
+            if current in path:
+                raise ValueError("Every graphical node must drain to the outlet")
+            path.add(current)
+            current = downstream[current]
+        drained.update(path)
     graphics = GraphicsBlock()
     graphics._nodeVector = [{
         "id": n.identifier, "x": n.x, "y": n.y, "icon": 1.0, "basin": int(n.source),
