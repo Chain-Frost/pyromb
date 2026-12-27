@@ -19,6 +19,10 @@ MiRORB is a similar more advance tool which uses the GIS package MapInfo. The un
     Unified River Basin Simulator: A Rainfall Runoff Routing Model for Flood Forecasting & Design Version 6.65 by D. G. Carroll November 2023
     software and manual available from don.carroll@urbs.com.au
 
+## GeoPackage authoring in QGIS
+
+See the [field guide](documentation/gis-editing.md) and [Processing companion](documentation/qgis-interface.md) for combined, split and mixed GeoPackages.
+
 ## Installing
 
 
