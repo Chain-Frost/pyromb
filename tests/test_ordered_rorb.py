@@ -188,3 +188,17 @@ def test_reject_inconsistent_or_overflowing_graphical_records(case: str) -> None
             title, controls, (nodes[0].area_km2, nodes[2].area_km2),
             (Decimal("0.2"), Decimal("0.3")), explicit_reach_types=True, nodes=nodes, reaches=reaches,
         )
+
+
+def test_reject_consistent_graphical_cycle_with_isolated_outlet() -> None:
+    from dataclasses import replace
+
+    title, controls, nodes, reaches = _modern()
+    nodes = (nodes[0], replace(nodes[1], downstream=1), *nodes[2:])
+    reaches = (*reaches[:2], replace(reaches[2], downstream=1))
+    with pytest.raises(ValueError, match="outlet|graphical print"):
+        render_ordered_catg(
+            title, controls, (Decimal("1.25"), Decimal("2.5")),
+            (Decimal("0.2"), Decimal("0.3")), explicit_reach_types=True,
+            nodes=nodes, reaches=reaches,
+        )
