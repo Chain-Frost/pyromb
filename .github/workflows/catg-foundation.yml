@@ -130,7 +130,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Chain-Frost/runoff-model
-          ref: 8084e55b9af60496d9d35655ee7187c425d36fdf
+          ref: fbc365ac97278fb3887091e2c92f84a410db47f4
           path: plugin
           persist-credentials: false
       - name: Build from sdist with the system GIS bindings
