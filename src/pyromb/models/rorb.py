@@ -58,7 +58,11 @@ class OrderedReach:
 def _ordered_number(value: Decimal, what: str, *, places: int | None = None) -> str:
     if not valid_quantity(value):
         raise ValueError(f"{what} must be a finite nonnegative Decimal")
-    if places is not None and value != value.quantize(Decimal(1).scaleb(-places)):
+    if places is not None and value:
+        # Leave one separator in the 15.3f and 33.6f graphical fields.
+        if value.adjusted() >= (10 if places == 3 else 25):
+            raise ValueError(f"{what} exceeds the graphical field width")
+    if places is not None and Decimal(format(value, f".{places}f")) != value:
         raise ValueError(f"{what} cannot fit the RORB_GE graphical {places}-decimal field")
     return str(value)
 
@@ -325,6 +329,15 @@ class VectorBlock():
     def state(self):
         raise AttributeError('State vector is generated not set')
 
+def _graphical_field(value: object, spec: str, name: str) -> str:
+    """Prevent formatting from widening a fixed-column graphical record."""
+    field = format(value, spec)
+    width = int(spec[1:].split(".")[0].removesuffix("d"))
+    if len(field) != width or (spec.startswith(">") and not field.startswith(" ")):
+        raise ValueError(f"{name} exceeds the graphical field width")
+    return field
+
+
 class GraphicsBlock():
     """Builds the graphics block for the RORB control file.
     """
@@ -439,7 +452,7 @@ class GraphicsBlock():
         for row in self._nodeVector:
             nodeStr += resources.rorb.LEADING_TOKEN
             for item in row:
-                nodeStr += f"{row[item]:{self._formattingOptions['node'][item]}}"
+                nodeStr += _graphical_field(row[item], self._formattingOptions["node"][item], item)
             nodeStr += f"\n{resources.rorb.LEADING_TOKEN}\n"
 
         return nodeStr
@@ -458,7 +471,7 @@ class GraphicsBlock():
             for item in row:
                 if (item == 'x') or (item == 'y'):
                     reachStr += f"\n{resources.rorb.LEADING_TOKEN}"
-                reachStr += f"{row[item]:{self._formattingOptions['reach'][item]}}"
+                reachStr += _graphical_field(row[item], self._formattingOptions["reach"][item], item)
             reachStr += "\n"
 
         return reachStr
@@ -633,6 +646,9 @@ def render_ordered_catg(
     if sum(n.outlet for n in nodes) != 1:
         raise ValueError("Exactly one graphical outlet print 70 is supported")
     ids = {n.identifier for n in nodes}
+    downstream = {n.identifier: n.downstream for n in nodes if not n.outlet}
+    if any(n.outlet != (n.downstream == 0) for n in nodes) or set(downstream) != {r.upstream for r in reaches}:
+        raise ValueError("Every non-outlet graphical node requires one downstream reach")
     node_names: list[str] = []
     reach_names: list[str] = []
     for node in nodes:
@@ -651,6 +667,8 @@ def render_ordered_catg(
         if (reach.upstream not in ids or reach.downstream not in ids
                 or not math.isfinite(reach.x) or not math.isfinite(reach.y)):
             raise ValueError(f"Graphical reach {reach.identifier} has invalid endpoints or XY")
+        if reach.upstream == reach.downstream or downstream[reach.upstream] != reach.downstream:
+            raise ValueError("Graphical reach endpoints disagree with the node downstream reference")
         if reach.length_km <= 0:
             raise ValueError("Graphical reach length must be positive")
         _ordered_number(reach.length_km, "Graphical reach length", places=3)
