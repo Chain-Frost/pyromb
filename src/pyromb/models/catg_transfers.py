@@ -14,6 +14,8 @@ def _token(value: Decimal, name: str, *, signed: bool = False) -> str:
     if (not isinstance(value, Decimal) or not value.is_finite()
             or (not signed and value < 0) or not math.isfinite(float(value))):
         raise ValueError(f"{name} requires a finite Decimal in the supported sign domain")
+    if signed and value == -99:
+        raise ValueError(f"{name} cannot equal the native -99 record terminator")
     if value and float(value) == 0:
         raise ValueError(f"{name} underflows the reader's floating point domain")
     return str(value)

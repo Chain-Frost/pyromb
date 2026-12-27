@@ -562,7 +562,7 @@ def inspect_features(
             findings.append(Finding("basin", "error", "Invalid basin area or impervious fraction", (source.node_id,)))
     findings.extend(_identity_checks(nodes, edges))
     findings.extend(_crossings(edges))
-    if not any(f.code == "geometry" for f in findings):
+    if not any(f.code in ("geometry", "coordinates") for f in findings):
         try:
             tree = Catchment(list(confluences), list(basins), list(reaches))
             _, oriented = tree._validate_topology(tolerance)
