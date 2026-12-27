@@ -486,3 +486,17 @@ def test_ordered_writer_rejects_mismatched_station_fields(design: bool, wrong_fl
             nodes=nodes, reaches=preview.reaches, profile=model.profile,
             reach_header=preview.reach_header, impervious_table=preview.impervious_table,
         )
+
+
+def test_derived_background_can_be_preserved_replaced_and_cleared() -> None:
+    original = model_for(CatgProfile.GE_652_TT)
+    original = original.derive(reaches=model_for(CatgProfile.GE_645_FF).reaches)
+    assert original.derive().background_reference == original.background_reference
+    updated = original.derive(background_reference=r"C:\New\map.wmf")
+    assert updated.background_reference == r"C:\New\map.wmf"
+    cleared = updated.derive(profile=CatgProfile.GE_645_FF, background_reference=None)
+    assert cleared.background_reference is None
+    assert ".wmf" not in cleared.render()
+    assert original.background_reference is not None
+    with pytest.raises(CatgValidationError, match="WMF"):
+        original.derive(background_reference=None).render()

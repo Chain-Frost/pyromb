@@ -189,3 +189,10 @@ def test_render_transfer_reader(case: str, released_reader: bool) -> None:
             assert isinstance(formula, CatgTransferFormula)
             f = control.channel_io_formula
             assert (f.a, f.b, f.c, f.d) == (formula.a, formula.b, formula.c, formula.d)
+
+
+@pytest.mark.parametrize("coefficient", ["-99", "-99.00", "-9.9E1"])
+def test_formula_b_cannot_terminate_the_native_record(coefficient: str) -> None:
+    with pytest.raises(ValueError, match="terminator"):
+        CatgTransferFormula(D("0.5"), D(coefficient), D(2), D(1))
+    assert CatgTransferFormula(D("0.5"), D("-99.01"), D(2), D(1)).b == D("-99.01")
