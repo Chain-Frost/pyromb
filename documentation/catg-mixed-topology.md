@@ -36,7 +36,23 @@ The execution test parses each newly rendered CATG with its PAR and STM and
 selects each offline engine explicitly. All 13 runs with `python-cmd` (CMD 6.44
 reference implementation) returned `computed_unvalidated`. All 13 independent
 `python` runs refused channel I/O with `unsupported_feature` and diagnostic
-`unsupported_s2_profile`. Those refusals confer no numerical qualification.
+`unsupported_s2_profile`. Those historical refusals remain the default pinned-reader
+expectations and confer no numerical qualification.
+
+With an explicitly installed ENG6-capable PyRORB build, opt into the current reader:
+
+```sh
+PYROMB_NATIVE_DONOR_DIR=PYRORB_CHECKOUT/tests/fixtures \
+PYROMB_CURRENT_TRANSFER_ENGINE=1 PYTHONPATH=src \
+  python -m pytest -q tests/test_transfer_witnesses.py
+```
+
+For this mode the test requires all 13 independent `python` calculations to return
+`computed_unvalidated`, with the same complete physical time grid, control order,
+ordinary print and diagnostic identities as `python-cmd`, and finite nonnegative
+discharge ordinates at every retained site. This does not require identical
+independent and compatibility-engine arithmetic. It does not execute native
+RORB, change the historical reader pin, or add a cross-repository CI dependency.
 
 | Authored cases | Cases | Retained flow series | Samples per series |
 | --- | ---: | ---: | ---: |

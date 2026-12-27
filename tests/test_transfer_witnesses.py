@@ -137,16 +137,31 @@ def test_authored_transfer_execution_against_retained_reports(tmp_path: Path) ->
             assert delta <= comparison.integral_rounding_bound_m3, (name, index, delta)
 
         independent = run_engine_project(path, selection=EngineSelection.for_engine("python"))
-        # The historical reader refuses every transfer. Current PyRORB supports
-        # four cases on the same reporting grid, without a native parity claim.
-        supported = {"inflow", "valid-out", "silent-9", "formula"}
-        if os.environ.get("PYROMB_CURRENT_TRANSFER_ENGINE") == "1" and name in supported:
+        # The historical reader refuses every transfer. Explicitly opt into
+        # an ENG6-capable PyRORB build for the 13 current-reader witnesses.
+        # This verifies execution, complete identity and time alignment, not
+        # equal independent/CMD arithmetic or new native observations.
+        if os.environ.get("PYROMB_CURRENT_TRANSFER_ENGINE") == "1":
             assert independent.status == "computed_unvalidated", (name, independent.diagnostics)
             assert independent.physical_time_hours == result.physical_time_hours, name
-            (graph,) = independent.hydrographs
-            assert graph.print_id == result.hydrographs[0].print_id, name
-            assert len(graph.discharge_m3_s) == len(clock), name
-            assert all(isfinite(q) for q in graph.discharge_m3_s), name
+            assert independent.control_order == result.control_order, name
+            assert [(graph.print_id, graph.label) for graph in independent.hydrographs] == [
+                (graph.print_id, graph.label) for graph in result.hydrographs
+            ], name
+            assert [
+                (flow.series_id, flow.quantity_kind, flow.control_index_one_based,
+                 flow.subarea_id, flow.reach_id, flow.branch_subarea_ids)
+                for flow in independent.diagnostic_flows
+            ] == [
+                (flow.series_id, flow.quantity_kind, flow.control_index_one_based,
+                 flow.subarea_id, flow.reach_id, flow.branch_subarea_ids)
+                for flow in result.diagnostic_flows
+            ], name
+            series = [graph.discharge_m3_s for graph in independent.hydrographs]
+            series += [flow.flow_m3_s for flow in independent.diagnostic_flows]
+            for values in series:
+                assert len(values) == len(clock), name
+                assert all(isfinite(q) and q >= 0 for q in values), name
         else:
             assert independent.status == "unsupported_feature", (name, independent.diagnostics)
             assert [item.code for item in independent.diagnostics] == ["unsupported_s2_profile"], name
