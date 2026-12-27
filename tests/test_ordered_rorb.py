@@ -123,3 +123,23 @@ def test_conflicting_or_overwidth_graphical_records_fail_closed(kind: str, messa
             (Decimal("0.2"), Decimal("0.3")), explicit_reach_types=True,
             nodes=nodes, reaches=reaches,
         )
+
+
+@pytest.mark.parametrize("case", ["reverse", "length", "area"])
+def test_reject_inconsistent_or_overflowing_graphical_records(case: str) -> None:
+    from dataclasses import replace
+
+    title, controls, nodes, reaches = _modern()
+    if case == "reverse":
+        reaches = (replace(reaches[0], upstream=2, downstream=1), *reaches[1:])
+    elif case == "length":
+        length = Decimal("1000000000000")
+        controls = (replace(controls[0], length_km=length), *controls[1:])
+        reaches = (replace(reaches[0], length_km=length), *reaches[1:])
+    else:
+        nodes = (replace(nodes[0], area_km2=Decimal("1E26")), *nodes[1:])
+    with pytest.raises(ValueError, match="graphical|Graphical|field width"):
+        render_ordered_catg(
+            title, controls, (nodes[0].area_km2, nodes[2].area_km2),
+            (Decimal("0.2"), Decimal("0.3")), explicit_reach_types=True, nodes=nodes, reaches=reaches,
+        )
