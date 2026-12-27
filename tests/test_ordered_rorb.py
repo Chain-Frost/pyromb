@@ -157,3 +157,17 @@ def test_reject_consistent_graphical_cycle_with_isolated_outlet() -> None:
             (Decimal("0.2"), Decimal("0.3")), explicit_reach_types=True,
             nodes=nodes, reaches=reaches,
         )
+
+
+def test_reject_acyclic_drawing_that_bypasses_computational_join() -> None:
+    from dataclasses import replace
+
+    title, controls, nodes, reaches = _modern()
+    nodes = (*nodes[:2], replace(nodes[2], downstream=4), nodes[3])
+    reaches = (reaches[0], replace(reaches[1], downstream=4), reaches[2])
+    with pytest.raises(ValueError, match="join"):
+        render_ordered_catg(
+            title, controls, (Decimal("1.25"), Decimal("2.5")),
+            (Decimal("0.2"), Decimal("0.3")), explicit_reach_types=True,
+            nodes=nodes, reaches=reaches,
+        )

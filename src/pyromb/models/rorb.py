@@ -684,6 +684,30 @@ def render_ordered_catg(
             path.add(current)
             current = downstream[current]
         drained.update(path)
+    # Trace the actual computational path, including stored branch endpoints.
+    source_ids = iter(node.identifier for node in source_nodes)
+    route = iter(reaches)
+    running: int | None = None
+    saved: list[int] = []
+    for control in controls:
+        code = control.code
+        if code in (1, 2, 5):
+            edge = next(route)
+            if code in (1, 2) and edge.upstream != next(source_ids):
+                raise ValueError("Graphical reach disagrees with computational source order")
+            if (code == 1 and running is not None) or (code != 1 and running != edge.upstream):
+                raise ValueError("Graphical reach disagrees with the running hydrograph")
+            running = edge.downstream
+        elif code == 3:
+            if running is None:
+                raise ValueError("Graphical store requires a running hydrograph")
+            saved.append(running)
+            running = None
+        elif code == 4:
+            if not saved or saved.pop() != running:
+                raise ValueError("Graphical join requires both branches at the same node")
+        elif saved or running != next(node.identifier for node in nodes if node.outlet):
+            raise ValueError("Graphical print must close at the outlet")
     graphics = GraphicsBlock()
     graphics._nodeVector = [{
         "id": n.identifier, "x": n.x, "y": n.y, "icon": 1.0, "basin": int(n.source),
