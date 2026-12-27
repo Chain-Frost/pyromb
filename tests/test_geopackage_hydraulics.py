@@ -45,3 +45,32 @@ def test_geopackage_diversion_render(tmp_path, build_example):
     result = model.render()
     assert "19,3,0,-1,23\nSplit\n2\n0.0,0.0,10.0,2.0,-99\n" in result
     assert "19,2,0,1,23,-99\n" in result
+
+
+@pytest.mark.parametrize("example", ["storage", "diversion"])
+def test_hydraulic_layout_parity(tmp_path, build_example, example):
+    """Keep child tables bound to controls when regrouping the seven layers."""
+    from osgeo import ogr
+
+    split = tmp_path / "split"
+    build_example(split, example)
+    expected = read_model(split).render()
+    driver = ogr.GetDriverByName("GPKG")
+    spatial = ("basins", "centroids", "confluences", "reaches")
+    tables = ("controls", "structures", "curves")
+
+    def combine(path, names):
+        target = driver.CreateDataSource(str(path))
+        for name in names:
+            source = ogr.Open(str(split / f"{name}.gpkg"))
+            assert target.CopyLayer(source.GetLayerByName(name), name) is not None
+
+    shared = tmp_path / "shared.gpkg"
+    combine(shared, spatial + tables)
+    assert read_model(shared).render() == expected
+
+    grouped = tmp_path / "grouped"
+    grouped.mkdir()
+    combine(grouped / "geometry.gpkg", spatial)
+    combine(grouped / "hydraulics.gpkg", tables)
+    assert read_model(grouped).render() == expected
