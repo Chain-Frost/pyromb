@@ -5,6 +5,7 @@ import json
 from dataclasses import replace
 from decimal import Decimal as D
 from decimal import localcontext
+from typing import cast
 
 import pytest
 from test_catg_topology import diversion
@@ -140,3 +141,12 @@ def test_length_threshold_is_explicit_and_inclusive() -> None:
     assert inspect_features(*features, declared_lengths_m={"R": 12}).diagnostics[0].code == "length_difference"
     with pytest.raises(ValueError, match="Unknown"):
         inspect_features(*features, declared_lengths_m={"Q": 12})
+
+
+@pytest.mark.parametrize("x", [None, "missing", float("nan"), float("inf")])
+def test_invalid_node_coordinates_keep_other_diagnostics(x: object) -> None:
+    basin = Basin("B", cast(float, x), 0, 1, 0)
+    view = inspect_features([Confluence("O", 10, 0, True)], [basin], [Reach("R", [(0, 0), (10, 0)])])
+    assert any(f.code == "coordinates" and f.node_ids == ("B",) for f in view.diagnostics)
+    assert any(f.code == "unsnapped" for f in view.diagnostics)
+    assert view.edges[0].upstream is None and view.edges[0].downstream is None
