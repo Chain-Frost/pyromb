@@ -204,11 +204,13 @@ def _reaches(rows: Sequence[_Row], role: str) -> tuple[str, ...]:
     return tuple(reaches)
 
 
-def _prescribed(row: _Row, label: str, directory: Path) -> CatgPrescribedAsset:
+def _prescribed(row: _Row, label: str, directory: Path | None) -> CatgPrescribedAsset:
     asset = CatgPrescribedAsset(
         _text(row, "stm_file"), _text(row, "stm_sha"), _int(row, "series_ord"), label,
         _int(row, "start_inc"), _int(row, "finish_inc"),
     )
+    if directory is None:
+        raise ValueError("Prescribed STM requires a directory containing the asset")
     root = directory.resolve()
     source = root / asset.filename
     if source.resolve().parent != root or not source.is_file():
@@ -220,7 +222,7 @@ def _prescribed(row: _Row, label: str, directory: Path) -> CatgPrescribedAsset:
 
 
 def _transfer(
-    row: _Row, structures: Sequence[_Row], curves: Sequence[_Row], identifier: str, directory: Path
+    row: _Row, structures: Sequence[_Row], curves: Sequence[_Row], identifier: str, directory: Path | None
 ) -> HydraulicKwargs:
     method = _text(row, "method")
     label = _text(row, "station")
@@ -281,7 +283,7 @@ def validate_children(controls: Sequence[_Row], structures: Sequence[_Row], curv
 
 
 def hydraulic_kwargs(
-    row: _Row, structures: Sequence[_Row], curves: Sequence[_Row], directory: Path
+    row: _Row, structures: Sequence[_Row], curves: Sequence[_Row], directory: Path | None
 ) -> HydraulicKwargs:
     """Build storage or transfer arguments using only rows bound to the operation."""
     identifier = _text(row, "ref_id")

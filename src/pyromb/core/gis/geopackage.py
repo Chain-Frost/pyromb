@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -19,6 +20,7 @@ from ...models.catg import (
     CatgSubarea,
 )
 from ...models.ge_format import CatgProfile
+from ..attributes.reach import ReachType
 from . import hydraulics
 from ._authoring_preflight import EndpointIndex, directed_line, physical_id, validate_projected_crs
 from ._spatial import EnvelopeIndex
@@ -92,9 +94,9 @@ def _create(path: Path, names: list[str], crs: Any) -> None:
         layer = ds.CreateLayer(name, crs if name in _SPATIAL else None, _types().get(name, ogr.wkbNone))
         if layer is None:
             raise OSError(f"Cannot create {name}")
-        for field, kind in FIELDS[name].items():
-            if layer.CreateField(ogr.FieldDefn(field, types[kind])) != 0:
-                raise OSError(f"Cannot create {name}.{field}")
+        for field_name, kind in FIELDS[name].items():
+            if layer.CreateField(ogr.FieldDefn(field_name, types[kind])) != 0:
+                raise OSError(f"Cannot create {name}.{field_name}")
         if layer.SyncToDisk() != 0:
             raise OSError(f"Cannot flush {name}")
     ds.FlushCache()
@@ -112,6 +114,10 @@ def create_template(path: Path, epsg: int, advanced: bool = False) -> None:
     combined = path.suffix.lower() == ".gpkg"
     folder = path.parent if combined else path
     folder.mkdir(parents=True, exist_ok=True)
+    if not combined:
+        existing = next((entry for entry in sorted(folder.iterdir()) if entry.suffix.lower() == ".gpkg"), None)
+        if existing is not None:
+            raise FileExistsError(existing)
     outputs = {path: names} if combined else {folder / f"{name}.gpkg": [name] for name in names}
     for target in outputs:
         if target.exists():
@@ -130,54 +136,56 @@ def create_template(path: Path, epsg: int, advanced: bool = False) -> None:
             raise
 
 
-class _Layer(VectorLayer):
-    def __init__(self, layer: Any, name: str) -> None:
-        self.rows: list[_Row] = []
-        self.xy: list[list[_XY]] = []
-        self.crs = ""
-        if name in _SPATIAL:
-            if layer.GetSpatialRef() is None or layer.GetGeomType() != _types()[name]:
-                raise ValueError(f"{name}: expected projected single-part XY geometry of the declared type")
-            self.crs = layer.GetSpatialRef().ExportToWkt()
-        for feature in layer:
-            where = f"{name} feature {feature.GetFID()}"
-            values = feature.items()
-            row = {k: v for k, v in values.items() if v is not None and k in FIELDS[name]}
-            if name == "reaches":
-                for old, short in (("upstream_id", "up_id"), ("downstream_id", "down_id")):
-                    if values.get(old) is not None and row.setdefault(short, values[old]) != values[old]:
-                        raise ValueError(f"{where}: conflicting {old} and {short}")
-            for key, value in row.items():
-                if FIELDS[name][key] == "int" and type(value) is not int:
-                    raise ValueError(f"{where}: {key} must be an integer")
-                if FIELDS[name][key] == "real" and (type(value) not in (int, float) or not math.isfinite(value)):
-                    raise ValueError(f"{where}: {key} must be finite numeric data")
-            self.rows.append(row)
-            if name not in _SPATIAL:
-                continue
-            shape = feature.GetGeometryRef()
-            if shape is None or shape.IsEmpty() or shape.GetGeometryType() != _types()[name]:
-                raise ValueError(f"{where}: missing or invalid single-part XY geometry")
-            if name == "basins":
-                if shape.GetGeometryCount() != 1:
-                    raise ValueError(f"{where}: holes are unsupported")
-                shape = shape.GetGeometryRef(0)
-            self.xy.append(shape.GetPoints())
+@dataclass
+class LayerData(VectorLayer):
+    """Provider records and single-part XY geometries in corresponding order.
+
+    Spatial layers carry a projected CRS definition. Tables carry records only.
+    """
+
+    rows: list[_Row]
+    xy: list[list[_XY]] = field(default_factory=list)
+    crs: str = ""
 
     def geometry(self, i: int) -> list[_XY]:
+        """Return the geometry at the given record index."""
         return self.xy[i]
 
     def record(self, i: int) -> _Row:
+        """Return the attributes at the given record index."""
         return self.rows[i]
 
     def __len__(self) -> int:
+        """Return the record count."""
         return len(self.rows)
 
 
-def _load(path: Path) -> dict[str, _Layer]:
+def _read_ogr_layer(layer: Any, name: str) -> LayerData:
+    data = LayerData([])
+    if name in _SPATIAL:
+        if layer.GetSpatialRef() is None or layer.GetGeomType() != _types()[name]:
+            raise ValueError(f"{name}: expected projected single-part XY geometry of the declared type")
+        data.crs = layer.GetSpatialRef().ExportToWkt()
+    for feature in layer:
+        data.rows.append(feature.items())
+        if name not in _SPATIAL:
+            continue
+        where = f"{name} feature {feature.GetFID()}"
+        shape = feature.GetGeometryRef()
+        if shape is None or shape.IsEmpty() or shape.GetGeometryType() != _types()[name]:
+            raise ValueError(f"{where}: missing or invalid single-part XY geometry")
+        if name == "basins":
+            if shape.GetGeometryCount() != 1:
+                raise ValueError(f"{where}: holes are unsupported")
+            shape = shape.GetGeometryRef(0)
+        data.xy.append(shape.GetPoints())
+    return data
+
+
+def _load(path: Path) -> dict[str, LayerData]:
     from osgeo import ogr
 
-    layers: dict[str, _Layer] = {}
+    layers: dict[str, LayerData] = {}
     files = sorted(p for p in path.iterdir() if p.suffix.lower() == ".gpkg") if path.is_dir() else [path]
     for file in files:
         ds = ogr.Open(str(file), 0)
@@ -188,11 +196,37 @@ def _load(path: Path) -> dict[str, _Layer]:
             if name in FIELDS:
                 if name in layers:
                     raise ValueError(f"Duplicate layer {name} in {file}")
-                layers[name] = _Layer(layer, name)
-    missing = _SPATIAL.keys() - layers.keys()
-    if missing:
-        raise ValueError(f"Missing layers: {sorted(missing)}")
+                layers[name] = _read_ogr_layer(layer, name)
     return layers
+
+
+def _normalise_layer(layer: LayerData, name: str) -> LayerData:
+    spatial = name in _SPATIAL
+    if spatial and len(layer.xy) != len(layer.rows):
+        raise ValueError(f"{name}: each feature requires one geometry")
+    if not spatial and (layer.xy or layer.crs):
+        raise ValueError(f"{name}: expected a table without geometry or CRS")
+    data = LayerData([], [list(vertices) for vertices in layer.xy], layer.crs)
+    for i, values in enumerate(layer.rows):
+        where = f"{name} feature {i}"
+        row = {key: value for key, value in values.items() if value is not None and key in FIELDS[name]}
+        if name == "reaches":
+            for old, short in (("upstream_id", "up_id"), ("downstream_id", "down_id")):
+                if values.get(old) is not None and row.setdefault(short, values[old]) != values[old]:
+                    raise ValueError(f"{where}: conflicting {old} and {short}")
+        for key, value in row.items():
+            if FIELDS[name][key] == "int" and type(value) is not int:
+                raise ValueError(f"{where}: {key} must be an integer")
+            if FIELDS[name][key] == "real" and (type(value) not in (int, float) or not math.isfinite(value)):
+                raise ValueError(f"{where}: {key} must be finite numeric data")
+        data.rows.append(row)
+        if spatial:
+            vertices = data.xy[i]
+            if (name in ("centroids", "confluences") and len(vertices) != 1) or not vertices:
+                raise ValueError(f"{where}: missing or invalid single-part XY geometry")
+            if any(len(point) != 2 or not all(math.isfinite(value) for value in point) for point in vertices):
+                raise ValueError(f"{where}: geometry requires finite XY coordinates")
+    return data
 
 
 _CODES = {
@@ -209,7 +243,7 @@ _CODES = {
 
 
 def _operation(
-    row: _Row, sources: dict[str, str], structures: list[_Row], curves: list[_Row], directory: Path
+    row: _Row, sources: dict[str, str], structures: list[_Row], curves: list[_Row], directory: Path | None
 ) -> CatgOperation:
     kind = row.get("kind")
     if kind not in _CODES:
@@ -250,7 +284,7 @@ def _operation(
     return CatgOperation(code, node, label=row.get("label", ""), **kwargs)
 
 
-def _basin_ids(basins: _Layer, points: _Layer) -> None:
+def _basin_ids(basins: LayerData, points: LayerData) -> None:
     # Legacy polygons need no attributes. Preserve explicit joins, checking containment below.
     shapes = [geometry.ogr_polygon(vertices) for vertices in basins.xy]
     index = EnvelopeIndex(shape.GetEnvelope() for shape in shapes)
@@ -272,7 +306,26 @@ def _flag(row: _Row, field: str) -> bool:
 
 def read_model(path: Path, *, tolerance_m: float = 0.01) -> CatgModel:
     """Read saved edits, infer simple tree operations or bind explicit controls, and validate."""
-    layers = _load(path)
+    return read_layers(_load(path), directory=path if path.is_dir() else path.parent, tolerance_m=tolerance_m)
+
+
+def read_layers(
+    layers: dict[str, LayerData],
+    *,
+    directory: Path | None = None,
+    tolerance_m: float = 0.01,
+    legacy_natural_slopes: bool = False,
+) -> CatgModel:
+    """Build a CATG model from saved or in-memory spatial layers and tables.
+
+    Prescribed STM assets resolve relative to the explicitly supplied directory.
+    Set legacy_natural_slopes for older layer schemas that populated the unused
+    slope field of natural reaches. Caller records and geometries are preserved.
+    """
+    missing = _SPATIAL.keys() - layers.keys()
+    if missing:
+        raise ValueError(f"Missing layers: {sorted(missing)}")
+    layers = {name: _normalise_layer(layer, name) for name, layer in layers.items() if name in FIELDS}
     crs = {name: layers[name].crs for name in _SPATIAL}
     validate_projected_crs(crs, layers=tuple(_SPATIAL))
     node_rows: dict[str, _Row] = {}
@@ -338,6 +391,8 @@ def read_model(path: Path, *, tolerance_m: float = 0.01) -> CatgModel:
     endpoints = EndpointIndex(xy)
     reaches = []
     for key, row in sorted(reach_rows.items()):
+        if legacy_natural_slopes and row.get("t") == ReachType.NATURAL.value and "s" in row:
+            row["s"] = 0
         if infer:
             row["up_id"], row["down_id"] = directions[key]
         up = row["upstream_id"] = physical_id(row.get("up_id"), f"reaches {key}.up_id")
@@ -390,7 +445,7 @@ def read_model(path: Path, *, tolerance_m: float = 0.01) -> CatgModel:
         ops = []
         for row in sorted(controls, key=lambda r: r["seq"]):
             try:
-                ops.append(_operation(row, sources, structures, curves, path if path.is_dir() else path.parent))
+                ops.append(_operation(row, sources, structures, curves, directory))
                 if row["kind"] == "transfer" and (drawing := hydraulics.transfer_drawing(row)):
                     drawings.append(drawing)
             except ValueError as exc:

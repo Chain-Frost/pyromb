@@ -21,7 +21,7 @@ MiRORB is a similar more advance tool which uses the GIS package MapInfo. The un
 
 ## Build a RORB catchment in QGIS
 
-The [GeoPackage editing guide](documentation/gis-editing.md) covers one file, separate files or mixed layouts.
+The [GIS editing guide](documentation/gis-editing.md) covers QGIS feature sources, in-memory tables and combined, separate or grouped GeoPackages.
 Use the [Runoff Model Builder integration](documentation/qgis-interface.md) to create a template, load forms,
 validate saved edits and export CATG. A simple model uses four layers. Storage, transfers and ordered
 controls use optional related tables. The plugin is maintained in its own repository.
