@@ -119,7 +119,19 @@ skip; a full QGIS validation run must execute them without skips.
 
     $ pip install pyromb
 
-### Installing for the QGIS Runoff Model Builder plugin:
+### Installing the coordinated QGIS fork
+
+[Runoff Model Builder 1.3.0](documentation/qgis-interface.md) includes the
+PyRomb source needed for review, issue markers and approved CATG export.
+Install the plugin ZIP directly. A separate PyRomb installation is optional.
+Python agents can use [the review API](documentation/qgis-interface.md)
+without QGIS to compare typed drafts.
+
+### Manual installation for the original QGIS plugin
+
+The following instructions apply to the original public plugin that requires
+a separate PyRomb installation.
+
 For **MacOS or Linux**, QGIS does not have its own python environment so PR can be installed through pip directly from the terminal by using the command above.  
 
 For **Windows**, QGIS has its own python environment. To install PR to work with QGIS, it needs to be installed via the OSGeo4W shell. 
@@ -136,13 +148,13 @@ If that fails, try:
 ###
     $ python -m pip install pyromb
 
-### Installing the QGIS Runoff Model Builder Plugin
+### Installing the original public QGIS plugin
 1. Install Pyromb in the Python environment used by QGIS first
 2. Open QGIS Plugin Manager, search for [**Runoff Model Builder**](https://plugins.qgis.org/plugins/runoff_model/) and install
 3. Runoff Model Build is a processing plugin and is located in the processing toolbox under **Runoff Model**
 
 
-## Setting Up A Catchment
+## Setting up the original four-shapefile example
 PyRomb uses four shapefiles to provide the necessary information to build the RORB, URBS or WBNM vector, these are detailed below. The attributes that must be present in the shapefile so that PR has can build the control files. The easiest way to ensure the necessary attributes are present is to use the example shapefiles in the [data](tests/data) folder.
 
 The id fields must be globally unique between the reaches, confluences and
