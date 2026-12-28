@@ -1,11 +1,12 @@
 """Exercise the same saved GeoPackages that the QGIS provider consumes."""
 
 import runpy
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
 
-from pyromb.core.gis.geopackage import FIELDS, create_template, read_model
+from pyromb.core.gis.geopackage import FIELDS, LayerData, create_template, read_layers, read_model
 
 ogr = pytest.importorskip("osgeo.ogr")
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,6 +34,61 @@ def test_legacy_fixture_and_fixed_natural_slopes(tmp_path):
     sql(path, "UPDATE reaches SET s=0.1 WHERE id='r1'")
     with pytest.raises(ValueError, match="no slope operand"):
         read_model(path)
+
+
+def _provider_layers(source, extension):
+    names = ("basins", "centroids", "confluences", "reaches")
+    data = {}
+    for name in names:
+        ds = ogr.Open(str(source / f"{name}.{extension}" if extension == "shp" else source))
+        layer = ds.GetLayer(0) if extension == "shp" else ds.GetLayerByName(name)
+        data[name] = LayerData([], crs=layer.GetSpatialRef().ExportToWkt())
+        for feature in layer:
+            data[name].rows.append(feature.items())
+            shape = feature.GetGeometryRef()
+            if name == "basins":
+                shape = shape.GetGeometryRef(0)
+            data[name].xy.append(shape.GetPoints())
+    return data
+
+
+def test_layers_match_saved_model_and_preserve_inputs(tmp_path):
+    path = tmp_path / "authoring.gpkg"
+    tutorial["write_layers"](path)
+    layers = _provider_layers(path, "gpkg")
+    layers["controls"] = LayerData([])
+    row = layers["reaches"].rows[0]
+    row["upstream_id"] = row["up_id"]
+    row["up_id"] = None
+    row["downstream_id"] = row.pop("down_id")
+    original = deepcopy(layers)
+    assert read_layers(layers).render() == read_model(path).render()
+    assert layers == original
+
+    row["up_id"] = "conflict"
+    with pytest.raises(ValueError, match="conflicting upstream_id and up_id"):
+        read_layers(layers)
+
+
+def test_layers_support_explicit_legacy_natural_slope_adaptation(tmp_path):
+    layers = _provider_layers(ROOT / "tests/data", "shp")
+    original = deepcopy(layers)
+    with pytest.raises(ValueError, match="no slope operand"):
+        read_layers(layers)
+    path = tmp_path / "legacy.gpkg"
+    legacy["export"](path)
+    assert read_layers(layers, legacy_natural_slopes=True).render() == read_model(path).render()
+    assert layers == original
+
+
+def test_split_template_rejects_existing_combined_package(tmp_path):
+    path = tmp_path / "existing.gpkg"
+    create_template(path, 28350)
+    original = path.read_bytes()
+    with pytest.raises(FileExistsError, match="existing.gpkg"):
+        create_template(tmp_path, 28350)
+    assert list(tmp_path.iterdir()) == [path]
+    assert path.read_bytes() == original
 
 
 def test_template_types_and_no_clobber(tmp_path):
@@ -77,6 +133,11 @@ def test_mixed_grouping_and_explicit_order(tmp_path):
       (3,'start','B','R2'),(2,'store','C',NULL),(1,'start','A','R1')""",
     )
     assert read_model(folder).render() == expected
+    layers = _provider_layers(path, "gpkg")
+    control_source = ogr.Open(str(controls))
+    layers["controls"] = LayerData([feature.items() for feature in control_source.GetLayer(0)])
+    assert read_layers(layers).render() == expected
+    control_source = None
     sql(controls, "UPDATE controls SET seq=2 WHERE seq=1")
     with pytest.raises(ValueError, match="controls.seq"):
         read_model(folder)

@@ -1,14 +1,15 @@
 # Editing a RORB catchment in QGIS
 
-Install the [GeoPackage build of Runoff Model Builder](qgis-interface.md). Start with **Create model GeoPackage** and a projected EPSG CRS in metres. **Load model layers and forms** configures the project. Turn on vertex snapping, edit the layers, save edits, run **Validate model GeoPackage**, then **Build RORB** with the same package or folder and a new `.catg` filename. Leave the four individual layer inputs blank in this mode. Save the QGIS project to retain the forms. No Python draft is needed.
+Use [Runoff Model Builder](qgis-interface.md) with four matching QGIS vector layers, or create a GeoPackage template. Configure forms if desired, enable vertex snapping, edit, validate and run **Build RORB** to a new `.catg` file. Save the project to retain forms. All spatial inputs must use equivalent projected coordinate systems in metres.
 
 ## Choose a layout
 
+- **Individual layers** can use different providers. Map each role explicitly, including any associated controls, structures and curves. Selections and filters must describe a complete model.
 - **One file** is simplest to share. Select the combined GeoPackage as the input.
 - **One file per layer** lets teams replace individual layers. Use **Create split model GeoPackage folder**. Select the folder as input.
 - **Mixed** works too. For example, keep four spatial layers in one file and three nonspatial tables in another. Choose their common folder. Only its immediate GeoPackages are scanned. Keep backups elsewhere. Duplicate model layer names are rejected.
 
-Use the exact lower-case layer names below. All new attribute names fit ten characters. Only GeoPackage is supported by this tool. The separate Runoff Model Builder workflow remains available. Leave unused attributes NULL. Use text IDs without surrounding spaces. Do not use feature numbers as references.
+Automatic package discovery uses the exact lower-case layer names below. For explicitly mapped roles, layer names may differ. All new attribute names fit ten characters. Leave unused attributes NULL. Use text IDs without surrounding spaces. Do not use feature numbers as references.
 
 ## Four-layer model
 

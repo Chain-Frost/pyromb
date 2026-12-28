@@ -27,7 +27,7 @@ from .ge_format import CatgProfile, Point, background_record
 from .output_selection import graphical_print_flag, validate_station_name
 from .rorb import (
     ImperviousTableMode, OrderedCode, OrderedControl, OrderedNode, OrderedReach,
-    native_slope_percent, render_ordered_catg, validate_translation_increments,
+    _ConnectedLayout, native_slope_percent, render_ordered_catg, validate_translation_increments,
 )
 from .storage import CatgStorage
 from .transfer_graphics import CatgTransferDrawing, GraphicalTransferFields, transfer_graphic_fields
@@ -1357,7 +1357,7 @@ def _interstation_areas(
 
 
 def _drawing(
-    model: CatgModel, graph: _PhysicalGraph, plan: _OrderedPlan,
+    model: CatgModel, graph: _PhysicalGraph, plan: _OrderedPlan, *, connected: bool = False,
 ) -> tuple[tuple[tuple[str, int], ...], tuple[OrderedNode, ...], tuple[OrderedReach, ...]]:
     """Number the native drawing after all controls and station partitions are known."""
     if model.profile is CatgProfile.GE_002:
@@ -1387,7 +1387,9 @@ def _drawing(
         (op.node_id for op in model.operations if op.code in (1, 2, 5, 6, 16))
         if plan.storages else (reach.upstream for reach, _ in plan.links)
     )
-    node_ids = (*source_by_node, *(node for node in upstream_nodes if node not in source_by_node), outlet)
+    # Original Traveller drawings interleave non-source junctions in routing order.
+    node_ids = ((*upstream_nodes, outlet) if connected else
+                (*source_by_node, *(node for node in upstream_nodes if node not in source_by_node), outlet))
     numbers = {identifier: i for i, identifier in enumerate(node_ids, 1)}
     node_ordinals = tuple(numbers.items())
     node_records = tuple(
@@ -1421,7 +1423,7 @@ def _drawing(
     return node_ordinals, node_records, reach_records
 
 
-def _encode(model: CatgModel, preview: CatgPreview) -> str:
+def _encode(model: CatgModel, preview: CatgPreview, layout: _ConnectedLayout | None = None) -> str:
     """Run the ordered writer even for previews to catch native encoding failures."""
     modern = model.profile is not CatgProfile.GE_002
     try:
@@ -1437,18 +1439,24 @@ def _encode(model: CatgModel, preview: CatgPreview) -> str:
                 impervious_table=preview.impervious_table, profile=model.profile,
                 background_reference=model.background_reference,
                 unprinted_outlet=model.unprinted_outlet,
-                _transfer_rows=_transfer_rows(preview, model.transfer_drawings),
+                _transfer_rows=_transfer_rows(preview, model.transfer_drawings), _connected=layout,
             )
     except (ValueError, DecimalException, OverflowError) as exc:
         raise CatgValidationError(CatgDiagnostic("unsupported", "native encoding", str(exc))) from exc
 
 
-def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
+def _prepare(model: CatgModel, *, connected_slopes: dict[str, float] | None = None) -> tuple[CatgPreview, str]:
     graph = _graph(model)
     mode, table = _reach_settings(model, graph)
     plan = _resolve_controls(model, graph, mode)
     partitions = _interstation_areas(model, graph, plan)
-    node_ordinals, node_records, reach_records = _drawing(model, graph, plan)
+    node_ordinals, node_records, reach_records = _drawing(model, graph, plan, connected=connected_slopes is not None)
+    layout = None
+    if connected_slopes is not None:
+        layout = _ConnectedLayout(
+            dict(node_ordinals)[model.nodes[-1].identifier],
+            tuple(connected_slopes.get(link.identifier, 0.0) for link, _ in plan.links),
+        )
     preview = CatgPreview(
         model.profile, plan.controls, plan.sources,
         tuple((area.identifier, i) for i, area in enumerate(plan.sources, 1)),
@@ -1461,7 +1469,7 @@ def _prepare(model: CatgModel) -> tuple[CatgPreview, str]:
         graphical_reach_ordinals=tuple((reach.identifier, i) for i, (reach, _) in enumerate(plan.links, 1))
         if model.profile is not CatgProfile.GE_002 else (),
     )
-    return preview, _encode(model, preview)
+    return preview, _encode(model, preview, layout)
 
 
 def _transfer_rows(

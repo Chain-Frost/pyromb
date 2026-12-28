@@ -10,9 +10,7 @@ from decimal import Decimal, DecimalException
 from typing import Literal
 
 from .. import resources
-from ..core.attributes.basin import Basin
-from ..core.attributes.confluence import Confluence
-from ..core.attributes.reach import Reach, ReachType
+from ..core.attributes.reach import ReachType
 from ..core.traveller import Traveller
 from ..core.model import Model
 from ._catg_rules import (
@@ -188,38 +186,6 @@ def _reach_operands(
     return (length,)
 
 
-def _legacy_reach(traveller: Traveller, pos: int) -> Reach | None:
-    """Only the actual outlet of the connected catchment can terminate traversal."""
-    node = traveller.getNode(pos)
-    downstream = traveller.down(pos)
-    outlet = isinstance(node, Confluence) and node.isOut and pos == traveller._catchment._out
-    if outlet:
-        if downstream != traveller._endSentinel:
-            raise ValueError(f"Outlet {node.name!r} unexpectedly has a downstream link")
-        return None
-    if downstream == traveller._endSentinel:
-        raise ValueError(f"Non-outlet node {node.name!r} has no downstream reach")
-    return traveller.getReach(pos)
-
-
-def _legacy_reach_operands(reach: Reach) -> tuple[str, ...]:
-    """Use physical GIS metres and explicit m/m slopes, not drawing coordinates."""
-    if not isinstance(reach.type, ReachType):
-        raise ValueError(f"Reach {reach.name!r} has an unknown ordinary reach type")
-    length = reach.length() / 1000
-    if not math.isfinite(length) or length <= 0 or Decimal(f"{length:.3f}") <= 0:
-        raise ValueError(f"Reach {reach.name!r} requires a positive representable length in km")
-    if not math.isfinite(reach.slope) or reach.slope < 0:
-        raise ValueError(f"Reach {reach.name!r} requires a finite nonnegative slope in m/m")
-    operands = (f"{length:.3f}",)
-    if reach.type in (ReachType.UNLINED, ReachType.LINED):
-        slope = native_slope_percent(Decimal(str(reach.slope)))
-        if slope.adjusted() > 10:
-            raise ValueError(f"Reach {reach.name!r} slope exceeds graphical field width")
-        operands += (_ordered_number(slope, "Native reach slope percent", places=3),)
-    return operands
-
-
 def _ordered_number(value: Decimal, what: str, *, places: int | None = None) -> str:
     if not valid_quantity(value):
         raise ValueError(f"{what} must be a finite nonnegative Decimal")
@@ -245,51 +211,23 @@ def _ordered_print_location(value: str, *, dummy: bool = False) -> str:
     return label
 
 
-class VectorBlock():
+def _table_value(value: Decimal, what: str, *, connected: bool, spec: str | None) -> str:
+    """The original Python API formats float tables independently of drawing precision."""
+    if connected:
+        return format(float(value), ".5f")
+    if spec is not None:
+        return checked_field(value, spec, what).strip()
+    return _ordered_number(value, what)
+
+
+class VectorBlock:
     """Builds the vector block for the RORB control file.
     """
 
     def __init__(self) -> None:
-        self._storedHydro: list[int] = []
-        self._runningHydro: bool = False
-        self._stateVector = []
-        self._controlVector = []
-
         resources_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'resources')
         with open(os.path.join(resources_dir, 'formatting.json'), 'r') as f:
             self._formattingOptions = json.load(f)
-
-    def step(self, traveller: Traveller) -> None:
-        """ 
-        Calculate action to take at the current step and store it in the VectorBlock's state.
-        
-        Step is to be used at every update of the Traveller. The RORB control vector 
-        is then built from the VectorBlock's state after the catchment has been traversed.
-
-        Parameters
-        ----------
-        traveller : Traveller
-            The traveller for the catchment being built. 
-        """
-        self._state(traveller)
-        self._control(self._stateVector[-1], traveller)
-
-    def build(self, traveller: Traveller) -> str:
-        """ 
-        Builds the vector block string.
-        
-        Parameters
-        ----------
-        traveller: Traveller
-            The traveller that traversed the catchment.
-            
-        Returns:
-        -------
-        str
-            The vector block string to be used in the .catg file 
-        """
-        # Code 0 specifies reach types in the control block.
-        return "\n".join(("0", *self._controlVector, self._source_tables(traveller), ""))
 
     def build_ordered(
         self,
@@ -303,6 +241,7 @@ class VectorBlock():
         _annotated_routes: tuple[_AnnotatedRoute, ...] = (),
         _unprinted_outlet: bool = False,
         graphical_translation: bool = False,
+        connected: bool = False,
     ) -> str:
         """Render ordered records without reconstructing their order from drawing XY."""
         if len(areas_km2) != len(impervious_fractions):
@@ -474,7 +413,8 @@ class VectorBlock():
                     if record.physical_print:
                         raise ValueError("Code 7.1 has no CATG location record; the station name belongs to STM")
                 else:
-                    lines.append(_ordered_print_location(record.physical_print, dummy=code == "7.2"))
+                    location = _ordered_print_location(record.physical_print, dummy=code == "7.2")
+                    lines.append("" if connected else location)
                 prints += 1
         if stack_depth:
             raise ValueError("Ordered controls leave unjoined stored hydrographs")
@@ -497,10 +437,10 @@ class VectorBlock():
                 raise ValueError("Area-free ordered controls cannot carry a per-source impervious table")
             return "\n".join((*lines, "0")) + "\n"
         lines.extend(("0", resources.rorb.AREA_TABLE_HEADER.rstrip("\n")))
-        area_tokens = [*(
-            checked_field(a, ">33.5f", "Source area").strip() if annotated else _ordered_number(a, "Source area")
+        area_tokens = [
+            _table_value(a, "Source area", connected=connected, spec=">33.5f" if annotated else None)
             for a in areas_km2
-        ), "-99"]
+        ] + ["-99"]
         lines.append(self._makeTable(area_tokens, "area_table"))
         lines.append(resources.rorb.FI_TABLE_HEADER.rstrip("\n"))
         for fraction in impervious_fractions:
@@ -518,106 +458,15 @@ class VectorBlock():
             if not (explicit_fi or station_fi):
                 raise ValueError("Per-source impervious tables require the characterised explicit reach profile")
             fraction_tokens = [
-                checked_field(f, ">13.5f", "Impervious fraction").strip() if station_fi else str(f)
+                _table_value(f, "Impervious fraction", connected=connected, spec=">13.5f" if station_fi else None)
                 for f in impervious_fractions
-            ] + ["-99"]
-            lines.extend(("1", self._makeTable(fraction_tokens, "fi_table")))
+            ] + [" -99" if connected else "-99"]
+            lines.extend((" 1 ," if connected else "1", self._makeTable(fraction_tokens, "fi_table")))
         else:
             if any(f != 0 for f in impervious_fractions):
                 raise ValueError("Zero impervious table flag cannot discard nonzero per-source fractions")
             lines.append("0, -99")
         return "\n".join(lines) + "\n"
-
-    def _state(self, traveller: Traveller) -> None:
-        """Store the current state of the traveller within the catchment at each time step.
-
-        This is necessary to know so that the correct control code can be returned.
-
-        Control codes:
-        - 1: If there is no running hydrograph and the node is a sub-area, set the running hydrograph.
-        - 2: If there is a running hydrograph and the node is a sub-area and has no other visitable upstream reaches.
-        - 3: If there is a running hydrograph and the node has other visitable upstream reaches, push node index onto stored hydrograph stack, set the running hydrograph to zero, and move to the most upstream point on that reach.
-        - 4: If the node has a stored hydrograph and there is a running hydrograph, pop the stored hydrograph from the stack.
-        - 5: If there is a running hydrograph and the node is not a sub-area and does not have upstream and there is nothing stored.
-
-        Parameters
-        ----------
-        traveller : Traveller
-            The traveller traversing this catchment.
-        """
-        i = traveller._pos
-        up = traveller.top(i)
-
-        if i == traveller._endSentinel:
-            ret = (0, i)
-        elif (self._runningHydro == False) and (isinstance(traveller._catchment._vertices[i], Basin)):
-            self._runningHydro = True
-            traveller.next()
-            ret = (1, i)
-        elif (self._storedHydro) and (self._storedHydro[-1] == i) and (self._runningHydro):
-            self._storedHydro.pop()
-            ret = (4, i)
-        elif (self._runningHydro) and (isinstance(traveller._catchment._vertices[i], Basin)) and (up == i):
-            traveller.next()
-            ret = (2, i)
-        elif (self._runningHydro) and (up != i):
-            self._storedHydro.append(i)
-            self._runningHydro = False
-            traveller.next()
-            ret = (3, i)
-        elif (self._runningHydro) and (isinstance(traveller._catchment._vertices[i], Confluence)) and (up == i):
-            traveller.next()
-            ret = (5, i)
-        else:
-            raise ValueError(f"No valid RORB control at node index {i}")
-
-        self._stateVector.append(ret)
-
-    def _control(self, code: tuple, traveller: Traveller) -> None:
-        """Format a control vector string according to the RORB manual Table 5-1 p.52 (version 6).
-
-        Parameters
-        ----------
-        code : tuple
-            A coded tuple with:
-
-            [0] - The command code.
-            [1] - The position of the traveller when the command code was created.
-
-        traveller : Traveller
-            The traveller traversing this catchment.
-        """
-        if code[0] in (1, 2, 5):
-            reach = _legacy_reach(traveller, code[1])
-            if reach is None:
-                ret = "7\n\n0"
-            else:
-                operands = _legacy_reach_operands(reach)
-                ret = ",".join((str(code[0]), str(reach.type.value), *operands, "-99"))
-        elif code[0] in (3, 4):
-            ret = str(code[0])
-        else:
-            raise ValueError(f"Unexpected legacy control {code[0]!r}; terminate only at the actual outlet")
-
-        self._controlVector.append(ret)
-
-    def _source_tables(self, traveller: Traveller) -> str:
-        """Emit the legacy area and FI rows from one ordered walk over source controls."""
-        areas: list[str] = []
-        fractions: list[str] = []
-        for code, index in self._stateVector:
-            if code not in (1, 2):
-                continue
-            basin = traveller.getNode(index)
-            if not isinstance(basin, Basin):
-                raise ValueError(f"Source control {code} requires a basin at node index {index}")
-            areas.append(format(basin.area, self._formattingOptions["area_table"]["percision"]))
-            fractions.append(format(basin.fi, self._formattingOptions["fi_table"]["percision"]))
-        # The FI terminator has a leading space in the legacy writer.
-        return (
-            f"{resources.rorb.AREA_TABLE_HEADER}{self._makeTable([*areas, '-99'], 'area_table')}\n"
-            f"{resources.rorb.FI_TABLE_HEADER} 1 ,\n{self._makeTable([*fractions, ' -99'], 'fi_table')}"
-        )
 
     def _makeTable(self, value: list, table: str) -> str:
         """Format a table string according to the RORB manual.
@@ -644,13 +493,6 @@ class VectorBlock():
 
         return formatted_values
 
-    @property
-    def state(self):
-        return (self._stateVector)
-
-    @state.setter
-    def state(self):
-        raise AttributeError('State vector is generated not set')
 
 @dataclass(frozen=True)
 class _StorageDrawing:
@@ -662,37 +504,17 @@ class _StorageDrawing:
     outlet: int
 
 
-class GraphicsBlock():
+class GraphicsBlock:
     """Builds the graphics block for the RORB control file.
     """
 
     def __init__(self) -> None:
-        self._idMap = {}
         self._nodeVector = []
         self._reachVector = []
-        self._nodeID = self._idGenerator()
-        self._reachID = self._idGenerator()
 
         resources_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), 'resources')
         with open(os.path.join(resources_dir, 'formatting.json'), 'r') as f:
             self._formattingOptions = json.load(f)
-
-    def step(self, code: tuple, traveller: Traveller) -> None:
-        """Determine graphical information at each catchment position while travelling.
-
-        Parameters
-        ----------
-        code : Tuple[int, int]
-            A coded tuple with:
-
-            [0] - The command code.
-            [1] - The position of the traveller when the command code was created.
-
-        traveller : Traveller
-            The traveller traversing this catchment.
-        """
-        self._nodeDisplay(code, traveller)
-        self._reachDisplay(code, traveller)
 
     def build(
         self,
@@ -723,8 +545,6 @@ class GraphicsBlock():
         drawing = copy(self)
         drawing._nodeVector = [dict(row) for row in self._nodeVector]
         drawing._reachVector = [dict(row) for row in self._reachVector]
-        drawing._replaceIDTags(drawing._nodeVector)
-        drawing._replaceIDTags(drawing._reachVector)
         drawing._validate_references()
         rows = drawing._normalizeCoordinates(preserve_aspect=preserve_aspect, transfer_rows=transfer_rows)
         transfer_section = graphical_transfer_section(
@@ -756,18 +576,6 @@ class GraphicsBlock():
                 x=(start["x"] + end["x"]) / 2, y=(start["y"] + end["y"]) / 2, code=edge.code,
             ))
         return "\n".join((*lines, "C", "C #INFLOW/OUTFLOW", "C      0", "C", "C END RORB_GE", "C", ""))
-
-    def _replaceIDTags(self, vector: list) -> None:
-        """Resolve only typed legacy identity tags, never unrelated display values."""
-        for row in vector:
-            for key in ("id", "us", "ds"):
-                if key not in row:
-                    continue
-                value = row[key]
-                if isinstance(value, tuple):
-                    if value not in self._idMap:
-                        raise ValueError(f"Unknown graphical identity {value!r}")
-                    row[key] = self._idMap[value]
 
     def _normalizeCoordinates(
         self, scale: float = 90.0, shift: float = 2.5, *, preserve_aspect: bool = False,
@@ -836,129 +644,34 @@ class GraphicsBlock():
             ))
         return "".join(parts)
 
-    def _nodeDisplay(self, code: tuple, traveller: Traveller) -> None:
-        """Add display information for a node to the node vector.
 
-        The node vector holds the ordered information (in order of travel) for each node in the catchment.
+@dataclass(frozen=True)
+class _ConnectedLayout:
+    """Presentation only for the original connected-catchment API.
 
-        Parameters
-        ----------
-        code : Tuple[int, int]
-            A coded tuple with:
+    The old GE drawing stored the final input vertex ordinal in the unused
+    outlet downstream column. It never represents a physical outgoing link.
+    """
+    outlet_reference: int
+    inactive_slopes: tuple[float, ...]
 
-            [0] - The command code.
-            [1] - The position of the node to be displayed.
-
-        traveller : Traveller
-            The traveller traversing this catchment.
-        """
-        pos = code[1]
-        if code[0] in (1, 2, 5):
-            node = traveller.getNode(pos)
-            x, y = node.coordinates()
-            prnt = 70 if isinstance(node, Confluence) and node.isOut else 0
-
-            ds_node = traveller.getNode(traveller.down(pos))
-            ds_name = ("node", ds_node.name)
-
-            # Order according to the column order in the control vector.
-            data = {
-                'id': ("node", node.name),
-                'x': x,
-                'y': y,
-                'icon': 1,
-                'basin': int(isinstance(node, Basin)),
-                'end': int(node.isOut) if isinstance(node, Confluence) else 0,
-                'ds': ds_name,
-                'name': graphical_name(str(node.name), "Graphical node name", 3),
-                'area': node.area if isinstance(node, Basin) else 0,
-                'fi': node.fi if isinstance(node, Basin) else 0,
-                'print': prnt,
-                'excess': 0,
-                'comment': 0
-            }
-
-            if data["id"] in self._idMap:
-                raise ValueError(f"Duplicate graphical node identity {node.name!r}")
-            self._idMap[data['id']] = next(self._nodeID)
-            self._nodeVector.append(data)
-
-    def _reachDisplay(self, code: tuple, traveller: Traveller) -> None:
-        """Add display information for a reach to the reach vector.
-
-        The reach vector holds the ordered information (in order of travel) for each reach in the catchment.
-
-        Parameters
-        ----------
-        code : Tuple[int, int]
-            A coded tuple with:
-
-            [0] - The command code.
-            [1] - The position of the reach to be displayed.
-
-        traveller : Traveller
-            The traveller traversing this catchment.
-        """
-        pos = code[1]
-        if code[0] in (1, 2, 5):
-            reach = _legacy_reach(traveller, pos)
-            if reach is None:
-                return
-            operands = _legacy_reach_operands(reach)
-            ep = reach.getEnd().coordinates()
-            sp = reach.getStart().coordinates()
-            x = (ep[0] - sp[0]) / 2 + sp[0]
-            y = (ep[1] - sp[1]) / 2 + sp[1]
-
-            # Order according to the column order in the control vector.
-            data = {
-                'id': ("reach", reach.name),
-                'name': graphical_name(str(reach.name), "Graphical reach name", 9),
-                'us': ("node", traveller.getNode(pos).name),
-                'ds': ("node", traveller.getNode(traveller.down(pos)).name),
-                'translation': 0,
-                'type': reach.type.value,
-                'print': 0,
-                'length': reach.length() / 1000,
-                'slope': Decimal(operands[1]) if len(operands) == 2 else reach.slope,
-                'npoints': 1,
-                'comment': 0,
-                'x': x,
-                'y': y,
-            }
-
-            if data["id"] in self._idMap:
-                raise ValueError(f"Duplicate graphical reach identity {reach.name!r}")
-            self._idMap[data['id']] = next(self._reachID)
-            self._reachVector.append(data)
-
-
-    @staticmethod
-    def _idGenerator():
-        """Generate a unique ID for each node and reach in the catchment.
-        """
-        i = 0
-        while True:
-            i += 1
-            yield i
 
 class RORB(Model):
-    """Create a RORB GE control vector for input to the RORB runoff routing model.
-    """
-
-    def __init__(self):
-        pass
+    """Adapt a connected catchment to the common ordered CATG writer."""
 
     def getVector(self, traveller: Traveller) -> str:
-        traveller.next()
-        vectorBlock = VectorBlock()
-        graphicBlock = GraphicsBlock()
+        """Render once, consuming the traveller only after successful validation."""
+        from ..core.gis.connected import connected_model
+        from .catg import _prepare
 
-        while(traveller._pos != traveller._endSentinel):
-            vectorBlock.step(traveller)
-            graphicBlock.step(vectorBlock.state[-1], traveller)
+        if traveller.position() != traveller.getStart() or traveller._colour.any():
+            raise ValueError("RORB requires a fresh Traveller")
+        model, slopes = connected_model(traveller)
+        _, text = _prepare(model, connected_slopes=slopes)
+        traveller._colour.fill(1)
+        traveller._pos = traveller._endSentinel
+        return text
 
-        return graphicBlock.build() + vectorBlock.build(traveller)
 
 def _effective_print_flag(node: OrderedNode) -> int:
     return (70 if node.outlet else 0) if node.print_flag is None else node.print_flag
@@ -1098,6 +811,7 @@ def render_ordered_catg(
     background_reference: str | None = None,
     unprinted_outlet: bool = False,
     _transfer_rows: tuple[GraphicalTransferFields, ...] = (),
+    _connected: _ConnectedLayout | None = None,
 ) -> str:
     """Public ordered RORB_GE writer, independent of GIS traversal.
 
@@ -1171,6 +885,7 @@ def render_ordered_catg(
             controls, areas_km2, impervious_fractions, explicit_reach_types=explicit_reach_types,
             reach_header=reach_header, impervious_table=impervious_table, _annotated_routes=annotations,
             _unprinted_outlet=unprinted_outlet, graphical_translation=graphical_translation,
+            connected=_connected is not None,
         )
 
     # Preserve established legacy diagnostic ordering; annotated records need the
@@ -1288,8 +1003,9 @@ def render_ordered_catg(
             or (node.downstream != 0 and node.downstream not in ids)
         ):
             raise ValueError(f"Graphical node {node.identifier} has invalid XY or downstream reference")
-        _ordered_number(node.area_km2, "Graphical node area", places=6)
-        _ordered_number(node.impervious_fraction, "Graphical node impervious fraction", places=6)
+        places = 6 if _connected is None else None
+        _ordered_number(node.area_km2, "Graphical node area", places=places)
+        _ordered_number(node.impervious_fraction, "Graphical node impervious fraction", places=places)
         if node.impervious_fraction > 1:
             raise ValueError("Graphical node impervious fraction exceeds 1")
         node_names.append(graphical_name(node.name, "Graphical node name", 3))
@@ -1346,7 +1062,16 @@ def render_ordered_catg(
         "npoints": 1 + len(r.additional_midpoints), "comment": 0,
         "x": r.x, "y": r.y, "additional_midpoints": r.additional_midpoints,
     } for r, name in zip(reaches, reach_names, strict=True)]
-    return graphics.build(title=title, profile=profile, preserve_aspect=True,
+    if _connected is not None:
+        # Apply only cosmetic legacy fields after validating the actual graph.
+        graphics._nodeVector[-1]["ds"] = _connected.outlet_reference
+        for node_row in graphics._nodeVector:
+            node_row["area"] = float(node_row["area"])
+            node_row["fi"] = float(node_row["fi"])
+        for row, slope in zip(graphics._reachVector, _connected.inactive_slopes, strict=True):
+            if row["type"] in (ReachType.NATURAL.value, ReachType.DROWNED.value):
+                row["slope"] = slope
+    return graphics.build(title=title, profile=profile, preserve_aspect=_connected is None,
                           background_reference=background_reference, _storage_edges=storage_edges,
                           transfer_rows=_transfer_rows) + vector
 

@@ -1,17 +1,13 @@
 # Runoff Model Builder (pyromb)
 Author: Tom Norman
 
-The Pyromb (PR) library builds both RORB[1], WBNM[2] and URBS model input files from ESRI shapefiles typically generated through a GIS package. This library's primary reason for existing is for use within the QGIS plugins [**Runoff Model Builder**](https://plugins.qgis.org/plugins/runoff_model/).
+PyRomb builds RORB, URBS and WBNM input files. Use the Python API directly or use
+[Runoff Model Builder](documentation/qgis-interface.md) in QGIS for RORB and URBS.
 
-Using the plugin is in QGIS is straightforward, it takes four shapefiles that represent the catchment and outputs a control file to be used with either RORB, WBNM or URBS. The plugin is a processing plugin and will appear under "Runoff Model" within the Processing Toolbox. Complete use documentation is provided in the Pyromb library repositiory. 
-
- - To build a RORB control vector, select the **Build RORB** process.  
- - To build a WBNM runfile, select the **Build WBNM** process (Currently Unavailable).
- - To build a URBS control vector, select the **Build URBS** process.  
-
-The library as it stands, is a minimal viable implementation of RORB, URBS and WBNM control files. It does however solve the primary issue with text file input models, that is, the need to manually transcribe information from GIS to the text file or graphical editor. Pyromb is now compatible with the RORB GE, therefore the generated control vector files can be easily modified for more complex catchments. 
-
-MiRORB is a similar more advance tool which uses the GIS package MapInfo. The unavailability of MiRORB for QGIS inspired this project. This library is not however GIS package dependent. Pyromb is a stand alone python package able to be used directly by a python application if necessary. The QGIS plugins developed in conjunction with this project only feeds the shapefiles to this library for processing. As such this library can be used for any GIS software package. 
+RORB catchments supplied by `Traveller(catchment).getVector(RORB())`, individual GIS
+layers and saved GeoPackages share one [typed model and ordered writer](documentation/catg_authoring.md#connected-catchments).
+The connected-catchment adapter retains the original reach ordering and file presentation.
+New GIS models can supply engineering overrides and related control tables.
 
 1. https://www.harc.com.au/software/rorb/
 2. https://wbnm.com.au/
@@ -21,7 +17,7 @@ MiRORB is a similar more advance tool which uses the GIS package MapInfo. The un
 
 ## Build a RORB catchment in QGIS
 
-The [GeoPackage editing guide](documentation/gis-editing.md) covers one file, separate files or mixed layouts.
+The [GIS editing guide](documentation/gis-editing.md) covers QGIS feature sources, in-memory tables and combined, separate or grouped GeoPackages.
 Use the [Runoff Model Builder integration](documentation/qgis-interface.md) to create a template, load forms,
 validate saved edits and export CATG. A simple model uses four layers. Storage, transfers and ordered
 controls use optional related tables. The plugin is maintained in its own repository.
