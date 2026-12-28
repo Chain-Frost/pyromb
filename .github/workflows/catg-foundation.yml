@@ -127,6 +127,12 @@ jobs:
           path: graphical-evidence
           sparse-checkout: documentation/evidence/romb1-f-graphical-transfers
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Chain-Frost/runoff-model
+          ref: fbc365ac97278fb3887091e2c92f84a410db47f4
+          path: plugin
+          persist-credentials: false
       - name: Build from sdist with the system GIS bindings
         run: |
           git rev-parse HEAD
@@ -159,16 +165,15 @@ jobs:
           installed=$(python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')
           PYTHONPATH="$root/src:$PYTHONPATH" python "$root/scripts/check_gis_integration.py" "$root/src"
           python "$root/scripts/check_gis_integration.py" "$installed"
-          python "$root/scripts/check_qgis_gpkg.py"
+          PYROMB_ROOT="$root" python "$root/plugin/tests/check_processing.py"
           cd "$root"
           mkdir -p qgis-kit
-          python scripts/build_qgis_plugin.py qgis-kit/pyromb_gpkg.zip
           python examples/gis_catchment.py qgis-kit/tutorial
           python examples/gis_legacy.py qgis-kit/six-basins.gpkg
           python examples/gis_hydraulics.py qgis-kit/hydraulics
           cp dist/*.whl documentation/{qgis-interface,gis-hydraulics,gis-editing}.md qgis-kit/
       - uses: actions/upload-artifact@v4
         with:
-          name: pyromb-qgis
+          name: pyromb-gis-examples
           path: qgis-kit/
           if-no-files-found: error

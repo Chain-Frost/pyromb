@@ -2,7 +2,7 @@
 
 ## ROMB6 integration
 
-The fork review series runs through #56, #49, #50, #51, #52, #53 and #55. The [GeoPackage interface](gis-editing.md) follows #55. Keep the WBNM change (#54), native validation (#37) and fork-only CI separate. The new adapter delegates geometry and CATG checks to the existing builder. Verify combined and split exports and review the QGIS companion separately from any future upstream plugin change. No upstream submission is authorised.
+The fork review series runs through #56, #49, #50, #51, #52, #53 and #55. The [GeoPackage interface](gis-editing.md) follows #55. Keep the WBNM change (#54), native validation (#37) and fork-only CI separate. The new adapter delegates geometry and CATG checks to the existing builder. Verify combined and split exports and review the [Runoff Model Builder changes](https://github.com/Chain-Frost/runoff-model/pull/1) separately. The PyRomb change supplies the library and field guide. The plugin change supplies Processing, forms and install packaging. No upstream submission is authorised.
 
 ## Historical ROMB4 package
 
