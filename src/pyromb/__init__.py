@@ -69,3 +69,8 @@ __all__ = [
     "CatgTransferTable",
     "stage_prescribed_asset",
 ]
+
+__version__ = "0.4.0"
+
+# Increment for incompatible changes to the plugin's layer, CATG or URBS API.
+QGIS_AUTHORING_API = 1

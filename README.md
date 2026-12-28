@@ -345,3 +345,12 @@ projected source, basin, confluence and reach layers to an ordered CATG draft.
 - [Create a GeoPackage and export a catchment with non-overlapping basins](documentation/gis-example.md)
 - [Measure construction, validation and export performance](documentation/catg-performance.md)
 - [Review the fork integration plan and earlier verification results](documentation/upstream-review.md)
+
+### QGIS plugin compatibility
+
+The public package version is available as `pyromb.__version__`. The Runoff
+Model Builder plugin can use a newer installed release when its
+`pyromb.QGIS_AUTHORING_API` matches the bundled implementation. Generation 1
+covers the live layer and saved model readers, template creation, ordered
+CATG preparation and URBS traversal used by the plugin. Increment this
+generation for an incompatible change to any of these interfaces.

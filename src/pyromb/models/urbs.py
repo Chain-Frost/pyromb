@@ -81,7 +81,7 @@ class UrbsVectorWriter:
 
         if i == traveller._endSentinel:
             ret = (0, i)  # End of traversal
-        if (self._runningHydro == False) and (isinstance(traveller._catchment._vertices[i], Basin)):
+        if not self._runningHydro and isinstance(traveller._catchment._vertices[i], Basin):
             # Start of new branch - use RAIN command
             self._runningHydro = True
             traveller.next()

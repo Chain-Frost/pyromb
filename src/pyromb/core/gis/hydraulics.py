@@ -6,7 +6,7 @@ from hashlib import file_digest
 from pathlib import Path
 from typing import Literal, TypedDict, cast
 
-from pyromb.models.catg_transfers import (
+from ...models.catg_transfers import (
     CatgDiversionPaths,
     CatgPrescribedAsset,
     CatgStoredHydrograph,
@@ -14,7 +14,7 @@ from pyromb.models.catg_transfers import (
     CatgTransferFormula,
     CatgTransferTable,
 )
-from pyromb.models.storage import (
+from ...models.storage import (
     CatgStorage,
     CombinedDischarge,
     ElevationStorageFormula,
@@ -27,7 +27,7 @@ from pyromb.models.storage import (
     VolumeDrawdown,
     WeirOutlet,
 )
-from pyromb.models.transfer_graphics import CatgTransferDrawing
+from ...models.transfer_graphics import CatgTransferDrawing
 
 FIELDS: dict[str, dict[str, str]] = {
     "controls": {

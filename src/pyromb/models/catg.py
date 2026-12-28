@@ -832,9 +832,11 @@ def _graph(model: CatgModel) -> _PhysicalGraph:
         if len(edges) > 1 and node_id != split_node:
             _fail("graph", "Multiple outgoing reaches require explicit native diversion paths")
     if paths is not None:
-        if split_node not in nodes or paths.rejoin_node_id not in nodes or split_node == paths.rejoin_node_id:
+        if (
+            split_node is None or split_node not in nodes
+            or paths.rejoin_node_id not in nodes or split_node == paths.rejoin_node_id
+        ):
             _fail("graph", "Invalid diversion split/rejoin node")
-        assert split_node is not None
         expected = {paths.main_reach_ids[0], paths.effluent_reach_ids[0]}
         if {r.identifier for r in adjacency.get(split_node, ()) if isinstance(r, CatgReach)} != expected:
             _fail("graph", "Split edges must match explicit main and effluent paths")

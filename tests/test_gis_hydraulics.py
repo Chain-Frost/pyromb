@@ -1,12 +1,30 @@
+import subprocess
+import sys
 from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
+from shutil import copytree
 
 import pytest
 
+import pyromb
 from pyromb.core.gis.hydraulics import hydraulic_kwargs, transfer_drawing, validate_children
 from pyromb.models.catg_transfers import CatgPrescribedAsset, CatgStoredHydrograph, CatgTransferTable
 from pyromb.models.storage import CombinedDischarge, ElevationStorageTable, VolumeDrawdown
+
+
+def test_hydraulics_imports_from_vendored_package(tmp_path: Path) -> None:
+    copytree(Path(pyromb.__file__).parent, tmp_path / "plugin_vendor" / "pyromb")
+    script = """\
+import sys
+
+sys.modules["pyromb"] = None
+from plugin_vendor.pyromb.core.gis import hydraulics
+from plugin_vendor.pyromb.models.storage import CatgStorage
+
+assert hydraulics.CatgStorage is CatgStorage
+"""
+    subprocess.run([sys.executable, "-c", script], cwd=tmp_path, check=True, timeout=30)
 
 
 def test_combined_storage_binds_ordered_children(tmp_path: Path) -> None:
