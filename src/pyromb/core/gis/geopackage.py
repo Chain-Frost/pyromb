@@ -182,7 +182,8 @@ def _read_ogr_layer(layer: Any, name: str) -> LayerData:
     return data
 
 
-def _load(path: Path) -> dict[str, LayerData]:
+def load_layers(path: Path) -> dict[str, LayerData]:
+    """Read recognized layers from a combined GeoPackage or a split model directory."""
     from osgeo import ogr
 
     layers: dict[str, LayerData] = {}
@@ -306,7 +307,7 @@ def _flag(row: _Row, field: str) -> bool:
 
 def read_model(path: Path, *, tolerance_m: float = 0.01) -> CatgModel:
     """Read saved edits, infer simple tree operations or bind explicit controls, and validate."""
-    return read_layers(_load(path), directory=path if path.is_dir() else path.parent, tolerance_m=tolerance_m)
+    return read_layers(load_layers(path), directory=path if path.is_dir() else path.parent, tolerance_m=tolerance_m)
 
 
 def read_layers(
@@ -358,6 +359,11 @@ def read_layers(
     outlet = outlets[0]
     settings = node_rows[outlet]
     profile = CatgProfile(settings.get("profile", "6.45"))
+    assumptions = []
+    if "profile" not in settings:
+        assumptions.append("CATG profile defaults to 6.45.")
+    if "title" not in settings:
+        assumptions.append("CATG title defaults to QGIS catchment.")
     nodes = tuple(
         CatgNode(key, row.get("name", key), *xy[key], outlet=key == outlet, terminal_excess=row.get("excess", 0))
         for key, row in sorted(node_rows.items())
@@ -388,10 +394,14 @@ def read_layers(
         if row.get("kind") == "storage" and "outlet_id" in row
     ]
     directions = orient(xy, line_xy, outlet, tolerance_m, storage_edges=storage_edges) if infer else {}
+    if directions:
+        assumptions.append("Reach directions were inferred toward the outlet from the connected network.")
     endpoints = EndpointIndex(xy)
     reaches = []
     for key, row in sorted(reach_rows.items()):
         if legacy_natural_slopes and row.get("t") == ReachType.NATURAL.value and "s" in row:
+            if row["s"] != 0:
+                assumptions.append(f"Reach {key!r}: unused legacy natural slope was set to zero.")
             row["s"] = 0
         if infer:
             row["up_id"], row["down_id"] = directions[key]
@@ -407,6 +417,7 @@ def read_layers(
         )
         if "length_km" not in row:
             row["length_km"] = round(math.fsum(math.dist(a, b) for a, b in zip(coords, coords[1:])) / 1000, 3)
+            assumptions.append(f"Reach {key!r}: routing length was calculated from the line and rounded to 0.001 km.")
         bends = coords[1:-1]
         if not bends or len(bends) > profile.max_midpoints:
             # The schematic has fewer vertices than a typical surveyed polyline.
@@ -452,6 +463,7 @@ def read_layers(
                 raise ValueError(f"controls seq {row['seq']}: {exc}") from exc
         operations = tuple(ops)
     else:
+        assumptions.append("Control order was generated from the tree using sequence values and stable reach IDs.")
         if _flag(settings, "no_print"):
             raise ValueError("no_print=1 requires explicit controls")
         for key, row in node_rows.items():
@@ -472,6 +484,7 @@ def read_layers(
         impervious_table=CatgImperviousTable(settings.get("fi_table", "profile-default")),
         background_reference=settings.get("background"),
         unprinted_outlet=_flag(settings, "no_print"),
+        authoring_assumptions=tuple(assumptions),
     )
     return Builder().catg_from_layers(
         draft,

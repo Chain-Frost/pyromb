@@ -286,7 +286,8 @@ def _identity_checks(nodes: Sequence[NodeView], edges: Sequence[Edge]) -> Iterat
         yield Finding("outlet_count", "error", f"Expected exactly one outlet, found {len(outlets)}", outlets)
 
 
-def _typed_checks(model: CatgModel, network: Network) -> Iterator[Finding]:
+def _physical_checks(network: Network) -> Iterator[Finding]:
+    """Check identity and directed connectivity independently of control records."""
     yield from _identity_checks(network.nodes, network.edges)
     reverse = network._graph(reverse=True)
     outlets = {n.identifier for n in network.nodes if n.outlet}
@@ -309,16 +310,22 @@ def _typed_checks(model: CatgModel, network: Network) -> Iterator[Finding]:
     for cycle in network.find_cycles():
         links = tuple(e.identifier for e in network.edges if e.upstream in cycle and e.downstream in cycle)
         yield Finding("cycle", "error", "Directed cycle", cycle, links)
+
+
+def _typed_checks(model: CatgModel, network: Network) -> Iterator[Finding]:
+    yield from _physical_checks(network)
+    node_ids = {n.identifier for n in network.nodes}
+    outlets = {n.identifier for n in network.nodes if n.outlet}
     sources = Counter(s.node_id for s in model.subareas)
     for source in model.subareas:
-        if source.node_id not in reverse or source.node_id in outlets or sources[source.node_id] > 1:
+        if source.node_id not in node_ids or source.node_id in outlets or sources[source.node_id] > 1:
             yield Finding("subarea", "error", f"Invalid assignment of {source.identifier!r}", (source.node_id,))
     reaches = {r.identifier for r in model.reaches}
     for ordinal, op in enumerate(model.operations, 1):
         ids = set(op.transfer.reach_ids) if op.transfer else set()
         if op.reach_id is not None:
             ids.add(op.reach_id)
-        if op.node_id not in reverse or ids - reaches:
+        if op.node_id not in node_ids or ids - reaches:
             yield Finding(
                 "control_reference",
                 "error",
@@ -347,6 +354,17 @@ def inspect_network(model: CatgModel | Catchment, *, tolerance: float = 1e-6) ->
             model._edges,
             tolerance=tolerance,
         )
+    view = _typed_network(model)
+    try:
+        preview = model.preview()
+    except CatgValidationError as exc:
+        d = exc.diagnostic
+        return replace(view, diagnostics=(*view.diagnostics, Finding(d.kind, "error", f"{d.location}: {d.message}")))
+    return replace(view, interstation_areas=preview.interstation_areas)
+
+
+def _typed_network(model: CatgModel) -> Network:
+    """Inspect typed physical references independently of ordered CATG encoding."""
     nodes = tuple(NodeView(n.identifier, _xy(n.x, n.y), n.outlet) for n in model.nodes)
     positions = {n.identifier: n.xy for n in nodes}
     edges: list[Edge] = []
@@ -354,7 +372,11 @@ def inspect_network(model: CatgModel | Catchment, *, tolerance: float = 1e-6) ->
         start, end = positions.get(reach.upstream), positions.get(reach.downstream)
         middle = _xy(reach.x, reach.y)
         vertices = (middle,) if middle else ()
-        vertices += tuple(p for xy in reach.additional_midpoints if (p := _xy(*xy)) is not None)
+        if isinstance(reach.additional_midpoints, (tuple, list)):
+            vertices += tuple(
+                p for xy in reach.additional_midpoints
+                if isinstance(xy, (tuple, list)) and len(xy) == 2 and (p := _xy(*xy)) is not None
+            )
         points = (start, *vertices, end) if start and end else ()
         edges.append(
             Edge(
@@ -382,15 +404,7 @@ def inspect_network(model: CatgModel | Catchment, *, tolerance: float = 1e-6) ->
             )
     stores = tuple((op.storage.identifier, op.node_id) for op in model.operations if op.storage)
     view = Network(nodes, tuple(edges), subareas=model.subareas, storages=stores)
-    findings = list(_typed_checks(model, view))
-    try:
-        preview = model.preview()
-    except CatgValidationError as exc:
-        d = exc.diagnostic
-        findings.append(Finding(d.kind, "error", f"{d.location}: {d.message}"))
-    else:
-        view = replace(view, interstation_areas=preview.interstation_areas)
-    return replace(view, diagnostics=tuple(findings))
+    return replace(view, diagnostics=tuple(_typed_checks(model, view)))
 
 
 def _crossings(edges: Sequence[Edge]) -> Iterator[Finding]:

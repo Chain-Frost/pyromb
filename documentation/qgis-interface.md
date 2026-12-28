@@ -1,14 +1,13 @@
 # Runoff Model Builder in QGIS
 
-The QGIS interface lives in the [Runoff Model Builder repository](https://github.com/Chain-Frost/runoff-model/tree/romb8/integration).
+The QGIS interface lives in the [Runoff Model Builder repository](https://github.com/Chain-Frost/runoff-model).
 The PyRomb library provides the GIS schema, geometry and engineering checks, control generation and CATG writer.
-The original public plugin release may lack the new GeoPackage inputs. Use the coordinated fork builds for testing.
 
 ## Installation
 
-1. In the Python environment used by QGIS, install the PyRomb wheel from this revision and its dependencies. Use Python 3.11 or later with GDAL. An existing wheel with the same version number may need to be replaced. In the QGIS Python console, check that `from pyromb.core.gis.geopackage import read_layers` succeeds.
-2. Back up your project and previous plugin install. Disable the trial Pyromb GeoPackage plugin if present. Install `runoff_model.zip` from the matching plugin build through **Plugins → Manage and Install Plugins → Install from ZIP**. This replaces the existing Runoff Model Builder plugin under its original identity.
-3. Restart QGIS. Enable **Runoff Model Builder** and open the Processing Toolbox.
+1. Use a QGIS installation with Python 3.11 or later and GDAL. Runoff Model Builder 1.3.0 bundles PyRomb 0.5.0 and automatically uses a newer installed PyRomb version when it supports QGIS authoring API 2.
+2. Back up your project and previous plugin install. Disable the trial Pyromb GeoPackage plugin if present. Install `runoff_model.zip` from the matching plugin build through **Plugins → Manage and Install Plugins → Install from ZIP**. The plugin retains its existing Runoff Model Builder identity.
+3. Restart QGIS, enable **Runoff Model Builder** and open the Processing Toolbox.
 
 ## Author a catchment
 
@@ -23,6 +22,26 @@ See the [editing guide](gis-editing.md) and [hydraulic fields](gis-hydraulics.md
 ## Python adapters
 
 Import `LayerData` and `read_layers` from `pyromb.core.gis.geopackage`. Supply a dictionary keyed by the four spatial roles and optional table names in the editing guide. Each spatial value is `LayerData(rows, xy, crs)` with one list of projected XY pairs per row, in matching order. Check geometry type, parts and polygon rings before extracting vertices. Supply tables as `LayerData(rows)`. Use `read_layers(layers, directory=asset_folder).prepare()` for validation and rendering. The saved-file adapter `read_model(path)` delegates to this same function. Only older inputs with unused natural slopes should opt into `legacy_natural_slopes=True`.
+
+### Review an authoring draft
+
+PyRomb 0.5.0 provides QGIS authoring API 2. Call `review_model(model, previous=None)` from `pyromb.review` with a `CatgModel` and, optionally, a prior report from the same review schema. A report can be saved and loaded as JSON. Review reads the typed draft in memory and writes no files.
+
+| Report field | Meaning |
+| --- | --- |
+| `schema_version` | Review format version, currently `1`. |
+| `model_sha256` | Lowercase SHA-256 of the deterministic ASCII CATG bytes. A draft with a blocking diagnostic has a null digest. |
+| `features` | Mapping from each role to stable ID and semantic SHA-256. This includes authored properties and IDs omitted by the CATG format. Numerically equivalent finite Decimal spellings have the same fingerprint. |
+| `feature_order` | Stable IDs in draft order for each role. Persist this field with the report to retain order through JSON tools that sort object keys. |
+| `changes` | Every role has sorted `added`, `removed` and `modified` ID lists. `order_changed` indicates a change in the relative order of shared IDs. A first review reports the current IDs as additions. |
+| `diagnostics` | Records with `code`, `severity`, `message`, `node_ids`, `reach_ids` and `points`. Independent network findings and the first ordered validation error are reported where applicable. Points are XY pairs in draft coordinate units and can be empty. |
+| `assumptions` | Detectable inferred values, defaults and geometry-derived inputs. A typed model built outside the GIS adapter can supply additional provenance in `authoring_assumptions`. |
+
+The feature roles are `nodes`, `reaches`, `subareas`, `operations`, `outputs`, `storages`, `transfers`, `transfer_drawings` and `settings`. Physical features and hydraulic operands use their authoring IDs. An output defaults to the physical node ID. Transfer drawings use the transfer ID. Settings use a single `model` key.
+
+Operations use JSON-array strings containing the operand kind, operand ID, and one-based occurrence of that pair. Storage, transfer, output and reach IDs are used where present. Other operations use the operation code as a string and the node ID. For example, the first operation referencing reach `R1` has key `["reach","R1",1]`. Reordering unique operations retains their keys. Repeated operations with the same pair are compared by occurrence. Invalid drafts can yield partial feature snapshots when IDs are missing or duplicated. A previous report with mismatched schema, roles or inconsistent fingerprint or order data raises `ValueError`.
+
+Use `load_layers(path)` from `pyromb.core.gis.geopackage` to obtain the recognized provider snapshots once for both inspection and `read_layers`. If the strict reader rejects a snapshot, `diagnostics_for_layers(layers, tolerance_m=0.01)` from `pyromb.review` can supplement the exception with physical IDs and XY points for topology and geometry errors. Supply the same projected metre-based coordinates and endpoint tolerance as the reader.
 
 ## Processing models and scripts
 
