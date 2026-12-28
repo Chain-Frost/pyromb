@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from pyromb.core.gis.geopackage import FIELDS, LayerData, create_template, read_layers, read_model
+from pyromb.core.gis.geopackage import FIELDS, LayerData, create_template, load_layers, read_layers, read_model
+from pyromb.review import review_model
 
 ogr = pytest.importorskip("osgeo.ogr")
 ROOT = Path(__file__).resolve().parents[1]
@@ -79,6 +80,22 @@ def test_layers_support_explicit_legacy_natural_slope_adaptation(tmp_path):
     legacy["export"](path)
     assert read_layers(layers, legacy_natural_slopes=True).render() == read_model(path).render()
     assert layers == original
+
+
+def test_saved_review_preserves_authoring_assumptions(tmp_path):
+    path = tmp_path / "legacy.gpkg"
+    legacy["export"](path)
+    sql(path, "UPDATE reaches SET up_id=NULL, down_id=NULL, length_km=NULL")
+    layers = load_layers(path)
+    snapshot = deepcopy(layers)
+    review = review_model(read_layers(layers, directory=path.parent))
+    assert review == review_model(read_model(path))
+    assert review["model_sha256"]
+    assert any("directions were inferred" in assumption for assumption in review["assumptions"])
+    assert any("Control order was generated" in assumption for assumption in review["assumptions"])
+    assert any("routing length was calculated" in assumption for assumption in review["assumptions"])
+    assert any("area was calculated from its polygon" in assumption for assumption in review["assumptions"])
+    assert layers == snapshot
 
 
 def test_split_template_rejects_existing_combined_package(tmp_path):

@@ -70,7 +70,7 @@ __all__ = [
     "stage_prescribed_asset",
 ]
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 # Increment for incompatible changes to the plugin's layer, CATG or URBS API.
-QGIS_AUTHORING_API = 1
+QGIS_AUTHORING_API = 2

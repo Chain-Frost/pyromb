@@ -403,6 +403,7 @@ class CatgModel:
     background_reference: str | None = None
     unprinted_outlet: bool = False
     transfer_drawings: tuple[CatgTransferDrawing, ...] = ()
+    authoring_assumptions: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         """Snapshot element sequences so derived drafts do not share mutable lists."""
@@ -411,6 +412,7 @@ class CatgModel:
         object.__setattr__(self, "subareas", tuple(self.subareas))
         object.__setattr__(self, "operations", tuple(self.operations))
         object.__setattr__(self, "transfer_drawings", tuple(self.transfer_drawings))
+        object.__setattr__(self, "authoring_assumptions", tuple(self.authoring_assumptions))
 
     def derive(
         self,
