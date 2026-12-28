@@ -140,7 +140,8 @@ def native_slope_percent(slope_m_per_m: Decimal) -> Decimal:
     if not valid_quantity(slope_m_per_m):
         raise ValueError("Reach slope must be a finite nonnegative Decimal in m/m")
     sign, digits, exponent = slope_m_per_m.as_tuple()
-    assert isinstance(exponent, int)
+    if not isinstance(exponent, int):
+        raise ValueError("Reach slope must be a finite nonnegative Decimal in m/m")
     try:
         return Decimal((sign, digits, exponent + 2))
     except DecimalException as exc:
@@ -553,7 +554,7 @@ class GraphicsBlock:
         return (
             graphical_header(title, profile, reference=background_reference)
             + drawing._generateNodeString()
-            + f"{resources.rorb.LEADING_TOKEN}\n"
+            + f"{resources.rorb.COMMENT_MARKER}\n"
             + drawing._generateReachString(profile)
             + drawing._graphical_tail(_storage_edges, transfer_section)
         )

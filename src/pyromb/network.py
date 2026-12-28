@@ -578,8 +578,10 @@ def inspect_features(
             for start, end, i in oriented:
                 edge = edges[i]
                 upstream, downstream = nodes[start], nodes[end]
-                assert upstream.xy is not None
-                if math.dist(edge.points[0], upstream.xy) > tolerance:
+                upstream_xy = upstream.xy
+                if upstream_xy is None:
+                    raise RuntimeError(f"Validated node {upstream.identifier!r} has no coordinates")
+                if math.dist(edge.points[0], upstream_xy) > tolerance:
                     findings.append(Finding("reversed", "info", "Digitised opposite to flow", (), (edge.identifier,)))
                     edge = replace(edge, points=edge.points[::-1])
                 edges[i] = replace(edge, upstream=upstream.identifier, downstream=downstream.identifier)
