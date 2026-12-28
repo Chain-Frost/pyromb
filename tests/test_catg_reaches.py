@@ -7,11 +7,11 @@ from typing import cast
 
 import pytest
 
-from pyromb import CatgModel, CatgNode, CatgOperation, CatgProfile, CatgReach, CatgSubarea, Catchment, RORB, Traveller
+from pyromb import RORB, Catchment, CatgModel, CatgNode, CatgOperation, CatgProfile, CatgReach, CatgSubarea, Traveller
 from pyromb.core.attributes.basin import Basin
 from pyromb.core.attributes.confluence import Confluence
 from pyromb.core.attributes.reach import Reach, ReachType
-from pyromb.models.rorb import GraphicsBlock, OrderedControl, VectorBlock, render_ordered_catg
+from pyromb.models.rorb import OrderedControl, render_ordered_catg
 
 D = Decimal
 
@@ -194,26 +194,55 @@ def test_legacy_slope_accessor_and_reversed_geometry(kind: ReachType, native_slo
     assert D(row[-3]) == D(native_slope)
 
 
-def test_legacy_missing_link_or_accessor_error_does_not_become_outlet(monkeypatch) -> None:
+def test_legacy_missing_link_does_not_become_outlet(monkeypatch: pytest.MonkeyPatch) -> None:
     traveller = legacy()
-    # Source is at index 1, outlet at index 0.
-    monkeypatch.setattr(traveller, "down", lambda pos: traveller._endSentinel)
-    with pytest.raises(ValueError, match="Non-outlet"):
-        VectorBlock()._control((1, 1), traveller)
-    with pytest.raises(ValueError, match="Non-outlet"):
-        GraphicsBlock()._reachDisplay((1, 1), traveller)
+    end = traveller.down(traveller.getStart())
+    with monkeypatch.context() as patch:
+        patch.setattr(traveller, "down", lambda index: end)
+        with pytest.raises(ValueError, match="Non-outlet"):
+            traveller.getVector(RORB())
+    assert traveller.position() == traveller.getStart()
+    assert "1,2,2.100,0.15,-99\n7\n\n0\n" in traveller.getVector(RORB())
+
+
+def test_legacy_reach_accessor_error_propagates(monkeypatch: pytest.MonkeyPatch) -> None:
     traveller = legacy()
-    def broken(pos):
+
+    def broken(index: int) -> Reach:
         raise RuntimeError("unexpected accessor error")
-    monkeypatch.setattr(traveller, "getReach", broken)
-    with pytest.raises(RuntimeError, match="unexpected accessor error"):
-        VectorBlock()._control((1, 1), traveller)
-    with pytest.raises(RuntimeError, match="unexpected accessor error"):
-        GraphicsBlock()._reachDisplay((1, 1), traveller)
-    # Actual outlet still terminates without querying a reach.
-    block = VectorBlock()
-    block._control((5, 0), traveller)
-    assert block._controlVector == ["7\n\n0"]
+
+    with monkeypatch.context() as patch:
+        patch.setattr(traveller, "getReach", broken)
+        with pytest.raises(RuntimeError, match="unexpected accessor error"):
+            traveller.getVector(RORB())
+    assert traveller.position() == traveller.getStart()
+
+    get_reach = traveller.getReach
+
+    def nonterminal_only(index: int) -> Reach:
+        assert index != traveller.getStart()
+        return get_reach(index)
+
+    monkeypatch.setattr(traveller, "getReach", nonterminal_only)
+    assert "\n7\n\n0\n" in traveller.getVector(RORB())
+
+
+@pytest.mark.parametrize(("attribute", "value", "message"), [
+    ("type", 9, "reach type"),
+    ("slope", float("nan"), "slope"),
+    ("slope", -0.001, "slope"),
+    ("length", lambda: 0.1, "length"),
+    ("length", lambda: float("inf"), "length"),
+])
+def test_legacy_malformed_reach_is_refused(
+    attribute: str, value: object, message: str, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    traveller = legacy()
+    reach = traveller.getReach(traveller.up(traveller.getStart())[0])
+    monkeypatch.setattr(reach, attribute, value)
+    with pytest.raises(ValueError, match=message):
+        traveller.getVector(RORB())
+    assert traveller.position() == traveller.getStart()
 
 
 def graphical_translation(code: int = 18, shift: int = -2) -> CatgModel:

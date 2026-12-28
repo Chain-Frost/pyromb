@@ -67,7 +67,7 @@ readback. The legacy pinned reader still refuses them.
 Flag 2, split/rejoin and area-free channel
 networks are described below as the separate #14 increment; cross-ISA and storage
 composition consume D/E's contracts. No general flow-limit controls or
-unqualified GE profile claimed. The legacy Traveller writer is unchanged.
+unqualified GE profile claimed. Connected Traveller inputs use the shared ordered writer and do not supply transfer tables.
 
 ## Explicit stored-hydrograph reuse and diversion (#14)
 

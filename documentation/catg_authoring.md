@@ -2,9 +2,23 @@
 
 Import the typed authoring API from pyromb or pyromb.models.catg. It does not
 require GDAL, QGIS, PyRORB, or a native executable. Existing Builder, Traveller
-and OrderedControl/OrderedNode/OrderedReach/render_ordered_catg are unchanged.
+and ordered record entry points remain available.
 The model compiles to the existing ordered records and delegates all file
 formatting to that writer. No computation is inferred from the schematic.
+
+## Connected catchments
+
+After `catchment.connect()`, call `Traveller(catchment).getVector(RORB())` with a fresh traveller.
+The adapter supplies the original reach order to the same automatic scheduler used by
+GIS layers. Both compile through the typed model and ordered CATG renderer. A successful
+export consumes the traveller. Failed preparation leaves it available for correction and retry.
+
+The original Python call retains its GE 6.45 presentation, including the REACH title, blank
+outlet print label, junction numbering, unused drawing references, axis scaling and fixed
+decimal fields. Its physical source tables retain five decimals and the drawing retains six.
+New QGIS layer exports use the typed defaults and explicit engineering overrides. Use
+the layer interface for advanced fields and controls. A connected catchment has no such tables.
+URBS and WBNM retain their own model formats.
 
 ## Choose an entry point
 
