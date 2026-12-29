@@ -146,7 +146,8 @@ jobs:
           python -m build
           sha256sum dist/*
           # Keep the distro NumPy ABI shared by GDAL, SciPy and the plotting stack.
-          python -m pip install dist/*.whl
+          # Install the current reader's runtime dependencies from its metadata.
+          python -m pip install dist/*.whl ./consumer
           python -m pip check
           python -c "import matplotlib, numpy, pandas, scipy, osgeo.gdal_array; print(numpy.__version__)"
       - name: Run all source and installed checks with QGIS, OGR and PyRORB main

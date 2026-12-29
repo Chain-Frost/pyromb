@@ -85,4 +85,4 @@ maintained mixed-topology tests exercise both directions at both API boundaries,
 including no output creation after refusal. The independent composite probes
 also cover required operands, payload readback, model editing and exclusive
 export. For I-03, see the
-[actual gauge and reach-type boundary](catg_gauges_subareas.md#actual-gauges-and-reach-types).
+[actual gauge and reach-type boundary](catg_gauges_subareas.md#mixed-reach-independent-finding-i-03).
