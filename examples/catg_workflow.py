@@ -8,7 +8,6 @@ from pathlib import Path
 
 from pyrorb.arr_patterns import parse_pattern_csv
 from pyrorb.arr_storm import storm_from_bom
-from pyrorb.bom_ifd import parse_bom_ifd_csv
 from pyrorb.calibration import Target, axis
 from pyrorb.engine_execution import run_engine_project
 from pyrorb.engine_types import EngineSelection
@@ -19,6 +18,14 @@ from pyrorb.rorb_codec import original_bytes, serialize_cmd_par, serialize_direc
 from pyrorb.rorb_model import DirectDepthStorm, LossValue, ParameterSet, RoutingValue
 
 from pyromb import CatgModel, CatgNode, CatgOperation, CatgProfile, CatgReach, CatgSubarea
+
+try:
+    from pyrorb.bom_ifd import parse_bom_ifd_csv
+except ModuleNotFoundError as exc:
+    if exc.name != "pyrorb.bom_ifd":
+        raise
+    # Current PyRORB delegates BoM parsing to Ryan Hydrology.
+    from ryan_hydrology.bom_ifd import parse_bom_ifd_csv
 
 D = Decimal
 ENGINE = EngineSelection.for_engine("python-cmd")
