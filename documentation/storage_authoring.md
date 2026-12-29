@@ -1,4 +1,4 @@
-# Fixed special-storage CATG authoring (#11)
+# Fixed special-storage CATG authoring
 
 The existing ordered writer and typed CatgModel support **headless RORB_GE
 002** and bounded **GE 6.52 T F** storage controls 6/16. No GIS, PyRORB or native executable is required to construct
@@ -46,7 +46,7 @@ Evidence: PyRORB #336, #337, #340, #374, #381, #384 and #412; see the
 [feature matrix](https://github.com/Chain-Frost/pyrorb/blob/32f97b36962e9e739c6bbe3f1013079b7d8448da/docs/CMD_FEATURE_MATRIX.md)
 for numerical eligibility. Synthetic source tests and optional canonical
 reader checks are not native editor or fresh numerical qualification.
-ROMB1-I coordinates native qualification on the integrated candidate.
+See the [historical cases](#historical-native-acquisition) for the tested subset.
 
 ## Hydraulic structures (#12)
 
@@ -114,9 +114,7 @@ trials remain separate PyRORB projects.
 
 Evidence: PyRORB #338, #339, #381, #393, #398, #412 and the retained
 public tests/fixtures/cmd-prescribed-storage.json at
-32f97b36962e9e739c6bbe3f1013079b7d8448da. Native GUI acceptance and
-matched wet execution of PyRomb-authored files remain ROMB1-I's
-consolidated qualification; the numerical solver work is not repeated.
+32f97b36962e9e739c6bbe3f1013079b7d8448da. Editor acceptance and matched wet execution require separate checks.
 
 ## Directed physical storage edges and graphical handoff
 
@@ -180,9 +178,7 @@ network. Its deterministic JSON manifest records file SHA-256, ordered
 control codes, storage IDs, physical bindings, ordinals and initial-state
 operands. Existing target files are refused; no native executable or
 private evidence is needed. The manifest explicitly records native
-execution as not run. Freeze these inputs before selecting wet events;
-ROMB1-I owns matched native execution, editor readback and evidence
-receipts. These headless files do not establish modern graphical
+execution as not run. These headless files do not establish modern graphical
 round-trip or graphical record widths.
 
 

@@ -11,6 +11,12 @@ python -m pip install . "pyrorb==26.12.21.1"
 python examples/catg_workflow.py scratch/catg-demo
 ```
 
+To run the [automated checks](../tests/test_catg_workflow.py) in the
+same environment, install pytest and run
+`python -m pytest -q tests/test_catg_workflow.py` from the checkout.
+The checks cover parameter recovery, the edited hydrograph and refusal
+to overwrite an existing directory.
+
 Choose a new destination each time. The script refuses to reuse an existing
 directory and leaves any partial results available for diagnosis.
 

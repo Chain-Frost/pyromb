@@ -1,4 +1,4 @@
-# Shared GE formatting contract (#16)
+# Shared GE formatting contract
 
 Choose a `CatgProfile` explicitly when building a [typed model](catg_authoring.md).
 `pyromb.models.ge_format` defines the shared profiles and field checks.

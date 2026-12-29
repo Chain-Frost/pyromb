@@ -1,4 +1,4 @@
-# CATG reach types and translation (ROMB1-C, #9)
+# CATG reach types and translation
 
 The typed authoring contract in `pyromb.models.catg` now accepts all four ordinary
 reach types: `ReachType.NATURAL`, `UNLINED`, `LINED`, and `DROWNED`.
@@ -20,7 +20,7 @@ Existing natural output and positional constructor arguments are preserved.
 The ordered writer retains the existing `explicit_reach_types` keyword
 for envelope/default compatibility; `reach_header` is optional.
 Native per-source FI in homogeneous modes is refused; the 002 foundation
-remains pervious-only. D owns expanded FI/output support.
+remains pervious-only. See [gauges and subareas](catg_gauges_subareas.md) for other profiles.
 
 `CatgOperation(8, "node-id", translation_increments=2)` moves the current
 hydrograph forward by two calculation increments; a negative count moves it

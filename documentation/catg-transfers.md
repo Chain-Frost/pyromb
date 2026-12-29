@@ -1,4 +1,4 @@
-# Ordinary channel transfers (ROMB1-F / #13)
+# Ordinary channel transfers
 
 Use CatgOperation(9 or 19, node_id, transfer=CatgTransfer(...)) on the
 headless GE_002 natural-reach profile. The existing ordered writer emits
@@ -102,4 +102,4 @@ The external STM remains explicit, with a rainfall-free DESIGN grid
 provided by the caller. Evidence #351/#376; in the mixed composition,
 reservoir-only and channel/storage branches use E's directed storage edge
 contract rather than a second storage writer. Distinct print IDs at one node
-use D's explicit output_id. See catg-mixed-topology.md for witness export.
+use an explicit `output_id`. See the [mixed topology examples](catg-mixed-topology.md).

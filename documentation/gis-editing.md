@@ -22,7 +22,7 @@ Automatic package discovery uses the exact lower-case layer names below. For exp
 
 Node and reach IDs must be unique across those layers. Each endpoint must match one point within 0.01 m. Crossing lines do not form a junction. Split a line at a new node before using that node for a control. No geometry is repaired on export.
 
-The default creates a GE 6.45 model with mixed reach header and an outlet print. Keep the three advanced tables absent or empty. Pyromb directs a tree towards the outlet, starts headwater sources, stores and rejoins branches, adds local runoff and routes downstream. Sibling branches use ascending `seq` first and then stable reach ID. Feature order has no hydraulic meaning.
+The default creates a GE 6.45 model with mixed reach header and an outlet print. Keep the three advanced tables absent or empty. PyRomb directs a tree towards the outlet, starts headwater sources, stores and rejoins branches, adds local runoff and routes downstream. Sibling branches use ascending `seq` first and then stable reach ID. Feature order has no hydraulic meaning.
 
 | Optional field | Type and use |
 | --- | --- |
@@ -55,7 +55,10 @@ Use `label` only for profiles accepting an independent native annotation. Codes 
 
 ## Worked examples
 
-From the checkout with the fork installed, generate each example in a fresh location.
+Use a Python environment with PyRomb and GDAL/OGR installed. From the checkout,
+generate each example in a fresh location. See the [first GIS export](gis-example.md)
+for expected values or the [original shapefile workflow](original-workflow.md)
+for the source data layout.
 
 ```sh
 python examples/gis_catchment.py tutorial
@@ -64,7 +67,7 @@ python examples/gis_hydraulics.py hydraulics
 ```
 
 1. Open `tutorial/synthetic.gpkg`. Change the fraction on centroid B from 0.25 to 0.40. Validate and export. Its subarea SB should still cover 1 km² and the catchment 4 km².
-2. Open `six-basins.gpkg`. This migrates the upstream synthetic fixture without changing geometry. Seven type-1 reaches had unused slopes of 0.1 or 0.01. The example sets those to zero in the copy. The six basins total 0.06 km². The archived BC polygons are [overlap regression cases](gis-example.md), unsuitable for modelling without boundary review.
+2. Open `six-basins.gpkg`. This migrates the upstream synthetic fixture without changing geometry. Seven type-1 reaches had unused slopes of 0.1 or 0.01. The example sets those to zero in the copy. The six basins total 0.06 km². The archived BC polygons are [overlap regression cases](development/gis-history.md#why-the-archived-bc-files-are-negative-tests), unsuitable for modelling without boundary review.
 3. Select the `hydraulics/storage` folder. Inspect the storage control, the weir row and its two elevation–storage points. Edit the weir length and export.
 4. Select `hydraulics/diversion` separately. Follow the main and effluent reach IDs through the transfer and recovery controls. Their computational order is independent of map order.
 

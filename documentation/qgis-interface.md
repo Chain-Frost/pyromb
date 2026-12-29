@@ -5,9 +5,11 @@ The PyRomb library provides the GIS schema, geometry and engineering checks, con
 
 ## Installation
 
-1. Use a QGIS installation with Python 3.11 or later and GDAL. Runoff Model Builder 1.3.0 bundles PyRomb 0.5.0 and automatically uses a newer installed PyRomb version when it supports QGIS authoring API 2.
-2. Back up your project and previous plugin install. Disable the trial Pyromb GeoPackage plugin if present. Install `runoff_model.zip` from the matching plugin build through **Plugins → Manage and Install Plugins → Install from ZIP**. The plugin retains its existing Runoff Model Builder identity.
-3. Restart QGIS, enable **Runoff Model Builder** and open the Processing Toolbox.
+Follow the [plugin installation instructions](https://github.com/Chain-Frost/runoff-model#install-the-experimental-fork)
+for the experimental fork targeting QGIS 3.40+ and QGIS 4. The plugin bundles
+PyRomb. No separate library installation is required. A newer compatible
+installation visible to QGIS can take precedence. Record the version and
+source shown in Processing feedback with your model.
 
 ## Author a catchment
 
@@ -15,9 +17,11 @@ Select Reach, Basin, Centroid and Confluence using any compatible QGIS feature s
 
 Alternatively select one saved model GeoPackage or its split folder. Leave individual selectors empty and save edits before reading from disk. Prescribed assets resolve beside the file or inside the folder.
 
-Both paths use the same model preparation. Validate first, then **Build RORB** to a fresh `.catg` path. An explicit `.cat` for individual layers still contains graphical CATG. Previously the four-layer workflow used a different traversal. The ordered writer can change the title, drawing, formatting and print labels. Review downstream references to print names. URBS keeps its separate vector and catchment files.
+Both paths use the same model preparation. Run **Validate RORB model**, then **Build RORB** to a fresh `.catg` path. An explicit `.cat` for individual layers still contains graphical CATG. Previously the four-layer workflow used a different traversal. The ordered writer can change the title, drawing, formatting and print labels. Review downstream references to print names. URBS keeps its separate vector and catchment files.
 
 See the [editing guide](gis-editing.md) and [hydraulic fields](gis-hydraulics.md).
+For a reviewed export with a JSON manifest and subsequent mapping of PyRORB
+results, use the [plugin review workflow](https://github.com/Chain-Frost/runoff-model/blob/main/AGENT_WORKFLOW.md).
 
 ## Python adapters
 

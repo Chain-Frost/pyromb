@@ -1,57 +1,47 @@
 # PyRomb · Runoff Model Builder
 
-PyRomb builds RORB, URBS and WBNM model inputs from a catchment network.
-For RORB, you can author a graphical CATG from GIS layers, a saved GeoPackage
-or typed Python inputs. The library is maintained in this fork of Tom Norman’s
-Runoff Model Builder.
+PyRomb builds rainfall–runoff model inputs from a catchment network. Use
+Python or QGIS to prepare a RORB CATG, inspect the network and check the
+order of operations before routing. This is the Chain-Frost fork of
+[Tom Norman’s PyRomb](https://github.com/norman-tom/pyromb).
 
-## Choose an authoring workflow
+## Choose a workflow
 
-| Start with | Guide |
+| Starting point | First step |
 | --- | --- |
-| GIS layers or a GeoPackage in QGIS | [Install the Runoff Model Builder plugin](https://github.com/Chain-Frost/pyromb/blob/main/documentation/qgis-interface.md) and [edit the catchment](https://github.com/Chain-Frost/pyromb/blob/main/documentation/gis-editing.md). |
-| An existing connected Python catchment | [Write CATG with the connected-catchment adapter](https://github.com/Chain-Frost/pyromb/blob/main/documentation/catg_authoring.md#connected-catchments). |
-| A new model from Python | [Build a typed CATG draft](https://github.com/Chain-Frost/pyromb/blob/main/documentation/catg_authoring.md) or [bind projected GIS layers](https://github.com/Chain-Frost/pyromb/blob/main/documentation/catg_gis_preflight.md). |
-| The original four-shapefile workflow for RORB, URBS or WBNM | [Original input layout and example](https://github.com/Chain-Frost/pyromb/blob/2301af8bb07933f0687414cf87ca9ca0f95af224/README.md#setting-up-the-original-four-shapefile-example). |
+| QGIS project or GeoPackage | [Set up Runoff Model Builder](documentation/qgis-interface.md) and [edit the four layers](documentation/gis-editing.md). |
+| New model in Python | [Build, edit and export a two-branch CATG](documentation/catg_authoring.md#example). |
+| Connected Python catchment | [Export through Traveller](documentation/catg_authoring.md#connected-catchments). |
+| Original shapefiles | [Create a RORB file or WBNM template and inspect URBS output](documentation/original-workflow.md). |
+
+**URBS limitation.** The six-basin example produces inconsistent identifiers
+in the command and catchment files. [Check the affected output](documentation/original-workflow.md#urbs)
+before using this writer.
 
 ## Install the Python library
 
-Use Python 3.11–3.14. To install this fork from a checkout, run:
+From a checkout of this fork, use a fresh Python 3.11–3.14 environment.
 
 ```sh
 python -m pip install .
+python -c "from pyromb import CatgModel"
 ```
 
-The typed CATG writer runs without QGIS or GDAL. Reading GIS files and using
-the QGIS plugin require compatible GDAL/OGR bindings. The coordinated
-[plugin build](https://github.com/Chain-Frost/runoff-model) bundles PyRomb
-and can use a newer installed version when its authoring API matches. Follow
-the [QGIS installation guide](https://github.com/Chain-Frost/pyromb/blob/main/documentation/qgis-interface.md#installation)
-for the matching versions. The [original public plugin installation](https://github.com/Chain-Frost/pyromb/blob/2301af8bb07933f0687414cf87ca9ca0f95af224/README.md#manual-installation-for-the-original-qgis-plugin)
-uses a separate PyRomb installation.
+Direct CATG authoring works without GIS software. For file-based GIS examples,
+use an environment with GDAL Python bindings and the GeoPackage driver.
+The [QGIS plugin](https://github.com/Chain-Frost/runoff-model) bundles PyRomb.
 
-## Validate, export and route
+## Try a catchment
 
-1. Use the [four-layer editing guide](https://github.com/Chain-Frost/pyromb/blob/main/documentation/gis-editing.md#four-layer-model)
-   for layer geometry, IDs and topology. Use the [hydraulic fields guide](https://github.com/Chain-Frost/pyromb/blob/main/documentation/gis-hydraulics.md)
-   for storage, transfers and related controls.
-2. Check [network diagnostics](https://github.com/Chain-Frost/pyromb/blob/main/documentation/network.md),
-   [draft changes and assumptions](https://github.com/Chain-Frost/pyromb/blob/main/documentation/qgis-interface.md#review-an-authoring-draft)
-   and [catchment figures](https://github.com/Chain-Frost/pyromb/blob/main/documentation/plotting.md)
-   before exporting to a fresh CATG file. Keep its associated assets with the model.
-3. [Inspect the CATG in PyRORB](https://github.com/Chain-Frost/pyrorb/blob/main/docs/CATG_NETWORK.md)
-   and [import the supported PAR with its catchment and rainfall dependencies](https://github.com/Chain-Frost/pyrorb/blob/main/docs/PAR_PROJECTS.md).
-   The [worked example](https://github.com/Chain-Frost/pyromb/blob/main/documentation/catg-workflow.md)
-   follows a synthetic CATG through editing, fitting and design-storm routing.
-   Check the [PyRORB engine guide](https://github.com/Chain-Frost/pyrorb/blob/main/docs/ENGINES.md)
-   for the supported routing features and how to interpret results.
+With GDAL available, run this from the repository root using a new directory.
 
-The [GeoPackage example](https://github.com/Chain-Frost/pyromb/blob/main/documentation/gis-example.md)
-builds and exports a sample catchment. For standalone testing, see the
-[CATG foundation workflow](https://github.com/Chain-Frost/pyromb/blob/main/.github/workflows/catg-foundation.yml).
+```sh
+python examples/gis_catchment.py scratch/tutorial
+```
 
-## Reference and verification
+Open `synthetic.gpkg` in QGIS and compare `synthetic.catg` with the
+[expected areas and reach lengths](documentation/gis-example.md).
+For a Python-only example, [route a synthetic design storm with PyRORB](documentation/catg-workflow.md).
 
-- [CATG format and profile contracts](https://github.com/Chain-Frost/pyromb/blob/main/documentation/ge-format-contract.md)
-- [Performance checks](https://github.com/Chain-Frost/pyromb/blob/main/documentation/catg-performance.md) and [fork integration and verification record](https://github.com/Chain-Frost/pyromb/blob/main/documentation/upstream-review.md)
-- [Original README at the last revision before reorganisation](https://github.com/Chain-Frost/pyromb/blob/2301af8bb07933f0687414cf87ca9ca0f95af224/README.md), including Builder validation details, original plugin setup, URBS/RORB comparison notes and earlier test results
+See the [documentation and capability matrix](documentation/README.md) for
+hydraulic controls, plotting, file formats and limits on validation.
