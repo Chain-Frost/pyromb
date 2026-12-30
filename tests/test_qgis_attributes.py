@@ -12,6 +12,7 @@ import pytest
 from conftest import Vector
 
 from pyromb import RORB, URBS, Builder, Catchment, Traveller
+from pyromb.core.attributes.basin import Basin
 
 
 @pytest.fixture(scope="session")
@@ -147,6 +148,19 @@ def test_qgis_public_output(qgis_adapter, model, expected):
     )
     catchment.connect()
     output = Traveller(catchment).getVector(model())
+    if model is URBS:
+        assert hashlib.sha256(output.encode()).hexdigest() == (
+            "dddcc41d94cbf1e0ca0772a22df46451a7b955198de9b98987a0574c0c728cf4"
+        )
+        # Restore only the original vertex-position indices for the upstream PR #16 fingerprint.
+        commands, marker, catchment_csv = output.partition("\n[[CATCHMENT]]\n")
+        assert marker
+        header, *rows = catchment_csv.splitlines(keepends=True)
+        positions = [i for i, vertex in enumerate(catchment._vertices) if isinstance(vertex, Basin)]
+        original_csv = header + "".join(
+            f"{position}{row[row.index(','):]}" for position, row in zip(positions, rows, strict=True)
+        )
+        output = commands + marker + original_csv
     assert hashlib.sha256(output.encode()).hexdigest() == expected
 
 
