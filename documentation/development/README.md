@@ -12,7 +12,15 @@ python -m build
 Install the built wheel in a separate environment and repeat the checks from
 outside the checkout with absolute test paths. Confirm the import path with
 `python -c "import pyromb; print(pyromb.__file__)"`. The [fork CI](../../.github/workflows/catg-foundation.yml)
-also exercises historical readers and compares original writer bytes.
+also exercises historical readers and compares writer bytes. For the
+[URBS correction](../original-workflow.md#urbs), the [legacy probe](../../tests/legacy_writer_probe.py)
+checks the original two-basin hash at `ecd5caa` before changing the expected
+A/B indices from 2/3 to 1/2 and removing the junction's `THRU #0`. It compares
+source and wheel output as written. RORB bytes and both incidence matrices
+must still match the original. The six-basin tests separately check RORB
+and WBNM against `6809866`. The default URBS export changes from 619 to
+611 bytes, with five CSV index changes and removal of ` THRU #1`.
+Historical evidence retains the original hashes.
 The [routing example](../catg-workflow.md) needs PyRORB. Use the
 [GIS examples](../gis-editing.md#worked-examples) with compatible GDAL bindings. Run `python -m pytest -q tests/test_wbnm.py` there as the branched example reads shapefiles.
 Record any skips and the reader revision alongside results.

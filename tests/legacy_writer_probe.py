@@ -1,5 +1,6 @@
 """Pure-Python legacy writer parity probe, executed on baseline/source/wheel."""
 
+import argparse
 import hashlib
 import json
 
@@ -10,7 +11,10 @@ from pyromb.core.attributes.reach import Reach
 
 
 def main() -> None:
-    """Emit the unchanged legacy output byte hashes and incidence matrices."""
+    """Compare unmodified source/wheel bytes to the reviewed baseline expectations."""
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--baseline", action="store_true", help="Apply only the #67 corrections to ecd5caa")
+    args = parser.parse_args()
     results = {}
     for model in (RORB(), URBS()):
         model_name = type(model).__name__
@@ -25,6 +29,12 @@ def main() -> None:
         text = Traveller(catchment).getVector(model)
         assert text
         data = text.encode("utf-8")
+        if args.baseline and model_name == "URBS":
+            original = "578234131de7daca58a30aff54449f048086eab357e368d6719992ae315e2565"
+            assert hashlib.sha256(data).hexdigest() == original
+            # Junction J has no nominated basin. A and B are RAIN #1 and #2.
+            data = data.replace(b"ROUTE THRU #0 L=", b"ROUTE L=")
+            data = data.replace(b"\r\n2,A,", b"\r\n1,A,").replace(b"\r\n3,B,", b"\r\n2,B,")
         results[model_name] = {
             "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data),
             "downstream": downstream.tolist(), "upstream": upstream.tolist(),

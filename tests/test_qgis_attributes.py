@@ -128,7 +128,7 @@ def test_global_collision(layer_factory):
 
 @pytest.mark.parametrize("model,expected", [
     (RORB, "67ae955b515a0594298fa1b0e48005d4d12db520e0a7dc582f37e6e06d6ad815"),
-    (URBS, "f162ca1ee5f1b1cffa3eee30f910e9632d4a3d783fe0411cbf579428db5ad025"),
+    (URBS, "4b2238581d21bc642f1a3e3c85736010e630ee7b6800c9c936c0ee9e3d584fd3"),
 ])
 def test_qgis_public_output(qgis_adapter, model, expected):
     import hashlib

@@ -1,9 +1,8 @@
 # Build RORB, URBS and WBNM inputs from four shapefiles
 
 Use the same connected catchment for each writer. The example builds a RORB
-CATG, a WBNM template and a pair of URBS strings for inspection. **The URBS
-indices disagree on this example.** Check the [URBS limitation](#urbs)
-before using any generated files.
+CATG, a WBNM template and a pair of URBS files. [Check the basin identities](#urbs)
+before using the URBS files.
 
 For QGIS editing, templates and additional RORB controls, follow the
 [GIS editing guide](gis-editing.md).
@@ -76,7 +75,8 @@ out = Path("scratch/four-layers")
 out.mkdir(parents=True, exist_ok=False)
 (out / "example.catg").write_bytes(rorb.encode("ascii"))
 (out / "example.wbn").write_bytes(wbnm.encode("ascii"))
-print(vec, cat, sep="\n")
+(out / "example.vec").write_bytes(vec.encode("ascii"))
+(out / "example.cat").write_bytes(cat.encode("ascii"))
 ```
 
 Use a fresh `Traveller` for each export. Check the six basin areas against
@@ -98,13 +98,37 @@ data (`.cat`). Inspect the `RAIN`, `ADD RAIN`, `STORE`, `GET` and `ROUTE`
 sequence, lengths in kilometres, slopes in m/m, default routing parameters
 and initial and continuing losses.
 
-In the [six-basin example tracked in issue #67](https://github.com/Chain-Frost/pyromb/issues/67), the rain commands refer to indices 1 through 6 while the
-CSV contains indices 2 through 7. The first rain command has no matching
-row. The example prints the pair for inspection and deliberately leaves it
-unsaved. **Do not route this pair.** For any export, verify each command
-against its intended basin by name and index, and check for embedded
-`! Error generating command` comments. A constant offset cannot establish
-the correct basin order.
+Match each rain command to the CSV row with the same `Index`. Rows retain
+basin input order. The original layers produce the following command order.
+
+| Command | Basin | Area (km²) | Impervious fraction |
+| --- | --- | ---: | ---: |
+| `RAIN #1` | b1 | 0.01 | 0.0 |
+| `RAIN #2` | b2 | 0.01 | 0.5 |
+| `ADD RAIN #3` | b4 | 0.01 | 0.2 |
+| `RAIN #4` | b3 | 0.01 | 0.0 |
+| `ADD RAIN #5` | b5 | 0.01 | 0.0 |
+| `ADD RAIN #6` | b6 | 0.01 | 0.0 |
+
+The writer assigns the lowest unused positive integer in traversal order.
+Changing reach order can change that order. For Python basins with an
+explicit `basin.index`, the writer reserves that number before traversal.
+Explicit indices must be unique positive integers and can have gaps.
+Each headwater must be a basin. A headwater confluence can cause repeated
+rainfall and the writer rejects it.
+
+The reach from `c2` to `b6` produces `ROUTE L=0.050 Sc=0.010000`.
+The optional `THRU #i` clause inherits properties from a nominated basin
+(see D. G. Carroll, [URBS v4.40 manual](https://www.scribd.com/document/93746264/URBSManualV440),
+ROUTE command). The network supplies length and slope for this reach but
+does not designate a basin for inheritance. Check any additional routing
+parameters required by your model.
+
+**Earlier exports.** [Issue #67](https://github.com/Chain-Frost/pyromb/issues/67)
+recorded rain numbers 1–6 against CSV indices 2–7. The old `THRU #1`
+also came from the junction position. Regenerate both files together.
+Subtracting one from the old indices would still exchange `b3` and `b4`.
+The checks cover file generation only. Native URBS acceptance remains unverified.
 
 ## WBNM
 

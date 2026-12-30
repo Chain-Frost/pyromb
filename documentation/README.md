@@ -19,7 +19,7 @@ before committing to a particular combination of controls.
 | Output | PyRomb authoring and checks | PyRORB interoperability | Native evidence |
 | --- | --- | --- | --- |
 | RORB CATG | Typed or GIS inputs. Checks depend on profile, topology and operation order. | Reader and routing support vary by [engine](https://github.com/Chain-Frost/pyrorb/blob/main/docs/ENGINES.md). The worked example exercises one synthetic model. | [Mixed reaches in CMD](romb1-i-native-reaches.md) and [storage in GE](evidence/romb1-e-storage-ge652/) cover specific fixtures. |
-| URBS | Command and catchment text. [Example identifiers disagree](original-workflow.md#urbs). | Outside the RORB workflow. | No solver acceptance claimed. |
+| URBS | Command and catchment text. [Verify basin indices and routing](original-workflow.md#urbs). | Outside the RORB workflow. | No solver acceptance claimed. |
 | WBNM | Runfile template. Review downstream links, units and defaults and complete the event inputs. | Outside the RORB workflow. | No solver acceptance claimed. |
 
 A successful export checks the writer contract. Reading a file back checks

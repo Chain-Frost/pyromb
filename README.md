@@ -14,9 +14,8 @@ order of operations before routing. This is the Chain-Frost fork of
 | Connected Python catchment | [Export through Traveller](documentation/catg_authoring.md#connected-catchments). |
 | Original shapefiles | [Create a RORB file or WBNM template and inspect URBS output](documentation/original-workflow.md). |
 
-**URBS limitation.** The six-basin example produces inconsistent identifiers
-in the command and catchment files. [Check the affected output](documentation/original-workflow.md#urbs)
-before using this writer.
+If you generated URBS files with an earlier version, [check the basin indices](documentation/original-workflow.md#urbs)
+and regenerate both files together.
 
 ## Install the Python library
 

@@ -45,10 +45,10 @@ jobs:
           ref: ecd5caa45e5c9204233d9a793e4cae9656bbe778
           path: baseline
           persist-credentials: false
-      - name: Legacy RORB and URBS byte parity
+      - name: Legacy byte parity with reviewed URBS index and route corrections
         run: |
           root="$PWD"
-          PYTHONPATH="$root/baseline/src" python tests/legacy_writer_probe.py > "${RUNNER_TEMP}/baseline.json"
+          PYTHONPATH="$root/baseline/src" python tests/legacy_writer_probe.py --baseline > "${RUNNER_TEMP}/baseline.json"
           PYTHONPATH="$root/src" python tests/legacy_writer_probe.py > "${RUNNER_TEMP}/source.json"
           cd "$(mktemp -d)"
           python "$root/tests/legacy_writer_probe.py" > "${RUNNER_TEMP}/wheel.json"
