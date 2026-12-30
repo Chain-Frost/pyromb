@@ -1,6 +1,7 @@
 import csv
 from enum import Enum
 from io import StringIO
+from numbers import Integral
 
 from ..core.attributes.basin import Basin
 from ..core.attributes.confluence import Confluence
@@ -19,7 +20,9 @@ class UrbsVectorWriter:
         self._stateVector = []
         self._commandVector = []
         self._model_name = model_name
-        self._subcatchment_index_map = {}  # Map positions to subcatchment indices
+        self._subcatchment_index_map: dict[int, int] = {}
+        self._reserved_subcatchment_indices: set[int] = set()
+        self._next_subcatchment_index = 1
 
     def step(self, traveller: Traveller) -> None:
         """ 
@@ -30,6 +33,8 @@ class UrbsVectorWriter:
         traveller : Traveller
             The traveller for the catchment being built. 
         """
+        if not self._stateVector:
+            self._reserve_subcatchment_indices(traveller)
         self._state(traveller)
         if self._stateVector:
             self._control(self._stateVector[-1], traveller)
@@ -59,6 +64,25 @@ class UrbsVectorWriter:
 
         vec_content += "END OF CATCHMENT DATA.\n"
         return vec_content
+
+    def _reserve_subcatchment_indices(self, traveller: Traveller) -> None:
+        """Reserve explicit basin indices before assigning the first rain command."""
+        indices: dict[int, int] = {}
+        reserved: set[int] = set()
+        for pos, basin in enumerate(traveller._catchment._vertices):
+            if not isinstance(basin, Basin):
+                continue
+            index = getattr(basin, "index", None)
+            if index is None:
+                continue
+            if isinstance(index, bool) or not isinstance(index, Integral) or index < 1:
+                raise ValueError(f"URBS basin {basin.name!r} requires a positive integer index")
+            if index in reserved:
+                raise ValueError(f"Duplicate URBS basin index {index} at {basin.name!r}")
+            indices[pos] = int(index)
+            reserved.add(int(index))
+        self._subcatchment_index_map.update(indices)
+        self._reserved_subcatchment_indices.update(reserved)
 
     def _state(self, traveller: Traveller) -> None:
         """Store the current state of the traveller and determine URBS command.
@@ -151,11 +175,8 @@ class UrbsVectorWriter:
 
     def _generate_rain_command(self, pos: int, traveller: Traveller) -> None:
         """Generate RAIN command for headwater subcatchment."""
-        basin = traveller._catchment._vertices[pos]
         reach = traveller.getReach(pos)
-
-        # Get or create subcatchment index
-        subcatchment_index = self._get_subcatchment_index(pos, basin)
+        subcatchment_index = self._get_subcatchment_index(pos)
         length_km = reach.length() / 1000
 
         command = f"RAIN #{subcatchment_index} L={length_km:.3f}"
@@ -169,11 +190,8 @@ class UrbsVectorWriter:
 
     def _generate_add_rain_command(self, pos: int, traveller: Traveller) -> None:
         """Generate ADD RAIN command for subcatchment."""
-        basin = traveller._catchment._vertices[pos]
         reach = traveller.getReach(pos)
-
-        # Get or create subcatchment index
-        subcatchment_index = self._get_subcatchment_index(pos, basin)
+        subcatchment_index = self._get_subcatchment_index(pos)
         length_km = reach.length() / 1000
 
         command = f"ADD RAIN #{subcatchment_index} L={length_km:.3f}"
@@ -208,16 +226,13 @@ class UrbsVectorWriter:
         node_name = node.name if hasattr(node, 'name') else f"Node_{pos}"
         self._commandVector.append(f"PRINT. {node_name}")
 
-    def _get_subcatchment_index(self, pos: int, basin: Basin) -> int:
-        """Get or create subcatchment index for basin."""
+    def _get_subcatchment_index(self, pos: int) -> int:
+        """Assign default basin indices in rain-command order."""
         if pos not in self._subcatchment_index_map:
-            # Use basin index if available, otherwise use position
-            if hasattr(basin, 'index') and basin.index is not None:
-                self._subcatchment_index_map[pos] = basin.index
-            else:
-                # Create sequential index
-                self._subcatchment_index_map[pos] = len(self._subcatchment_index_map) + 1
-
+            while self._next_subcatchment_index in self._reserved_subcatchment_indices:
+                self._next_subcatchment_index += 1
+            self._subcatchment_index_map[pos] = self._next_subcatchment_index
+            self._next_subcatchment_index += 1
         return self._subcatchment_index_map[pos]
 
 
@@ -228,15 +243,16 @@ class UrbsCatWriter:
     def __init__(self) -> None:
         pass
 
-    def build_cat_file(self, traveller: Traveller, subcatchment_index_map: dict = None) -> str:
+    def build_cat_file(self, traveller: Traveller, subcatchment_index_map: dict[int, int] | None = None) -> str:
         """Generate URBS .cat file content with subcatchment data.
         
         Parameters
         ----------
         traveller : Traveller
             The traveller that traversed the catchment.
-        subcatchment_index_map : dict
-            Mapping of positions to subcatchment indices
+        subcatchment_index_map : dict or None
+            Mapping from basin positions to rain-command indices. Omitting it
+            uses explicit basin indices or the original vertex positions.
             
         Returns:
         -------
@@ -328,7 +344,7 @@ class URBS(Model):
         vec_content = vector_writer.build_vec_file(traveller)
 
         # Generate catchment string
-        cat_content = cat_writer.build_cat_file(traveller)
+        cat_content = cat_writer.build_cat_file(traveller, vector_writer._subcatchment_index_map)
 
         # return both as a concatenated string to keep interface consistent, will split later.
         return f"{URBS.Header.CONTROL.value}\n{vec_content}\n{URBS.Header.CATCHMENT.value}\n{cat_content}"

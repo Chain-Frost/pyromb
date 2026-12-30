@@ -45,16 +45,17 @@ jobs:
           ref: ecd5caa45e5c9204233d9a793e4cae9656bbe778
           path: baseline
           persist-credentials: false
-      - name: Legacy RORB and URBS byte parity
+      - name: Verify legacy output and source-to-wheel byte parity
         run: |
           root="$PWD"
-          PYTHONPATH="$root/baseline/src" python tests/legacy_writer_probe.py > "${RUNNER_TEMP}/baseline.json"
+          PYTHONPATH="$root/baseline/src" python tests/legacy_writer_probe.py --ignore-urbs-catchment-indices > "${RUNNER_TEMP}/baseline.json"
+          PYTHONPATH="$root/src" python tests/legacy_writer_probe.py --ignore-urbs-catchment-indices > "${RUNNER_TEMP}/source-legacy.json"
+          cmp "${RUNNER_TEMP}/baseline.json" "${RUNNER_TEMP}/source-legacy.json"
           PYTHONPATH="$root/src" python tests/legacy_writer_probe.py > "${RUNNER_TEMP}/source.json"
           cd "$(mktemp -d)"
           python "$root/tests/legacy_writer_probe.py" > "${RUNNER_TEMP}/wheel.json"
-          cmp "${RUNNER_TEMP}/baseline.json" "${RUNNER_TEMP}/source.json"
-          cmp "${RUNNER_TEMP}/baseline.json" "${RUNNER_TEMP}/wheel.json"
-          cat "${RUNNER_TEMP}/baseline.json"
+          cmp "${RUNNER_TEMP}/source.json" "${RUNNER_TEMP}/wheel.json"
+          cat "${RUNNER_TEMP}/source.json"
       - uses: actions/checkout@v4
         with:
           repository: Chain-Frost/pyrorb

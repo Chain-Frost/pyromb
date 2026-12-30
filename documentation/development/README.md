@@ -35,6 +35,18 @@ Keep fork-specific links, evidence, automation and maintainer instructions
 out of upstream patches. Recheck links and run examples on each target tree
 before reusing these guides.
 
+## Historical URBS comparisons
+
+The Runoff Model Builder Processing smoke check compares current and
+restricted-provider exports byte for byte. Its optional
+`RUNOFF_MODEL_ORIGINAL` comparison also checks the original plugin's bytes.
+The basin-index correction for #67 changes the first column of `legacy.cat`,
+so that historical comparison flags the corrected CSV. Compare `legacy.vec`
+and the remaining CSV fields against the original export, and check that
+each rain command has the intended basin name, area and impervious fraction
+under the corrected index. The fork's legacy probe compares those unchanged
+bytes and verifies the complete corrected output between source and wheel.
+
 ## Benchmarks and records
 
 - [CATG performance](../catg-performance.md) and [GIS lookup](../gis-performance.md)

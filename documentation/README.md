@@ -16,6 +16,10 @@ before committing to a particular combination of controls.
 
 ## Capability matrix
 
+The URBS discrepancy in the table is the historical observation in
+[issue #67](https://github.com/Chain-Frost/pyromb/issues/67). The linked guide
+explains the corrected basin-index mapping.
+
 | Output | PyRomb authoring and checks | PyRORB interoperability | Native evidence |
 | --- | --- | --- | --- |
 | RORB CATG | Typed or GIS inputs. Checks depend on profile, topology and operation order. | Reader and routing support vary by [engine](https://github.com/Chain-Frost/pyrorb/blob/main/docs/ENGINES.md). The worked example exercises one synthetic model. | [6.52 editor save and reopen](rorb-native-validation.md#rorbwin-ge-652) and [CMD 6.44 wet-series comparison](cmd-comparison.md) cover bounded synthetic cases. See also [mixed reaches](romb1-i-native-reaches.md) and [earlier storage captures](evidence/romb1-e-storage-ge652/). |
