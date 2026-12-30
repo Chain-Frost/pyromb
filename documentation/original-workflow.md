@@ -98,13 +98,13 @@ data (`.cat`). Inspect the `RAIN`, `ADD RAIN`, `STORE`, `GET` and `ROUTE`
 sequence, lengths in kilometres, slopes in m/m, default routing parameters
 and initial and continuing losses.
 
-In the [six-basin example tracked in issue #67](https://github.com/Chain-Frost/pyromb/issues/67), the rain commands refer to indices 1 through 6 while the
-CSV contains indices 2 through 7. The first rain command has no matching
-row. The example prints the pair for inspection and deliberately leaves it
-unsaved. **Do not route this pair.** For any export, verify each command
-against its intended basin by name and index, and check for embedded
-`! Error generating command` comments. A constant offset cannot establish
-the correct basin order.
+The six-basin example uses the same basin index in each rain command and
+its CSV row. CSV rows follow input order. Unnumbered basins receive the
+lowest available positive index in rain-command order. Explicit positive
+indices are reserved before numbering. Verify each command against the
+intended basin name, area and impervious fraction. Review any
+`! Error generating command` comments. The example prints the pair for
+inspection and leaves it unsaved. URBS application acceptance remains open.
 
 ## WBNM
 

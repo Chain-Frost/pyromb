@@ -1,5 +1,6 @@
 """Pure-Python legacy writer parity probe, executed on baseline/source/wheel."""
 
+import argparse
 import hashlib
 import json
 
@@ -10,7 +11,14 @@ from pyromb.core.attributes.reach import Reach
 
 
 def main() -> None:
-    """Emit the unchanged legacy output byte hashes and incidence matrices."""
+    """Emit legacy output byte hashes and incidence matrices."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--ignore-urbs-catchment-indices",
+        action="store_true",
+        help="Compare with the pre-#67 baseline after omitting only URBS catchment indices.",
+    )
+    args = parser.parse_args()
     results = {}
     for model in (RORB(), URBS()):
         model_name = type(model).__name__
@@ -24,6 +32,11 @@ def main() -> None:
         downstream, upstream = catchment.connect()
         text = Traveller(catchment).getVector(model)
         assert text
+        if args.ignore_urbs_catchment_indices and isinstance(model, URBS):
+            commands, marker, catchment_csv = text.partition("\n[[CATCHMENT]]\n")
+            assert marker
+            header, *rows = catchment_csv.splitlines(keepends=True)
+            text = commands + marker + header + "".join(row[row.index(","):] for row in rows)
         data = text.encode("utf-8")
         results[model_name] = {
             "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data),
