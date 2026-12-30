@@ -1,6 +1,7 @@
 """Independent checks for the shared native graphical formatting primitives."""
 
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
@@ -26,6 +27,22 @@ def test_existing_header_and_title() -> None:
     assert data.startswith("New model\nC RORB_GE 6.45\n")
     assert "\nC New model\n" in data
     assert "\nC REACH\n" not in data
+
+
+@pytest.mark.parametrize(
+    ("profile", "reference"),
+    [(CatgProfile.GE_652_TF, None), (CatgProfile.GE_652_TT, r"C:\Example\background.wmf")],
+)
+def test_ge652_header_matches_native_preamble(profile: CatgProfile, reference: str | None) -> None:
+    native = (
+        Path(__file__).resolve().parents[1]
+        / "documentation/evidence/romb1-e-storage-ge652/parametric-native.catg"
+    ).read_text(encoding="ascii").splitlines()
+    authored = graphical_header("Model", profile, reference=reference).splitlines()
+
+    assert [line.rstrip() for line in authored[1:5]] == [line.rstrip() for line in native[1:5]]
+    assert [line.rstrip() for line in authored[6:16]] == [line.rstrip() for line in native[6:16]]
+    assert authored[5] == "C Model"
 
 
 @pytest.mark.parametrize("value", ["", "#NODES", "C #NODES", "C RORB_GE 002", "C END RORB_GE", "RORB_GE 6.52", "END RORB_GE", "A\nB", "A\tB", "é", " A"])
