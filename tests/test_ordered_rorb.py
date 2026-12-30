@@ -125,6 +125,51 @@ def test_conflicting_or_overwidth_graphical_records_fail_closed(kind: str, messa
         )
 
 
+@pytest.mark.parametrize("case", ["edge", "node", "unknown", "outlet", "boolean", "branch", "source-order", "duplicate"])
+def test_single_print_requires_a_consistent_directed_drawing(case: str) -> None:
+    from dataclasses import replace
+
+    title, controls, nodes, reaches = _modern()
+    a, j, b, outlet = nodes
+    left, right, trunk = reaches
+    if case == "edge":
+        left = replace(left, downstream=4)
+    elif case == "node":
+        a = replace(a, downstream=3)
+    elif case == "unknown":
+        a = replace(a, downstream=99)
+    elif case == "boolean":
+        outlet = replace(outlet, downstream=False)
+    elif case == "outlet":
+        outlet = replace(outlet, downstream=1)
+    elif case == "branch":
+        # Both records agree locally but the two stored branches cannot join.
+        a = replace(a, downstream=4)
+        left = replace(left, downstream=4)
+    elif case == "source-order":
+        left, right = replace(left, upstream=3), replace(right, upstream=1)
+    else:
+        right = replace(right, upstream=1)
+    with pytest.raises(ValueError, match="graphical|Graphical"):
+        render_ordered_catg(
+            title, controls, (a.area_km2, b.area_km2), (a.impervious_fraction, b.impervious_fraction),
+            explicit_reach_types=True, nodes=(a, j, b, outlet), reaches=(left, right, trunk),
+        )
+
+
+@pytest.mark.parametrize("field", ["area_km2", "impervious_fraction"])
+def test_outlet_cannot_contribute_runoff(field: str) -> None:
+    from dataclasses import replace
+
+    title, controls, nodes, reaches = _modern()
+    outlet = replace(nodes[-1], **{field: Decimal("0.5")})
+    with pytest.raises(ValueError, match="Non-source nodes"):
+        render_ordered_catg(
+            title, controls, (Decimal("1.25"), Decimal("2.5")), (Decimal("0.2"), Decimal("0.3")),
+            explicit_reach_types=True, nodes=(*nodes[:-1], outlet), reaches=reaches,
+        )
+
+
 @pytest.mark.parametrize("case", ["reverse", "length", "area"])
 def test_reject_inconsistent_or_overflowing_graphical_records(case: str) -> None:
     from dataclasses import replace
@@ -170,4 +215,26 @@ def test_reject_acyclic_drawing_that_bypasses_computational_join() -> None:
             title, controls, (Decimal("1.25"), Decimal("2.5")),
             (Decimal("0.2"), Decimal("0.3")), explicit_reach_types=True,
             nodes=nodes, reaches=reaches,
+        )
+
+
+def test_reject_annotated_duplicate_edge_hiding_orphan() -> None:
+    from pyromb.models.ge_format import CatgProfile
+
+    nodes = (
+        OrderedNode(1, "A", 0, 0, 3, True, False, Decimal(1)),
+        OrderedNode(2, "B", 0, 2, 3, True, False, Decimal(1)),
+        OrderedNode(3, "J", 1, 1, 4, False, False),
+        OrderedNode(4, "K", 2, 1, 5, False, False),
+        OrderedNode(5, "O", 3, 1, 0, False, True, physical_print_label="Outlet"),
+        OrderedNode(6, "X", 2, 2, 6, False, False),
+    )
+    controls = tuple(OrderedControl(code, Decimal(1) if code in (1, 5) else None)
+                     for code in (1, 5, 3, 1, 5, 4, 5)) + (OrderedControl(7, physical_print="Outlet"),)
+    reaches = tuple(OrderedReach(i, "", start, end, 1, 1, Decimal(1))
+                    for i, (start, end) in enumerate(((1, 3), (3, 4), (2, 3), (3, 4), (4, 5)), 1))
+    with pytest.raises(ValueError, match="downstream edge"):
+        render_ordered_catg(
+            "MODEL", controls, (Decimal(1), Decimal(1)), (Decimal(0), Decimal(0)),
+            explicit_reach_types=False, nodes=nodes, reaches=reaches, profile=CatgProfile.GE_645_FF,
         )
