@@ -6,12 +6,13 @@ from typing import TypeGuard
 # Tuples also allow preflight scans over unvalidated (possibly unhashable) codes.
 ROUTING_CODES = (1, 2, 5, 11, 12, 15)
 STORAGE_CODES = (6, 16)
+TRANSFER_CODES = (9, 19)
 TRANSLATION_CODES = (8, 18)
 STATION_CODES = ("7.1", "7.2")
 OUTPUT_CODES = (7, *STATION_CODES)
 NAMED_PRINT_CODES = (7, "7.2")
 IMPLICIT_ONLY_CODES = (11, 12, 14, 15, *STATION_CODES)
-_INTEGER_CODES = (*ROUTING_CODES, 3, 4, 14, 7, *STORAGE_CODES, *TRANSLATION_CODES)
+_INTEGER_CODES = (*ROUTING_CODES, 3, 4, 14, 7, *STORAGE_CODES, *TRANSFER_CODES, *TRANSLATION_CODES)
 
 
 def supported_code(code: object) -> bool:
