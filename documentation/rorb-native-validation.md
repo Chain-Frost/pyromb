@@ -1,80 +1,95 @@
-# Native RORB validation of CATG exports
+# Windows validation of PyRomb CATG exports
 
-**Pending Windows execution.** These tables record the inputs selected for
-[PyRomb #18](https://github.com/Chain-Frost/pyromb/issues/18).
-Use the [single Windows prompt, step 2a](https://github.com/Chain-Frost/pyrorb/issues/451)
-for generation commands, evidence handling and acceptance criteria.
+On 30 December 2026, **RORB GE 6.52 refused all 17 original graphical exports**.
+All stopped at the subarea area comments record before the first save.
+[Correction #69](https://github.com/Chain-Frost/pyromb/pull/69) restores
+two native warning records after the version line. Removing those two
+lines from each corrected file reproduces the frozen original exactly.
 
-The writer under test is [#36 at 796a65c4](https://github.com/Chain-Frost/pyromb/commit/796a65c465b3a660eba38107bd79c1cffec45e3a),
-tree `94fc709b8356b1e8b8e5223df518ece55f44d5b3`. Check out the writer
-separately. This results branch starts from the earlier integration base so
-that its diff contains only the validation record. If using a later revision,
-record its commit and tree and verify every input hash before execution.
+Separately, **RORB CMD 6.44 completed 12 fresh wet runs**. All 1,294 printed
+ordinates matched retained donor observations. These are separate network
+inputs. The editor checks do not qualify the graphical files as wet runs.
+
+## Revisions and scope
+
+The [Windows assignment](https://github.com/Chain-Frost/pyrorb/issues/451#issuecomment-8157521413)
+was resumed by the owner for the editor and solver cohorts. The host ran
+Windows 10 build 19045. Python 3.11.16 generated the inputs and performed
+the primary readback and engine comparisons. The writer was installed
+separately from this results branch.
+
+- Historical writer #36 at `33a719463666e72573a94ed2895340f1007dbe49` and tested revision `796a65c465b3a660eba38107bd79c1cffec45e3a` share tree `94fc709b8356b1e8b8e5223df518ece55f44d5b3`.
+- ROMB10 #65 at `2301af8bb07933f0687414cf87ca9ca0f95af224` and main at `680986625602479971372fbbb799580ea7e971fc` each regenerated all 59 files byte for byte, including the 17 original editor inputs, 13 network triplets and three manifests.
+- The corrected writer at `ccf898ddc93be265f11ef2fe56f214a751ec8179` has tree `39a82667fac59f1a5412c28485264c3654145c95`. With PyRORB 26.12.20.1 the focused source and installed wheel runs each passed 194 tests. With the historical reader at `32f97b3` each passed 190 with four reader-specific skips.
 
 ## RORBwin GE 6.52
 
-Keep the original bytes and each save separately. For each case record
-the save and resave hashes, field differences, remapped ordinals and a
-sanitised evidence reference. Check physical station and source bindings
-for #10, all 12 storage bindings and outlet operands for #11 and #12,
-and transfer direction, membership and computational order for #13.
+The executable SHA-256 was `0ca65bcef548f26a5f9bceda6c99ed4f545a9498b61c93aa59a00400732d1aea`.
+The automated editor ran serially on isolated Windows desktops. Two startup
+attempts stopped at the splash screen before any file opened. The Windows
+file picker also reported an unavailable location. The driver supplied
+absolute scratch paths and checked the loaded file and both save targets.
+Original input hashes were unchanged. The [GE receipt](ge-652-results.json)
+records each original refusal, corrected input hash, first save (a) and
+reopened save (b). Both saves were retained separately.
 
-| Family | File | Input SHA-256 | Open, save and reopen | Second save and field comparison |
-| --- | --- | --- | --- | --- |
-| Station | `actual_three.catg` | `9f7c20a2e13879b70466782fd9e4553faecfe45b1ccd8da43d31649abdd5f1ff` | Pending | Pending |
-| Station | `actual_to_design.catg` | `6665ec83bc9ff5679e65a081e8f0e1645902f1faffb0a9ce3e04f4bed1b260bf` | Pending | Pending |
-| Station | `mixed_fi_stations.catg` | `fdf54984882f625a1266975a3f5f4149c1f214bb0ca28b98cab1e6ae9bb3db1e` | Pending | Pending |
-| Storage | `formula_outlets.catg` | `d240e0c4129e2c3b003b91c852f342bb212dc967104bb85f3ef1f7c43a2cf0b4` | Pending | Pending |
-| Storage | `free_weir.catg` | `8f1af95e4d6d85c6d9ad3ebe0aa03e5c96d33dece2993f478ba151055df8d024` | Pending | Pending |
-| Storage | `free_weir_hs_formula.catg` | `be6b99dc813588ef5095aa8fc08743185bcb48f1860d0c943d636b806259cd65` | Pending | Pending |
-| Storage | `mixed_network.catg` | `b0b36f77d869c4b841cff00b89bee0a4a27c5d7835a663303f988901d7e2b97f` | Pending | Pending |
-| Storage | `multiple_outlets.catg` | `c5e8b0c7e409768edf6f012772a83a76d44f5320672c5aaaf886736d4967cbaa` | Pending | Pending |
-| Storage | `parametric.catg` | `9ea1565f33dc0ac572d11e63bfbaa8ae54e0e1a75b039a564ad92ffd7b296a96` | Pending | Pending |
-| Storage | `parametric_hs_formula.catg` | `af146821803a3d43f1df9a2e2ea255c830c3d388e909601d32efd512f98b9171` | Pending | Pending |
-| Storage | `parametric_hs_table.catg` | `06c96dd8274aeffbc147e7077f68c6e90af24d41d5ca7bf00c72b94444973165` | Pending | Pending |
-| Storage | `tabulated.catg` | `e27a394eadf9a22be2be3f319a7ccebb1a77c9877d7d69e6e30b45bf0dbb887d` | Pending | Pending |
-| Storage | `tabulated_hs_formula.catg` | `c4bbfbbeab089247c0fccf43d4286a9446169df0466073c4f82dd8874e185d96` | Pending | Pending |
-| Storage | `tabulated_initial.catg` | `b3ea277f2698e0025cf20f7f07fe301e2afd67115ca561eb0c9b004b89cebfc3` | Pending | Pending |
-| Transfer | `point-in.catg` | `b823d8d94143c83c89804fad58ed6b04a1ba58bb15b888ea9b63221651d18390` | Pending | Pending |
-| Transfer | `distributed.catg` | `d96add31c9c58bd24fe5344e797157515c4e58761bb483c69a9f64d9bd9e4c3c` | Pending | Pending |
-| Transfer | `reversed.catg` | `608c05b2db124c501fbf93cdd663ac00a795e69dc101c4c41525e89cccf2c88a` | Pending | Pending |
+| Family | Case | Original | Corrected save and reopen | Descriptive label changes |
+| --- | --- | --- | --- | ---: |
+| Stations | `actual_three` | Refused | Identical resave | 17 |
+| Stations | `actual_to_design` | Refused | Identical resave | 17 |
+| Stations | `mixed_fi_stations` | Refused | Identical resave | 17 |
+| Storage | `formula_outlets` | Refused | Identical resave | 5 |
+| Storage | `free_weir` | Refused | Identical resave | 5 |
+| Storage | `free_weir_hs_formula` | Refused | Identical resave | 5 |
+| Storage | `mixed_network` | Refused | Identical resave | 9 |
+| Storage | `multiple_outlets` | Refused | Identical resave | 5 |
+| Storage | `parametric` | Refused | Identical resave | 5 |
+| Storage | `parametric_hs_formula` | Refused | Identical resave | 5 |
+| Storage | `parametric_hs_table` | Refused | Identical resave | 5 |
+| Storage | `tabulated` | Refused | Identical resave | 5 |
+| Storage | `tabulated_hs_formula` | Refused | Identical resave | 5 |
+| Storage | `tabulated_initial` | Refused | Identical resave | 5 |
+| Transfer | `distributed` | Refused | Identical resave | 7 |
+| Transfer | `point-in` | Refused | Identical resave | 7 |
+| Transfer | `reversed` | Refused | Identical resave | 7 |
+
+GE rewrote descriptive reach and control labels. The typed readback and
+normalised graphical records showed no other field changes. The checks
+cover the following synthetic 6.52 T F layouts with zero counted comments.
+
+- The three actual stations kept flag 71 and blank labels. The design conversion retained two dummy stations with flag 72 and the ordinary terminal print with flag 70. Upper receives A, Lower receives B and C, and J contributes locally at the outlet. Mixed B/C/A/J retained areas 5/7/3/11 km² and impervious fractions 0.25/0.10/0/0.
+- Eleven storage layouts retained twelve directed bindings, ordinals, controls 6 or 16, initial conditions, discharge and elevation flags, weirs, pipes and continuation values.
+- The three transfer drawings retained direction, formulas, node ordinals, R2/R3 membership, print roles and reversed computational order where applicable. External storm identity requires separate evidence.
+
+This checks recorded geometry and fields. Visual fidelity, WMF display,
+nonzero comments and mixed storage with transfers remain outside scope.
+No matched wet station PAR and STM were available.
 
 ## RORB CMD 6.44
 
-For #14 use the exported network manifest with SHA-256
-`bf2c19568fe75d3bea02c28ef1b685613b6761c249363dd19f85492fad9b28db`.
-Verify all three file hashes and effective settings. Cite any matching
-previous qualification instead of repeating the run. Report fresh runs,
-prior evidence, refusals and missing prerequisites separately. The offline
-comparison of 55 retained series covers 1,343 ordinates. It does not
-establish fresh CMD execution.
+See the [comparison and limitations](cmd-comparison.md) and
+[per-series metrics](cmd-series-comparison.json). Each fresh case used a
+new directory, a 90-second timeout and unchanged input bytes. No retries
+were needed. The final column counts complete series within the native
+printed ordinate rounding bounds for each engine.
 
-| Case | Input match or eligibility | Native outcome and evidence |
-| --- | --- | --- |
-| `inflow` | Pending | Pending |
-| `valid-out` | Pending | Pending |
-| `silent-9` | Pending | Pending |
-| `formula` | Pending | Pending |
-| `table-valid-in` | Pending | Pending |
-| `lateral-prescribed` | Pending | Pending |
-| `lateral-count-exceeds-remaining` | Pending | Pending |
-| `diversion-0` | Pending | Pending |
-| `diversion--1` | Pending | Pending |
-| `area-free-nonlinear` | Pending | Pending |
-| `area-free-branches` | Pending | Pending |
-| `isa-cross-boundary-inflow` | Pending | Pending |
-| `area-free-reservoir` | Pending | Pending |
+| Network | Fresh series | Ordinates | python-cmd / independent python |
+| --- | ---: | ---: | --- |
+| `inflow` | 3 | 51 | 3 / 1 |
+| `valid-out` | 3 | 51 | 3 / 1 |
+| `silent-9` | 1 | 17 | 1 / 0 |
+| `formula` | 3 | 51 | 3 / 0 |
+| `table-valid-in` | 3 | 51 | 3 / 0 |
+| `lateral-prescribed` | 5 | 85 | 5 / 2 |
+| `lateral-count-exceeds-remaining` | 5 | 85 | 5 / 2 |
+| `diversion-0` | 7 | 119 | 7 / 0 |
+| `diversion--1` | 7 | 119 | 7 / 0 |
+| `area-free-nonlinear` | 3 | 147 | 3 / 1 |
+| `area-free-branches` | 8 | 392 | 8 / 8 |
+| `isa-cross-boundary-inflow` | 6 | 126 | 6 / 2 |
+| `area-free-reservoir` | 0 | 0 | Held as a possible repeat |
 
-## Additional checks and disposition
-
-- #10 — Record wet station checks separately when matching observations,
-  storm data and parameters are available. Preserve previous qualified runs.
-- #16 — Record dialect, geometry, comment and WMF display checks separately.
-  A path preserved in a CATG does not establish that the editor displays it.
-- #18 — Record Windows version, executable hashes, dependencies, effective
-  settings, evidence locations, failures and outstanding limitations. Report
-  editor acceptance and numerical comparisons separately. Link any corrective
-  PR and identify which cases need rechecking.
-
-Keep private models, restricted raw outputs and executables out of this fork.
-The deferred #26 controls remain outside these acceptance claims.
+The retained reservoir outlet contributes 49 earlier ordinates only.
+No additional native run was inferred from the three proxy series.
+No change to goldens, tolerances, engine defaults or scientific acceptance
+follows from these observations. The #26 controls remain deferred.
