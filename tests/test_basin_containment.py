@@ -66,6 +66,54 @@ def test_overlapping_basin_polygons_are_ambiguous(ogr_backend):
         Builder().basin(centroids, basins)
 
 
+@pytest.mark.parametrize("left", [5, 10 - 1e-9])
+def test_shared_area_away_from_both_centroids_is_rejected(ogr_backend, left):
+    basins = MemoryLayer([(rectangle(0, 10), {}), (rectangle(left, 15), {})])
+    centroids = MemoryLayer([
+        ([(2, 5)], {"id": "A", "fi": 0.0}),
+        ([(13, 5)], {"id": "B", "fi": 0.0}),
+    ])
+    with pytest.raises(ValueError, match="features 0 and 1 overlap in area"):
+        Builder().basin(centroids, basins)
+
+
+def test_nested_basins_keep_ambiguous_centroid_diagnostic(ogr_backend):
+    inner = [(4, 4), (6, 4), (6, 6), (4, 6)]
+    basins = MemoryLayer([(rectangle(0, 10), {}), (inner, {})])
+    centroids = MemoryLayer([
+        ([(2, 5)], {"id": "outer", "fi": 0.0}),
+        ([(5, 5)], {"id": "inner", "fi": 0.0}),
+    ])
+    with pytest.raises(ValueError, match="inner.*exactly one basin"):
+        Builder().basin(centroids, basins)
+
+
+@pytest.mark.parametrize("second", [
+    [(10, 0), (10, 10), (0, 10)],  # shared diagonal
+    [(10, 0), (10, 10), (1, 10)],  # shared vertex
+    [(10, 2), (10, 10), (2, 10)],  # gap despite intersecting envelopes
+])
+def test_diagonal_contact_and_disjoint_interiors_are_allowed(ogr_backend, second):
+    first = [(0, 0), (10, 0), (0, 10)]
+    basins = MemoryLayer([(first, {}), (second, {})])
+    centroids = MemoryLayer([
+        ([(2, 2)], {"id": "A", "fi": 0.0}),
+        ([(9, 9)], {"id": "B", "fi": 0.0}),
+    ])
+    assert [b.name for b in Builder().basin(centroids, basins)] == ["A", "B"]
+
+
+def test_failed_overlay_does_not_certify_disjoint_basins(ogr_backend, monkeypatch):
+    basins = MemoryLayer([(rectangle(0, 10), {}), (rectangle(5, 15), {})])
+    centroids = MemoryLayer([
+        ([(2, 5)], {"id": "A", "fi": 0.0}),
+        ([(13, 5)], {"id": "B", "fi": 0.0}),
+    ])
+    monkeypatch.setattr(ogr_backend.Geometry, "Intersection", lambda left, right: None)
+    with pytest.raises(ValueError, match="features 0 and 1.*could not check overlap"):
+        Builder().basin(centroids, basins)
+
+
 def test_two_centroids_in_one_basin_is_error(ogr_backend):
     basins = MemoryLayer([(rectangle(0, 10), {})])
     centroids = MemoryLayer([
@@ -188,3 +236,28 @@ def test_malformed_single_point_reports_valueerror(coordinates):
         Builder().confluence(
             MemoryLayer([(coordinates, {"id": "OUT", "out": True})])
         )
+
+
+def test_basin_lookup_limits_ogr_checks_and_preserves_centroid_order(ogr_backend, monkeypatch):
+    from pyromb.math import geometry
+
+    calls = []
+    contains = geometry.contains
+
+    def record_call(polygon, point):
+        calls.append(point)
+        return contains(polygon, point)
+
+    monkeypatch.setattr(geometry, "contains", record_call)
+    polygons = MemoryLayer([(rectangle(i, i + 1), {}) for i in range(100)])
+    points = MemoryLayer([([(i + 0.5, 5)], {"id": str(i), "fi": 0.0}) for i in reversed(range(100))])
+    result = Builder().basin(points, polygons)
+    assert [b.name for b in result] == [str(i) for i in reversed(range(100))]
+    assert len(calls) == 100
+
+
+def test_long_basin_envelope_remains_candidate_after_shorter_neighbours(ogr_backend):
+    polygons = MemoryLayer([(rectangle(0, 100), {}), (rectangle(10, 20), {}), (rectangle(80, 95), {})])
+    points = MemoryLayer([([(90, 5)], {"id": "A", "fi": 0.0})])
+    with pytest.raises(ValueError, match=r"matched \[0, 2\]"):
+        Builder().basin(points, polygons)

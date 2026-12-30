@@ -27,5 +27,10 @@ while remaining well below the hole's area. Geometry comparisons are exact WKB.
 
 Run `tests/test_bc_basin_fixtures.py` in the native GDAL/QGIS environment. Genuine
 QGIS cases use the unchanged pinned upstream adapter via `PYROMB_QGIS_ADAPTER`,
-as described in the repository README. Original rejection is a passing test;
-the corrected version must build without warnings or input mutation.
+as described in the repository README. The original input fails the hole
+check. The corrected input fixes that hole but still contains overlapping
+basins. For example, features 2 and 4 share about 11,983.85 m² in both files.
+The totals above sum individual areas and include repeated coverage.
+The builder must reject the combined corrected layer for overlap. Tests
+still verify every corrected polygon individually with its centroid, area
+and impervious fraction, without warnings or input mutation.
