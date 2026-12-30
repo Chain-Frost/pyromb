@@ -43,5 +43,9 @@ before reusing these guides.
 - [Earlier QGIS checks](../explainers/) and [storage observations](../evidence/romb1-e-storage-ge652/)
 - [Retained reach results](../romb1-i-native-reaches.md) and [original CSV](../romb1-i-mixed-cmd.csv)
 
+The [30 December Windows report](../rorb-native-validation.md) links the editor
+save and reopen receipts and the [CMD 6.44 series comparison](../cmd-comparison.md).
+These records describe frozen revisions and bounded tests.
+
 Historical records describe the stated revisions. Retain hashes, failures
 and original output bytes when reorganising them.

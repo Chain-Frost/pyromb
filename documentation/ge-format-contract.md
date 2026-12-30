@@ -117,14 +117,20 @@ case. The raw and intermediate-only editor saves include blank ordinary
 labels. The unprinted outlet retains terminal excess 0. Preserve these
 differences when comparing authored variants.
 
+[RORB GE 6.52 validation](rorb-native-validation.md#rorbwin-ge-652) records
+17 T F exports with zero counted comments. GE refused each original file.
+Adding the two required warning records immediately after the version line
+allowed all 17 to open, save, reopen and resave. Each pair of saves was
+byte-identical. GE rewrote descriptive labels. The readback retained the
+other typed fields and normalised graphical records. The writer also emits
+the warnings for T T, which has software header coverage.
+
 [Issue #16](https://github.com/Chain-Frost/pyromb/issues/16) remains open for
 the following evidence gaps.
 
-- Track same-dialect open, display, save and reopen separately for 002,
-  both 6.45 variants and both 6.52 variants. A save that changes versions
-  only establishes the observed conversion. The existing editor captures
-  predate newly exported files. Use [PyRORB #451](https://github.com/Chain-Frost/pyrorb/issues/451)
-  for the fourteen new storage and transfer files and separate wet translation checks.
+- Track same-dialect open, display, save and reopen for 002, both 6.45
+  variants, 6.52 T T and untested 6.52 T F layouts. A save that changes
+  versions only establishes the observed conversion.
 - Obtain nonzero counted comment records with boundaries and continuations
   before extending the schema. GE 6.49 and other flags remain unsupported.
 - Check a harmless WMF present and absent, display settings and saved path
