@@ -5,6 +5,10 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/pyromb"]
 
+[tool.hatch.build.targets.sdist]
+# Acceptance-only checkouts may contain other importable packages.
+include = ["/src/pyromb", "/.gitignore"]
+
 [tool.hatch.build]
 only-packages = true
 

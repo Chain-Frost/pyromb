@@ -1,13 +1,42 @@
 """Build catchment entities from the public VectorLayer interface."""
 
 import math
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
+from decimal import Decimal, InvalidOperation
 from typing import Protocol, SupportsFloat, cast
 
 from ...math import geometry
+from ...models.catg import CatgAreaProvenance, CatgModel, CatgNode, CatgReach
 from ..attributes.basin import Basin
 from ..attributes.confluence import Confluence
 from ..attributes.reach import Reach, ReachType
-from ..gis.vector_layer import VectorLayer
+from ._authoring_preflight import (
+    XY,
+    directed_line,
+    endpoint_tolerance,
+    index_records,
+    physical_id,
+    point_xy,
+    require_join,
+    validate_projected_crs,
+    validate_split,
+)
+from .vector_layer import VectorLayer
+
+
+def _decimal(value: object, location: str) -> Decimal:
+    if isinstance(value, bool) or not isinstance(value, (str, int, float, Decimal)):
+        raise ValueError(f"{location}: expected a finite decimal number")
+    try:
+        # OGR uses float for real fields, including exact whole numbers.
+        text = str(value).removesuffix(".0") if isinstance(value, float) else str(value)
+        number = Decimal(text)
+    except InvalidOperation as exc:
+        raise ValueError(f"{location}: expected a finite decimal number") from exc
+    if not number.is_finite():
+        raise ValueError(f"{location}: expected a finite decimal number")
+    return number
 
 
 class _Record(Protocol):
@@ -135,6 +164,15 @@ class Builder:
         must be corrected in QGIS before building. Source geometry type and
         CRS are not exposed; callers must verify these properties.
         """
+        return self._basins(centroid, basin)
+
+    def _basins(
+        self,
+        centroid: VectorLayer,
+        basin: VectorLayer,
+        *,
+        named_polygons: Mapping[str, int] | None = None,
+    ) -> list[Basin]:
         if not len(centroid) or not len(basin):
             raise ValueError("Centroid and basin layers must both contain features")
 
@@ -181,6 +219,8 @@ class Builder:
                 )
 
             polygon_index = matches[0]
+            if named_polygons is not None and polygon_index != named_polygons[cast(str, record["id"])]:
+                raise ValueError(f"Centroid {record['id']!r} is outside its named basin polygon")
             if polygon_index in assigned:
                 raise ValueError(
                     f"Basin polygon {polygon_index} contains multiple centroids "
@@ -196,6 +236,163 @@ class Builder:
         if unassigned:
             raise ValueError(f"Basin polygons without centroids: {unassigned}")
         return basins
+
+    def catg_from_layers(
+        self,
+        draft: CatgModel,
+        *,
+        centroids: VectorLayer,
+        basins: VectorLayer,
+        confluences: VectorLayer,
+        reaches: VectorLayer,
+        crs: Mapping[str, str],
+        endpoint_tolerance_m: float,
+    ) -> CatgModel:
+        """Bind four projected vector layers to an explicitly ordered CATG draft.
+
+        The draft supplies identities, directed topology, operations, and
+        schematic positions. Layer fields supply reach engineering values,
+        source FI, and polygon-derived areas. Explicit caller-supplied area
+        overrides on the draft retain their value and provenance.
+
+        Verify each provider's CRS and single-part XY geometry before exposing
+        flattened coordinates. This method checks the declarations and the
+        available coordinates, and uses the existing CATG validator.
+        """
+        validate_projected_crs(crs, layers=("centroids", "basins", "confluences", "reaches"))
+        tolerance = endpoint_tolerance(endpoint_tolerance_m)
+        point_layers = (
+            (centroids, "centroid", ("id", "subarea_id", "fi")),
+            (confluences, "confluence", ("id", "out")),
+        )
+        coordinates: dict[str, XY] = {}
+        outlets: dict[str, bool] = {}
+        source_nodes: dict[str, str] = {}
+        fractions: dict[str, Decimal] = {}
+        for layer, kind, fields in point_layers:
+            for index in range(len(layer)):
+                record = self._record(layer, index, fields, kind)
+                location = f"{kind} feature {index}"
+                identifier = physical_id(record["id"], location)
+                if identifier in coordinates:
+                    raise ValueError(f"{location}: duplicate node ID {identifier!r}")
+                points = layer.geometry(index)
+                if len(points) != 1:
+                    raise ValueError(f"{location}: expected exactly one point")
+                coordinates[identifier] = point_xy(points[0], location)
+                outlets[identifier] = (
+                    self._binary(record["out"], kind, index, "out") if kind == "confluence" else False
+                )
+                if kind == "centroid":
+                    source_id = physical_id(record["subarea_id"], location)
+                    if source_id in source_nodes:
+                        raise ValueError(f"{location}: duplicate subarea ID {source_id!r}")
+                    source_nodes[source_id] = identifier
+                    fractions[source_id] = _decimal(record["fi"], f"{location} FI")
+
+        require_join(coordinates, (node.identifier for node in draft.nodes), kind="Node")
+        require_join(source_nodes, (area.identifier for area in draft.subareas), kind="Subarea")
+        for node in draft.nodes:
+            if outlets[node.identifier] != node.outlet:
+                raise ValueError(f"Node {node.identifier!r}: outlet flag differs from the CATG draft")
+        for area in draft.subareas:
+            if source_nodes[area.identifier] != area.node_id:
+                raise ValueError(f"Subarea {area.identifier!r}: centroid node differs from the CATG draft")
+        polygon_records = index_records((basins.record(i) for i in range(len(basins))), field="id", kind="Basin")
+        require_join(polygon_records, source_nodes, kind="Basin")
+        polygon_indices = {identifier: index for index, identifier in enumerate(polygon_records)}
+        named_polygons = {node: polygon_indices[source] for source, node in source_nodes.items()}
+        matched = self._basins(centroids, basins, named_polygons=named_polygons) if source_nodes else ()
+        geometry_areas = {
+            basin.name: _decimal(basin.area, f"Basin {basin.name!r} area (km²)") for basin in matched
+        }
+        source_areas = tuple(
+            replace(area, impervious_fraction=fractions[area.identifier])
+            if area.area_provenance is not None and area.area_provenance.origin == "caller-supplied"
+            else replace(
+                area,
+                area_km2=geometry_areas[area.node_id],
+                impervious_fraction=fractions[area.identifier],
+                area_provenance=CatgAreaProvenance("geometry-derived", area.identifier),
+            )
+            for area in draft.subareas
+        )
+        reach_fields = ("id", "upstream_id", "downstream_id", "length_km", "t", "s")
+        edge_records = index_records(
+            (self._record(reaches, i, reach_fields, "Reach") for i in range(len(reaches))),
+            field="id",
+            kind="Reach",
+        )
+        require_join(edge_records, (reach.identifier for reach in draft.reaches), kind="Reach")
+        by_id = {reach.identifier: reach for reach in draft.reaches}
+        bound_reaches: dict[str, CatgReach] = {}
+        for index, (identifier, record) in enumerate(edge_records.items()):
+            original = by_id[identifier]
+            label = f"Reach {identifier!r}"
+            start = physical_id(record["upstream_id"], label)
+            end = physical_id(record["downstream_id"], label)
+            if (start, end) != (original.upstream, original.downstream):
+                raise ValueError(f"{label}: directed endpoints differ from the CATG draft")
+            directed_line(
+                reaches.geometry(index), coordinates, upstream_id=start, downstream_id=end,
+                tolerance_m=tolerance, location=label,
+            )
+            kind = _decimal(record["t"], f"{label} type")
+            try:
+                reach_type = ReachType(kind)
+            except ValueError as exc:
+                raise ValueError(f"{label}: unsupported reach type {kind}") from exc
+            bound_reaches[identifier] = replace(
+                original,
+                length_km=_decimal(record["length_km"], f"{label} physical length (km)"),
+                slope_m_per_m=_decimal(record["s"], f"{label} slope (m/m)"),
+                reach_type=reach_type,
+            )
+        result = draft.derive(
+            reaches=tuple(bound_reaches[reach.identifier] for reach in draft.reaches),
+            subareas=source_areas,
+        )
+        result.preview()
+        return result
+
+    def insert_on_catg_reach(
+        self,
+        model: CatgModel,
+        reach_id: str,
+        node: CatgNode,
+        upstream: CatgReach,
+        downstream: CatgReach,
+        *,
+        node_coordinates: Mapping[str, XY],
+        original_line: Sequence[XY],
+        upstream_line: Sequence[XY],
+        downstream_line: Sequence[XY],
+    ) -> CatgModel:
+        """Apply a typed reach split after validating the explicit XY partition.
+
+        Supply the existing and new node positions in one verified projected
+        metre CRS. The split uses exact represented coordinates and preserves
+        the independent physical lengths and schematic positions.
+        """
+        original = next((reach for reach in model.reaches if reach.identifier == reach_id), None)
+        if original is None:
+            raise ValueError(f"Unknown reach {reach_id!r}")
+        require_join(
+            node_coordinates, (*(item.identifier for item in model.nodes), node.identifier), kind="Split node",
+        )
+        existing_coordinates = {key: xy for key, xy in node_coordinates.items() if key != node.identifier}
+        oriented = []
+        for reach, line, coordinates in (
+            (original, original_line, existing_coordinates),
+            (upstream, upstream_line, node_coordinates),
+            (downstream, downstream_line, node_coordinates),
+        ):
+            oriented.append(directed_line(
+                line, coordinates, upstream_id=reach.upstream, downstream_id=reach.downstream,
+                tolerance_m=0, location=f"Split reach {reach.identifier!r}",
+            ))
+        validate_split(*oriented, split_point=node_coordinates[node.identifier], location=f"Split reach {reach_id!r}")
+        return model.insert_on_reach(reach_id, node, upstream, downstream)
 
     def confluence(self, confluence: VectorLayer) -> list[Confluence]:
         """Build confluences, checking their required attributes and point geometry."""
