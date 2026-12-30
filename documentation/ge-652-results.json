@@ -1,0 +1,172 @@
+[
+  {
+    "case": "actual_three",
+    "original_sha256": "9f7c20a2e13879b70466782fd9e4553faecfe45b1ccd8da43d31649abdd5f1ff",
+    "original_result": "refused at C #SUB-AREA AREA COMMENTS",
+    "input_sha256": "db9d7e7fc717d7e2b3a98dce7e681b42e42046e55b306607383a5e92714fc552",
+    "a_sha256": "af243292cd639c4fa6cd20d3bab9df11ae3a0d76b0037f3ad273085094935eb3",
+    "b_sha256": "af243292cd639c4fa6cd20d3bab9df11ae3a0d76b0037f3ad273085094935eb3",
+    "calculation_order_warning": false,
+    "corrected_result": "saved and resaved"
+  },
+  {
+    "case": "actual_to_design",
+    "original_sha256": "6665ec83bc9ff5679e65a081e8f0e1645902f1faffb0a9ce3e04f4bed1b260bf",
+    "original_result": "refused at C #SUB-AREA AREA COMMENTS",
+    "input_sha256": "7037e532a9fb7254d7ce460fb001042e4a7a2c79dc803f99676fcd0d2bc017cf",
+    "a_sha256": "2bf247d0c15ff529eceb836481c4623fad656a4bb9cb3b037cffa6a661287417",
+    "b_sha256": "2bf247d0c15ff529eceb836481c4623fad656a4bb9cb3b037cffa6a661287417",
+    "calculation_order_warning": false,
+    "corrected_result": "saved and resaved"
+  },
+  {
+    "case": "mixed_fi_stations",
+    "original_sha256": "fdf54984882f625a1266975a3f5f4149c1f214bb0ca28b98cab1e6ae9bb3db1e",
+    "original_result": "refused at C #SUB-AREA AREA COMMENTS",
+    "input_sha256": "8aef503c7b8e4a862f7cbea1f09f3bd5cd9be0739a1419685626dd259144e3f9",
+    "a_sha256": "2990962631fe64e547117d3b0242eca240e6d982ee1f8de1f8c93e116841803a",
+    "b_sha256": "2990962631fe64e547117d3b0242eca240e6d982ee1f8de1f8c93e116841803a",
+    "calculation_order_warning": false,
+    "corrected_result": "saved and resaved"
+  },
+  {
+    "case": "formula_outlets",
+    "original_sha256": "d240e0c4129e2c3b003b91c852f342bb212dc967104bb85f3ef1f7c43a2cf0b4",
+    "original_result": "refused at C #SUB-AREA AREA COMMENTS",
+    "input_sha256": "c72c7985225787876fbefda0394889a127876886cc0cd62039cf9eb4031cd441",
+    "a_sha256": "c51d553ebbfe2b5bf6e5606922c2f3169a402fde5d9d8315904fc9c9b2ec97e6",
+    "b_sha256": "c51d553ebbfe2b5bf6e5606922c2f3169a402fde5d9d8315904fc9c9b2ec97e6",
+    "calculation_order_warning": false,
+    "corrected_result": "saved and resaved"
+  },
+  {
+    "case": "free_weir",
+    "original_sha256": "8f1af95e4d6d85c6d9ad3ebe0aa03e5c96d33dece2993f478ba151055df8d024",
+    "original_result": "refused at C #SUB-AREA AREA COMMENTS",
+    "input_sha256": "08df85849dbeb455290f2f1183c583639a65c56acd864334f5dc1a4f68872d23",
+    "a_sha256": "28b08f39b767f81a798cf60a1c194962ddfa1743ad073da0cd800d1e31dfdff8",
+    "b_sha256": "28b08f39b767f81a798cf60a1c194962ddfa1743ad073da0cd800d1e31dfdff8",
+    "calculation_order_warning": false,
+    "corrected_result": "saved and resaved"
+  },
+  {
+    "case": "free_weir_hs_formula",
+    "original_sha256": "be6b99dc813588ef5095aa8fc08743185bcb48f1860d0c943d636b806259cd65",
+    "original_result": "refused at C #SUB-AREA AREA COMMENTS",
+    "input_sha256": "2c48c6b98a10518f1dba4772c979af47119796f4e8da223816190ffb0db3c50e",
+    "a_sha256": "c5d1d14a721aef9858275a049f3081ffce9cb9bd7129a5564a4185e0982d8200",
+    "b_sha256": "c5d1d14a721aef9858275a049f3081ffce9cb9bd7129a5564a4185e0982d8200",
+    "calculation_order_warning": false,
+    "corrected_result": "saved and resaved"
+  },
+  {
+    "case": "mixed_network",
+    "original_sha256": "b0b36f77d869c4b841cff00b89bee0a4a27c5d7835a663303f988901d7e2b97f",
+    "original_result": "refused at C #SUB-AREA AREA COMMENTS",
+    "input_sha256": "2cce78cfe6bcd5d75683ac7c04b6a6c8e5421c524b8abd573c143f48d0595995",
+    "a_sha256": "53b2a054aa81d49363f267b6594d8c765b3561b346a9e8e8618e1e66b7b6bec1",
+    "b_sha256": "53b2a054aa81d49363f267b6594d8c765b3561b346a9e8e8618e1e66b7b6bec1",
+    "calculation_order_warning": false,
+    "corrected_result": "saved and resaved"
+  },
+  {
+    "case": "multiple_outlets",
+    "original_sha256": "c5e8b0c7e409768edf6f012772a83a76d44f5320672c5aaaf886736d4967cbaa",
+    "original_result": "refused at C #SUB-AREA AREA COMMENTS",
+    "input_sha256": "d0f2e8263a4511212d4f40894d17d629748ecd099331590d96cabb9abac90c94",
+    "a_sha256": "1f551d6d44be7519bb62d8ed4f37365a6247ed165e684d11286e6e8c55290ec6",
+    "b_sha256": "1f551d6d44be7519bb62d8ed4f37365a6247ed165e684d11286e6e8c55290ec6",
+    "calculation_order_warning": false,
+    "corrected_result": "saved and resaved"
+  },
+  {
+    "case": "parametric",
+    "original_sha256": "9ea1565f33dc0ac572d11e63bfbaa8ae54e0e1a75b039a564ad92ffd7b296a96",
+    "original_result": "refused at C #SUB-AREA AREA COMMENTS",
+    "input_sha256": "eb9dd618baf9e59b4bb57ce71ae2e6bdcd153d7daafcf22fecbfaff7b73af053",
+    "a_sha256": "09bd9276cc1dfef19629d8d89d32eb694a76ddb0c87bcf0a4d8c1c7a94b1e38b",
+    "b_sha256": "09bd9276cc1dfef19629d8d89d32eb694a76ddb0c87bcf0a4d8c1c7a94b1e38b",
+    "calculation_order_warning": false,
+    "corrected_result": "saved and resaved"
+  },
+  {
+    "case": "parametric_hs_formula",
+    "original_sha256": "af146821803a3d43f1df9a2e2ea255c830c3d388e909601d32efd512f98b9171",
+    "original_result": "refused at C #SUB-AREA AREA COMMENTS",
+    "input_sha256": "fb26e12939c126c20f3f70375ed5f32c43e7b5ba3ee0328f5d987738b325c548",
+    "a_sha256": "d36cebd6db37b22926fcbd1da1ea3fad34593fcc9fcef8f5b6f2e81db94f710b",
+    "b_sha256": "d36cebd6db37b22926fcbd1da1ea3fad34593fcc9fcef8f5b6f2e81db94f710b",
+    "calculation_order_warning": false,
+    "corrected_result": "saved and resaved"
+  },
+  {
+    "case": "parametric_hs_table",
+    "original_sha256": "06c96dd8274aeffbc147e7077f68c6e90af24d41d5ca7bf00c72b94444973165",
+    "original_result": "refused at C #SUB-AREA AREA COMMENTS",
+    "input_sha256": "193f579257c28ea23eaa750fae3afbf2a771489797cd43fb7eb244f4e37e9dba",
+    "a_sha256": "58a6831f8b5e9926ad178f31ad72b8d0cc20b3ea702e27fd66a84d9e917a6177",
+    "b_sha256": "58a6831f8b5e9926ad178f31ad72b8d0cc20b3ea702e27fd66a84d9e917a6177",
+    "calculation_order_warning": false,
+    "corrected_result": "saved and resaved"
+  },
+  {
+    "case": "tabulated",
+    "original_sha256": "e27a394eadf9a22be2be3f319a7ccebb1a77c9877d7d69e6e30b45bf0dbb887d",
+    "original_result": "refused at C #SUB-AREA AREA COMMENTS",
+    "input_sha256": "a0a65995d4b2c38eb4774732ddd2c44a1d409804bc6565f058727770c1b64310",
+    "a_sha256": "4db433c74c3c059436f938e31dfd3d6eea6baceb2f30d9cdf9ffdb07679956ca",
+    "b_sha256": "4db433c74c3c059436f938e31dfd3d6eea6baceb2f30d9cdf9ffdb07679956ca",
+    "calculation_order_warning": false,
+    "corrected_result": "saved and resaved"
+  },
+  {
+    "case": "tabulated_hs_formula",
+    "original_sha256": "c4bbfbbeab089247c0fccf43d4286a9446169df0466073c4f82dd8874e185d96",
+    "original_result": "refused at C #SUB-AREA AREA COMMENTS",
+    "input_sha256": "ff43a2cdace57027346b68d4f2b081a97c9d5b22e565818b986fc0d95696b260",
+    "a_sha256": "ee90a7dc894e0209aa53cef497c98494bee634e2279fa2ca1b918088ea0263cd",
+    "b_sha256": "ee90a7dc894e0209aa53cef497c98494bee634e2279fa2ca1b918088ea0263cd",
+    "calculation_order_warning": false,
+    "corrected_result": "saved and resaved"
+  },
+  {
+    "case": "tabulated_initial",
+    "original_sha256": "b3ea277f2698e0025cf20f7f07fe301e2afd67115ca561eb0c9b004b89cebfc3",
+    "original_result": "refused at C #SUB-AREA AREA COMMENTS",
+    "input_sha256": "c5b755c1333a6277c8c22badf4a9ce61879e3a9c8b67a6fcbcdc254d6f0174e2",
+    "a_sha256": "26679395f4c7a8084a286fa356e167a85df5983191071282e2828e62cfe1b5d3",
+    "b_sha256": "26679395f4c7a8084a286fa356e167a85df5983191071282e2828e62cfe1b5d3",
+    "calculation_order_warning": false,
+    "corrected_result": "saved and resaved"
+  },
+  {
+    "case": "distributed",
+    "original_sha256": "d96add31c9c58bd24fe5344e797157515c4e58761bb483c69a9f64d9bd9e4c3c",
+    "original_result": "refused at C #SUB-AREA AREA COMMENTS",
+    "input_sha256": "c2909cc82f6ce32202dcb430ddd481c24d6e49eb2dd9a3e9e991eefe89f4f443",
+    "a_sha256": "8a46efeeefef3b7c5fdf6695a2216e77ffe0d889865b76155c25e102889fee37",
+    "b_sha256": "8a46efeeefef3b7c5fdf6695a2216e77ffe0d889865b76155c25e102889fee37",
+    "calculation_order_warning": false,
+    "corrected_result": "saved and resaved"
+  },
+  {
+    "case": "point-in",
+    "original_sha256": "b823d8d94143c83c89804fad58ed6b04a1ba58bb15b888ea9b63221651d18390",
+    "original_result": "refused at C #SUB-AREA AREA COMMENTS",
+    "input_sha256": "2230077237647c782b2187a1b2e10a99513e630e4d54953be48bebe9a5c98501",
+    "a_sha256": "edac6c65ca4b376a4ba361d190df43637f8a507a1eee60cebc44dbc855a4507f",
+    "b_sha256": "edac6c65ca4b376a4ba361d190df43637f8a507a1eee60cebc44dbc855a4507f",
+    "calculation_order_warning": false,
+    "corrected_result": "saved and resaved"
+  },
+  {
+    "case": "reversed",
+    "original_sha256": "608c05b2db124c501fbf93cdd663ac00a795e69dc101c4c41525e89cccf2c88a",
+    "original_result": "refused at C #SUB-AREA AREA COMMENTS",
+    "input_sha256": "851a3439fe04cb84d0cb41b7bedc7d6392c0f3a47cb530b6f28be1dce86375a5",
+    "a_sha256": "15bb963f27d4d739f1a645940e4a018c4102a8f958fe7d2d24ede644dd3e31ac",
+    "b_sha256": "15bb963f27d4d739f1a645940e4a018c4102a8f958fe7d2d24ede644dd3e31ac",
+    "calculation_order_warning": false,
+    "corrected_result": "saved and resaved"
+  }
+]
