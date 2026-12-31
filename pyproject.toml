@@ -8,9 +8,13 @@ path = "src/pyromb/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/pyromb"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"examples/catg_workflow.py" = "pyromb/catg_workflow.py"
+
 [tool.hatch.build.targets.sdist]
+only-packages = false
 # Acceptance-only checkouts may contain other importable packages.
-include = ["/src/pyromb", "/.gitignore"]
+include = ["/src/pyromb", "/.gitignore", "/examples/catg_workflow.py", "/README.md"]
 
 [tool.hatch.build]
 only-packages = true

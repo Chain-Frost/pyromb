@@ -1,15 +1,19 @@
 # From an authored CATG to a routed design event
 
-Run [the worked example](../examples/catg_workflow.py) from the PyRomb
-checkout in a fresh Python 3.11–3.14 environment. The example uses the
-optional PyRORB 26.12.21.1 release and the explicit `python-cmd` engine.
+The fork wheel includes [the worked example](../examples/catg_workflow.py).
+Build or install this fork and add PyRORB in a Python 3.11–3.14 environment.
+The example uses the explicit `python-cmd` engine.
 All inputs are synthetic. No GIS, native solver, network request or
 external project files are needed once the packages are installed.
 
 ```sh
-python -m pip install . "pyrorb==26.12.21.1"
-python examples/catg_workflow.py scratch/catg-demo
+python -m pip install pyrorb
+python -m pyromb.catg_workflow scratch/catg-demo
 ```
+
+With Ryan Tools installed, use `ryan-tools guide rorb.author_route_catg`
+to inspect inputs, output units and expected peaks offline. The example
+requires PyRORB only when imported or run. Base authoring stays independent.
 
 To run the [automated checks](../tests/test_catg_workflow.py) in the
 same environment, install pytest and run

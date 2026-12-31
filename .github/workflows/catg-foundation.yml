@@ -100,6 +100,13 @@ jobs:
           python -c "import pyrorb; print(pyrorb.__file__); assert 'gauging-consumer' in pyrorb.__file__"
           python -m pytest -q "$root/tests/test_ge_annotated.py" -k terminal_actual_graphical_source_binding
 
+      - name: Check the installed CATG recipe with released PyRORB
+        run: |
+          python -m pip install --upgrade pyrorb ryan-hydrology
+          root="$PWD"
+          cd "$(mktemp -d)"
+          python -m pytest -q "$root/tests/test_installed_catg_recipe.py" "$root/tests/test_catg_workflow.py"
+
   gis-current-reader:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
