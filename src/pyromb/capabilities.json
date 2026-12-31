@@ -1,0 +1,32 @@
+[
+  {
+    "id": "rorb.author_route_catg",
+    "scope": "recipe",
+    "module": "pyromb.catg_workflow",
+    "function": "run",
+    "title": "Build a RORB CATG and route a design storm with PyRORB",
+    "keywords": [
+      "PyRomb catchment authoring",
+      "RORB model",
+      "calibrate Kc",
+      "outlet peak discharge",
+      "hydrograph"
+    ],
+    "inputs": {
+      "destination": "New directory for synthetic model files. The example refuses existing paths.",
+      "storm": "42 mm over 60 minutes with a 30/70 split. Compare 2 and 2.5 km² catchments."
+    },
+    "result": {
+      "peaks": "Base and edited outlet peak discharges in m³/s from the python-cmd engine.",
+      "status": "computed_unvalidated for both runs. Calibration and holdout evidence are saved separately."
+    },
+    "limits": "Writes to a new folder. Synthetic regression only. Neither the holdout nor the Python calculation certifies native RORB parity or design suitability.",
+    "requires": [
+      "pyrorb with multi-event calibration",
+      "ryan-hydrology for current PyRORB rainfall parsing"
+    ],
+    "native": false,
+    "example": "import json\nfrom math import isclose\nfrom pathlib import Path\nfrom tempfile import TemporaryDirectory\nfrom pyromb.catg_workflow import run\n\nwith TemporaryDirectory() as folder:\n    destination = Path(folder) / \"demo\"\n    run(destination)\n    for case, peak in ((\"base\", 16.574074), (\"edited\", 20.717592)):\n        result = json.loads((destination / f\"{case}-result.json\").read_text(encoding=\"utf-8\"))\n        assert result[\"status\"] == \"computed_unvalidated\"\n        outlet, = result[\"hydrographs\"]\n        assert isclose(max(outlet[\"discharge_m3_s\"]), peak, abs_tol=1e-6)\n",
+    "expected": "Kc 0.5 and synthetic outlet peaks 16.574074 and 20.717592 m³/s."
+  }
+]
